@@ -1,5 +1,8 @@
 import { onChange, patch } from "./store.mjs";
-import { compileSieve } from "./sieve.mjs";
+import {
+    compileSieve, loadBundledMeta, onAddonUpdate, onSieveAlarm,
+    sieveApply, sieveCheck, sievePreview, sieveUndo, validateSieve,
+} from "./sieve.mjs";
 import { resolvePage } from "./resolve.mjs";
 import { download, onDownloadChange } from "./downloads.mjs";
 import { broadcast, forgetTab, injectVideojs, sendTabMessage, updateBadge } from "./tabs.mjs";
@@ -10,6 +13,7 @@ const { grants, msg, schema, url } = BAIM.lib;
 const defaults = schema.defaults();
 const manifest = browser.runtime.getManifest();
 const app = { name: "BAIM", version: manifest.version };
+const extensionRoot = browser.runtime.getURL("");
 const messageKeys = [
     "INVALID_URL", "DOWNLOAD_FAILED", "HIDE_TOOLBAR", "SAVE", "OPEN_IN_NEW_TAB", "GALLERY", "GOTO_SEARCH",
     "ROTATE_RIGHT", "PREFERENCES", "CANNOT_FIND_URL", "ADD_TO_IGNORE_LIST", "COPY_URL", "COPY_CAPTION",
@@ -23,6 +27,7 @@ const assets = new Map([
 ]);
 const assetTexts = new Map();
 let bundledSieve;
+let bundledMeta;
 let prefs;
 let siteGrants;
 let sieve;
@@ -53,20 +58,48 @@ function selectPrefs(keys) {
     return Object.fromEntries([].concat(keys).filter(key => Object.hasOwn(prefs, key)).map(key => [key, prefs[key]]));
 }
 
+function bundledPrefsMeta() {
+    if (!bundledMeta) return defaults.sieveMeta;
+    const { date, sha256, upstreamCommit } = bundledMeta;
+    return { source: "bundled", date, sha256, upstreamCommit, appliedAt: Date.now() };
+}
+
 async function applyPrefs(partial, sender, replace = false) {
     if (!partial || typeof partial !== "object" || Array.isArray(partial)) return { error: "invalid_prefs" };
     const validation = schema.validate(partial, { partial: true });
     if (!validation.ok) {
         return { error: "invalid_prefs", message: validation.errors.join("\n"), details: validation.errors };
     }
+    const suppliedSieve = Object.hasOwn(partial, "sieve");
+    if (suppliedSieve) {
+        const validation = validateSieve(partial.sieve);
+        if (!validation.ok) {
+            const message = validation.errors[0]?.message || "The sieve could not be validated";
+            return { error: "invalid_sieve", message, validation };
+        }
+    }
     if (replace) {
         partial = { sieve: bundledSieve, sieveBase: bundledSieve, ...partial };
+        if (!suppliedSieve) partial.sieveMeta = bundledPrefsMeta();
     }
-    await patch(before => mergeSettings(replace ? {} : before, partial), {
+    await patch(before => {
+        const next = mergeSettings(replace ? {} : before, partial);
+        if (next.tls.sieveRepository !== before.tls?.sieveRepository) {
+            next.tls.sieveConsent = false;
+            Object.assign(next.sieveUpdate, { etag: "", lastModified: "", available: false, lastCheck: 0 });
+        }
+        return next;
+    }, {
         origin: replace ? "replace" : sender?.tab ? "content" : "options",
         replace,
     });
     return { ok: true };
+}
+
+function optionsRequest(handler) {
+    return (message, sender) => sender.url?.startsWith(extensionRoot)
+        ? handler(message)
+        : { error: "invalid_sender" };
 }
 
 const writeRuntimeKeys = new Set(["lockedZoom", "galleryGridSize", "resizeMode", "scaleUp", "fullspace", "capWrapByDef"]);
@@ -213,6 +246,10 @@ const REQUEST = new Map([
     [msg.IGNORE_URL, msg => ignoreUrl(msg.rule)],
     [msg.PREFS_GET, message => selectPrefs(message.keys)],
     [msg.PREFS_PATCH, (msg, sender) => applyPrefs(msg.patch, sender, msg.replace)],
+    [msg.SIEVE_CHECK, optionsRequest(sieveCheck)],
+    [msg.SIEVE_PREVIEW, optionsRequest(sievePreview)],
+    [msg.SIEVE_APPLY, optionsRequest(sieveApply)],
+    [msg.SIEVE_UNDO, optionsRequest(sieveUndo)],
 ]);
 
 const NOTIFY = new Map([
@@ -253,9 +290,9 @@ function whenReady(handler) {
 }
 
 const sieveAlarm = "alarm-sieve-update";
-async function checkSieve(alarm) {
-    if (alarm.name !== sieveAlarm || !prefs.tls.autoUpdateSieve || !prefs.tls.sieveConsent) return;
-    // W2 adds update metadata and a preview. Scheduled checks never apply new rules.
+const weeklyMinutes = 7 * 24 * 60;
+function checkSieve(alarm) {
+    if (alarm.name === sieveAlarm) return onSieveAlarm();
 }
 
 async function refreshHistoryPermission() {
@@ -263,7 +300,9 @@ async function refreshHistoryPermission() {
 }
 
 async function initialize() {
-    [bundledSieve, transformAsync] = await Promise.all([asset("data/sieve.json"), loadTransform()]);
+    [bundledSieve, bundledMeta, transformAsync] = await Promise.all([
+        asset("data/sieve.json"), loadBundledMeta(), loadTransform(),
+    ]);
     prefs = await patch(before => {
         const migrated = schema.migrate(before, { bundledSieve }).data;
         // An explicitly stored empty sieve is a valid user preference.
@@ -273,6 +312,7 @@ async function initialize() {
         }
         if (!storedSieve || typeof storedSieve !== "object" || Array.isArray(storedSieve)) {
             migrated.sieve = bundledSieve;
+            if (!migrated.sieveMeta.sha256) migrated.sieveMeta = bundledPrefsMeta();
         }
         return migrated;
     }, { origin: "startup", replace: true });
@@ -284,8 +324,9 @@ async function initialize() {
         updateMenus(prefs.hz.grantUrlsEnabled),
         refreshHistoryPermission(),
     ]);
-    if (!(await browser.alarms.get(sieveAlarm))) {
-        browser.alarms.create(sieveAlarm, { periodInMinutes: 60 });
+    const existingSieveAlarm = await browser.alarms.get(sieveAlarm);
+    if (existingSieveAlarm?.periodInMinutes !== weeklyMinutes) {
+        browser.alarms.create(sieveAlarm, { periodInMinutes: weeklyMinutes });
     }
 }
 
@@ -319,8 +360,10 @@ browser.tabs.onRemoved.addListener(whenReady(forgetTab));
 browser.downloads.onChanged.addListener(whenReady(onDownloadChange));
 browser.alarms.onAlarm.addListener(whenReady(checkSieve));
 browser.runtime.onInstalled.addListener(whenReady(async ({ reason }) => {
-    if (reason !== "install") return;
-    await browser.tabs.create({ url: browser.runtime.getURL("options/onboarding.html") });
+    if (reason === "update") return onAddonUpdate();
+    if (reason === "install") {
+        await browser.tabs.create({ url: browser.runtime.getURL("options/onboarding.html") });
+    }
 }));
 browser.permissions.onAdded.addListener(whenReady(refreshHistoryPermission));
 browser.permissions.onRemoved.addListener(whenReady(refreshHistoryPermission));

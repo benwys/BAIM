@@ -101,6 +101,29 @@
         else if (event.type === "contextmenu") runtime.mouse.onContextMenu(event);
     }
 
+    let coveredFramePointer;
+
+    function pageElementAt(x, y) {
+        return doc.elementsFromPoint(x, y).find(node => node !== PVI.ROOT);
+    }
+
+    function releaseCoveredFrame() {
+        PVI.timers.coveredFrame = null;
+        const { frameId, x, y } = coveredFramePointer;
+        if (PVI.frameId !== frameId || PVI.fullZm || PVI.state !== 4) return;
+        const hit = pageElementAt(x, y);
+        if (hit?.localName === "iframe" && hit !== pageElementAt(PVI.x, PVI.y)) {
+            // Removing the old overlay lets Firefox deliver mouseover to the frame beneath it.
+            PVI.reset();
+        }
+    }
+
+    function checkCoveredFrame(event) {
+        if (PVI.frameId === undefined || PVI.fullZm || PVI.state !== 4) return;
+        coveredFramePointer = { frameId: PVI.frameId, x: event.clientX, y: event.clientY };
+        PVI.timers.coveredFrame ??= runtime.lifecycle.animationFrame(releaseCoveredFrame);
+    }
+
     Object.assign(runtime.frames, { serializeEvent, viewportOrigin, withFrameGeometry });
 
     Object.assign(PVI, {
@@ -133,6 +156,9 @@
             if (!showLoader && !message.src) return;
             PVI.create();
             if (!PVI.DIV) return;
+            runtime.lifecycle.listen(PVI.ROOT, "mousemove", checkCoveredFrame);
+            runtime.lifecycle.cancelTimer(PVI.timers.anim_end);
+            PVI.timers.anim_end = null;
 
             if (PVI.frameId !== frameId && PVI.frameId !== undefined) {
                 runtime.messaging.send({ cmd: "to_frame", frameId: PVI.frameId, reset: true });

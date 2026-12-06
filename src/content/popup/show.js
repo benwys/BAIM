@@ -168,7 +168,7 @@
 
                 wImageAreaMin = w + wBor;
                 hImageWinMin = h + hBor;
-                wImageWinMin = PVI.TRG !== PVI.HLP && runtime.cfg.current.hz.minPopupDistance;
+                wImageWinMin = runtime.cfg.current.hz.minPopupDistance;
                 switch (runtime.cfg.current.hz.placement) {
                     case 1: // cursor at pop-up side
                         hImageAreaMin = lrMax < wImageAreaMin;
