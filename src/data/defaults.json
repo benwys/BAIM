@@ -57,7 +57,11 @@
 		"hoverCss": "",
 		"scOffInInput": true,
 		"scrollVideoWithCtrl": false,
-		"singleArrowTimeJumpInAlbum": false
+		"singleArrowTimeJumpInAlbum": false,
+		"maxW": 0,
+		"maxH": 0,
+		"backdrop": 0,
+		"pixelated": false
 	},
 	"tls": {
 		"advanced": false,

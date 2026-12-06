@@ -522,7 +522,7 @@
     "message": "right button"
   },
   "SIV_AUTOUPDATE": {
-    "message": "Automatically update Sieve"
+    "message": "Automatically check for Sieve updates"
   },
   "ADVANCED": {
     "message": "Advanced"
@@ -910,5 +910,92 @@
   },
   "ONBOARD_OPTIONS_HINT": {
     "message": "Customize activation, shortcuts, themes, and site rules at any time."
+  },
+  "UI_THEME": {
+    "message": "Theme"
+  },
+  "UI_THEME_SYSTEM": {
+    "message": "System"
+  },
+  "UI_THEME_LIGHT": {
+    "message": "Light"
+  },
+  "UI_THEME_DARK": {
+    "message": "Dark"
+  },
+  "HZ_MAXW": {
+    "message": "Maximum hover popup width (px)"
+  },
+  "HZ_MAXH": {
+    "message": "Maximum hover popup height (px)"
+  },
+  "HZ_MAXWH_TIP": {
+    "message": "Clamp popup size in hover mode (0 = unlimited). Full-zoom mode ignores this limit."
+  },
+  "HZ_BACKDROP": {
+    "message": "Backdrop dim (%)"
+  },
+  "HZ_BACKDROP_TIP": {
+    "message": "Dim the page behind the popup (0% = off, up to 90%)."
+  },
+  "HZ_PIXELATED": {
+    "message": "Pixelated rendering above 100% zoom"
+  },
+  "HZ_PIXELATED_TIP": {
+    "message": "Keep crisp pixels instead of smoothing when an image is enlarged beyond its natural size."
+  },
+  "ADVANCED_NO_UI": {
+    "message": "Advanced (no UI)"
+  },
+  "SIV_CONSENT": {
+    "message": "Allow remote sieve update checks"
+  },
+  "SIV_REPO": {
+    "message": "Sieve repository URL"
+  },
+  "RESET_DONE": {
+    "message": "All settings and rules have been reset to defaults."
+  },
+  "RESET_FAILED": {
+    "message": "Could not reset settings."
+  },
+  "COPY_FAIL": {
+    "message": "Failed to copy to clipboard."
+  },
+  "HISTORY_NO_PERMISSION": {
+    "message": "History permission is not granted. Enable it in BAIM Options."
+  },
+  "EXPR_DOWNLOAD": {
+    "message": "Download JSON"
+  },
+  "EXPR_COPY": {
+    "message": "Copy JSON"
+  },
+  "EXPR_COPIED": {
+    "message": "Settings JSON copied to clipboard."
+  },
+  "EXPR_INCLUDE_SIEVE": {
+    "message": "Include sieve rules"
+  },
+  "EXPR_HINT": {
+    "message": "Tip: Hold Ctrl while clicking Download JSON to open the data in a new tab instead."
+  },
+  "IMPR_DONE": {
+    "message": "Settings imported successfully."
+  },
+  "IMPR_DONE_WITH_SIEVE": {
+    "message": "Settings and sieve rules imported successfully."
+  },
+  "IMPR_MIGRATION_NOTES": {
+    "message": "Migration notes:"
+  },
+  "IMPR_FAILED": {
+    "message": "Could not import settings."
+  },
+  "SIV_REMOTE_PREVIEW_W2": {
+    "message": "Remote sieve updates are never applied automatically without a diff preview. You can restore the bundled offline rules instead."
+  },
+  "SIV_LOCAL_RESTORED": {
+    "message": "Bundled sieve rules restored (custom rules starting with _ were kept)."
   }
 }

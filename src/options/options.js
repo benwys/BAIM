@@ -13,6 +13,9 @@ const _ = function (msg, substitutions) {
     }
 };
 
+const MSG = BAIM.lib.msg;
+const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdate", "saveRules", "ui", "md"];
+
 function showOptionsError(message) {
     const el = $("options_error");
     if (!el) return;
@@ -24,54 +27,113 @@ function clearOptionsError() {
     showOptionsError("");
 }
 
-let insertHTML = function (element, html) {
-    var allowedTags =
-            /^([apbiusq]|d(iv|el)|em|h[1-6]|i(mg|ns)|s((pan|mall)|u[bp])|[bh]r|pre|code|blockquote|[ou]l|li|d[ltd]|t([rhd]|able|head|body|foot)|svg|symbol|line|path)$/i,
-        allowedAttrs = /^(data-|stroke-|(class|style|xmlns|viewBox|i?d|fill|line(cap|join)|transform|[xy][12])$)/i,
-        tempBody = document.implementation.createHTMLDocument("").body;
-    var cleanNode = function (node) {
-        var childCount = node.childElementCount;
-        var children = node.children || node.childNodes;
-        while (childCount--) {
-            var child = children[childCount];
-            if (child.nodeType !== Node.TEXT_NODE) {
-                if (allowedTags.test(child.nodeName)) {
-                    var attrCount = child.attributes.length;
-                    while (attrCount--) {
-                        var attrName = child.attributes[attrCount].name;
-                        if (!allowedAttrs.test(attrName)) {
-                            child.removeAttribute(attrName);
-                        }
-                    }
-                    if (child.childElementCount) {
-                        cleanNode(child);
-                    }
-                } else {
-                    child.parentNode.removeChild(child);
-                }
-            }
-        }
-    };
-    insertHTML = function (element, html) {
-        if (element && typeof html === "string") {
-            if (html.indexOf("<") !== -1) {
-                tempBody.innerHTML = html;
-                cleanNode(tempBody);
-                var doc = element.ownerDocument;
-                var fragment = doc.createDocumentFragment();
-                while (tempBody.firstChild) {
-                    var node = tempBody.firstChild;
-                    node = doc.adoptNode(node);
-                    fragment.appendChild(node);
-                }
-                element.appendChild(fragment);
+function showOptionsNotice(message, notes) {
+    const el = $("options_notice");
+    if (!el) return;
+    el.textContent = "";
+    const hasNotes = Array.isArray(notes) && notes.length > 0;
+    if (!message && !hasNotes) {
+        el.style.display = "none";
+        return;
+    }
+    const nodes = [];
+    if (message) {
+        nodes.push({ tag: "div", attrs: { class: "notice_title" }, text: String(message) });
+    }
+    if (hasNotes) {
+        nodes.push({ tag: "div", attrs: { class: "notice_notes_heading" }, text: _("IMPR_MIGRATION_NOTES") });
+        nodes.push({
+            tag: "ul",
+            attrs: { class: "notice_notes" },
+            nodes: notes.map(note => ({ tag: "li", text: String(note) })),
+        });
+    }
+    buildNodes(el, nodes);
+    el.style.display = "block";
+}
+
+function clearOptionsNotice() {
+    showOptionsNotice("");
+}
+
+async function readPrefs(keys = PREFS_KEYS) {
+    const resp = await browser.runtime.sendMessage({ cmd: MSG.PREFS_GET, keys });
+    if (!resp || typeof resp !== "object" || resp.error) {
+        throw new Error(resp?.message || resp?.error || "prefs_get failed");
+    }
+    if (!cfg || typeof cfg !== "object") cfg = {};
+    Object.assign(cfg, resp);
+    return cfg;
+}
+
+async function patchPrefs(patch, { replace = false } = {}) {
+    const resp = await browser.runtime.sendMessage({ cmd: MSG.PREFS_PATCH, patch, replace });
+    if (!resp || typeof resp !== "object" || resp.error) {
+        return { ok: false, error: resp?.error || "prefs_patch_failed", message: resp?.message || resp?.error };
+    }
+    return { ok: true };
+}
+
+const insertHTML = (function () {
+    const allowedTags = /^(a|b|i|em|strong|span|small|code|pre|br|hr|p|ul|ol|li|div|kbd)$/i;
+    const voidTags = /^(br|hr)$/i;
+    const allowedAttrs = /^(data-[a-z0-9_-]+|class|style)$/i;
+    const entityMap = { "&gt;": ">", "&lt;": "<", "&amp;": "&", "&quot;": '"', "&#39;": "'", "&nbsp;": "\u00a0" };
+
+    function decodeEntities(text) {
+        return text.replace(/&(gt|lt|amp|quot|#39|nbsp);/g, m => entityMap[m] || m);
+    }
+
+    function parseAttrs(raw, el) {
+        const attrRegex = /([a-zA-Z0-9_-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g;
+        let m;
+        while ((m = attrRegex.exec(raw))) {
+            const name = m[1];
+            if (!allowedAttrs.test(name)) continue;
+            const value = m[2] ?? m[3] ?? m[4] ?? "";
+            if (name === "style") {
+                el.style.cssText = decodeEntities(value);
             } else {
-                element.insertAdjacentText("beforeend", html);
+                el.setAttribute(name, decodeEntities(value));
             }
         }
+    }
+
+    return function (element, html) {
+        if (!element || typeof html !== "string") return;
+        if (html.indexOf("<") === -1) {
+            element.appendChild(element.ownerDocument.createTextNode(decodeEntities(html)));
+            return;
+        }
+        const doc = element.ownerDocument;
+        const fragment = doc.createDocumentFragment();
+        const stack = [fragment];
+        const tokenRegex = /<(\/)?([a-zA-Z][a-zA-Z0-9]*)([^>]*)>|([^<]+)/g;
+        let match;
+        while ((match = tokenRegex.exec(html))) {
+            const [, isClose, tagName, rawAttrs, text] = match;
+            if (text !== undefined) {
+                stack[stack.length - 1].appendChild(doc.createTextNode(decodeEntities(text)));
+            } else if (isClose) {
+                const lower = tagName.toLowerCase();
+                for (let idx = stack.length - 1; idx > 0; idx--) {
+                    if (stack[idx].nodeName.toLowerCase() === lower) {
+                        stack.length = idx;
+                        break;
+                    }
+                }
+            } else if (allowedTags.test(tagName)) {
+                const el = doc.createElement(tagName.toLowerCase());
+                if (rawAttrs && rawAttrs.trim()) parseAttrs(rawAttrs, el);
+                stack[stack.length - 1].appendChild(el);
+                if (!voidTags.test(tagName) && !/\/\s*$/.test(rawAttrs || "")) {
+                    stack.push(el);
+                }
+            }
+        }
+        element.appendChild(fragment);
     };
-    insertHTML(element, html);
-};
+})();
 
 var processLNG = function (nodes) {
     var els, l, args, attrs, attrnode, string;
@@ -154,13 +216,20 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
         }
     };
     importer.querySelector("b").onclick = importer.visible;
-    importer.ondata = function (data, button) {
+    importer.ondata = async function (data, button) {
         var options = this.querySelectorAll('input[type="checkbox"]');
         options = { clear: options[0].checked, overwrite: options[1].checked };
-        if (importer.data_handler(data, options) === false) color_trans(button, "red");
-        else {
-            importer.visible(false);
-            $("save_button").classList.add("alert");
+        try {
+            const result = await importer.data_handler(data, options);
+            if (result === false) color_trans(button, "red");
+            else {
+                importer.visible(false);
+                if (result !== "saved") $("save_button").classList.add("alert");
+            }
+        } catch (err) {
+            console.error("[BAIM options] Import failed:", err);
+            showOptionsError(err?.message || _("INVALIDFORMAT"));
+            color_trans(button, "red");
         }
     };
     importer.readfile = function (file) {
@@ -174,7 +243,9 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
                 try {
                     e = JSON.parse(e.target.result);
                 } catch (ex) {
-                    alert(_("INVALIDFORMAT"));
+                    console.error("[BAIM options] Invalid JSON file:", ex);
+                    showOptionsError(_("INVALIDFORMAT"));
+                    color_trans(imprt_file.parentNode, "red");
                     return;
                 }
                 importer.ondata(e, imprt_file.parentNode);
@@ -183,7 +254,10 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
         }
     };
     imprt_file.onchange = function () {
-        importer.readfile(this.files[0]);
+        if (this.files && this.files[0]) {
+            importer.readfile(this.files[0]);
+            this.value = "";
+        }
     };
     imprt_file.ondragover = function (e) {
         e.preventDefault();
@@ -228,7 +302,8 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
                 val = JSON.parse(val);
             }
         } catch (ex) {
-            alert(ex.message || _("INVALIDFORMAT"));
+            console.error("[BAIM options] Invalid import input:", ex);
+            showOptionsError(ex.message || _("INVALIDFORMAT"));
             color_trans(btn, "red");
             textArea.disabled = false;
             return;
@@ -352,23 +427,30 @@ var load = function () {
                     if (m && m.nodeName === "OUTPUT") fill_output(fld);
                     m = m && m.previousElementSibling;
                     if (m && m.getAttribute("type") === "color") m.style.opacity = fld.value;
-                    fld.addEventListener("input", fill_output, false);
-                    fld.addEventListener("wheel", function (e) {
-                        if (e.deltaY < 0) {
-                            e.target.valueAsNumber += 1;
-                        } else {
-                            e.target.valueAsNumber -= 1;
-                        }
-                        e.target.dispatchEvent(new Event('change', { bubbles: true }));
-                        fill_output(e);
-                        e.preventDefault();
-                        e.stopPropagation();
-                    });
+                    if (!fld.dataset.rangeBound) {
+                        fld.dataset.rangeBound = "1";
+                        fld.addEventListener("input", fill_output, false);
+                        fld.addEventListener("wheel", function (e) {
+                            const step = parseFloat(e.target.step) || 1;
+                            if (e.deltaY < 0) {
+                                e.target.valueAsNumber += step;
+                            } else {
+                                e.target.valueAsNumber -= step;
+                            }
+                            e.target.dispatchEvent(new Event('change', { bubbles: true }));
+                            fill_output(e);
+                            e.preventDefault();
+                            e.stopPropagation();
+                        });
+                    }
 
                 } else if (fld_type === "text" && fld.previousElementSibling && fld.previousElementSibling.getAttribute("type") === "color") {
-                    fld.addEventListener("input", color_text_input, false);
+                    if (!fld.dataset.colorBound) {
+                        fld.dataset.colorBound = "1";
+                        fld.addEventListener("input", color_text_input, false);
+                        fld.previousElementSibling.addEventListener("change", color_change, false);
+                    }
                     color_text_input(fld);
-                    fld.previousElementSibling.addEventListener("change", color_change, false);
                 }
             }
         }
@@ -387,7 +469,30 @@ var load = function () {
             buildNodes(extraEl, nodes);
         }
     }
+    renderAdvancedNoUi();
 };
+
+function renderAdvancedNoUi() {
+    const pre = $("advanced_no_ui_json");
+    if (!pre) return;
+    const hz = cfg?.hz || {};
+    const tls = cfg?.tls || {};
+    const snapshot = {
+        hz: {
+            thumbAsBG: hz.thumbAsBG,
+            thumbAsBGColor: hz.thumbAsBGColor,
+            thumbAsBGOpacity: hz.thumbAsBGOpacity,
+            capLinkText: hz.capLinkText,
+            follow: hz.follow,
+            minPopupDistance: hz.minPopupDistance,
+            hoverCss: hz.hoverCss,
+        },
+        tls: {
+            advanced: tls.advanced,
+        },
+    };
+    pre.textContent = JSON.stringify(snapshot, null, 2);
+}
 
 var save = async function () {
     var i, m, fld, fldType, host, shidx, shosts, pref;
@@ -403,7 +508,7 @@ var save = async function () {
             console.error("[BAIM options] Save aborted:", errMsg);
             return false;
         }
-        prefs.sieve = JSON.stringify(preparedSieve);
+        prefs.sieve = preparedSieve;
     }
     for (i = 0; i < fields.length; ++i) {
         fld = fields[i];
@@ -463,10 +568,10 @@ var save = async function () {
     prefs.keys.hz_open = "";
 
     try {
-        const resp = await Port.send({ cmd: "savePrefs", prefs: prefs });
-        if (resp?.error) {
-            showOptionsError(resp.message || resp.error);
-            console.error("[BAIM options] Save failed:", resp.error);
+        const res = await patchPrefs(prefs);
+        if (!res.ok) {
+            showOptionsError(res.message || res.error);
+            console.error("[BAIM options] Save failed:", res.error);
             return false;
         }
     } catch (err) {
@@ -475,8 +580,10 @@ var save = async function () {
         return false;
     }
     clearOptionsError();
-    await readCfg();
+    await readPrefs();
+    BAIM.options.theme.apply(cfg.ui?.theme);
     applyCustomCssOptions();
+    renderAdvancedNoUi();
     updateSavedValues();
     return true;
 };
@@ -484,7 +591,7 @@ var save = async function () {
 var download = function (data, filename, exportAsText) {
     var a = document.createElement("a");
     if (exportAsText || a.download === void 0 || !URL.createObjectURL) {
-        Port.send({ cmd: "open", url: "data:text/plain;charset=utf-8," + encodeURIComponent(data) })
+        browser.runtime.sendMessage({ cmd: MSG.OPEN, url: "data:text/plain;charset=utf-8," + encodeURIComponent(data) })
             .catch(err => console.error("[BAIM options] Failed to open export tab:", err));
         return;
     }
@@ -495,21 +602,6 @@ var download = function (data, filename, exportAsText) {
     setTimeout(function () {
         URL.revokeObjectURL(blobUrl);
     }, 1000);
-};
-
-var prefs = function (data, options, ev) {
-    var i,
-        pref_keys = ["hz", "keys", "tls", "grants", "grantUrls"];
-    if (typeof data === "object") {
-        if (JSON.stringify(data) === "{}") return false;
-        if ((options || {}).clear) Port.send({ cmd: "cfg_del", keys: Object.keys(data) }).catch(err => console.error("[BAIM options] cfg_del error:", err));
-        Port.send({ cmd: "savePrefs", prefs: data }).catch(err => console.error("[BAIM options] savePrefs error:", err));
-        location.reload(true);
-        return;
-    }
-    data = {};
-    for (i = 0; i < 5; ++i) if (pref_keys[i] in cfg) data[pref_keys[i]] = cfg[pref_keys[i]];
-    download(JSON.stringify(data, null, 2), (app.shortName || "BAIM") + "-conf.json", ev.ctrlKey);
 };
 
 function onValueChange (e) {
@@ -638,11 +730,8 @@ window.onhashchange = function () {
     section = $(hash + "_sec") || $("settings_sec");
     if (!section.lng_loaded)
         if (hash === "sieve") {
-            Port.send({ cmd: "cfg_get", keys: ["sieve"] })
-            .then(d => {
-                d = d?.data || d;
-                if (!cfg) cfg = {};
-                cfg.sieve = d?.cfg?.sieve || {};
+            readPrefs(["sieve", "sieveUpdate"])
+            .then(() => {
                 SieveUI.load();
                 $("sieve_search").focus();
             })
@@ -660,8 +749,12 @@ window.onhashchange = function () {
             const localesTable = $("locales_table");
             if (localesTable && !localesTable.dataset.loaded) {
                 localesTable.dataset.loaded = "1";
-                Port.send({ cmd: "getLocaleList" })
+                fetch(browser.runtime.getURL("data/locales.json"))
                 .then(response => {
+                    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                    return response.json();
+                })
+                .then(locales_json => {
                     var alpha2,
                         td2,
                         locales = [];
@@ -676,7 +769,6 @@ window.onhashchange = function () {
                             td2.nodes.push(el.name);
                         }
                     };
-                    var locales_json = typeof response === "string" ? JSON.parse(response) : response;
                     if (!locales_json) return;
                     for (alpha2 in locales_json) {
                         if (alpha2 === "_") continue;
@@ -711,8 +803,9 @@ window.onhashchange = function () {
     }
     if (menu.active) menu.active.classList.remove("active");
     if ((menu.active = menu.querySelector('a[href="#' + hash + '"]'))) menu.active.classList.add("active");
-    if ($(hash + "_sec")) {
-        browser.storage.local.set({ active_options_page: hash }).catch(err => {
+    if ($(hash + "_sec") && cfg?.ui?.optionsSection !== hash) {
+        if (cfg?.ui) cfg.ui.optionsSection = hash;
+        patchPrefs({ ui: { optionsSection: hash } }).catch(err => {
             console.error("[BAIM options] Failed to save active tab:", err);
         });
     }
@@ -732,9 +825,14 @@ window.addEventListener(
         const infoHeading = document.querySelector("#info_sec > h3");
         if (infoHeading) infoHeading.textContent = `${app.name} v${app.version}`;
         $("options_error")?.addEventListener("click", clearOptionsError);
+        $("options_notice")?.addEventListener("click", clearOptionsNotice);
+        $("ui_theme")?.addEventListener("change", function () {
+            BAIM.options.theme.apply(this.value);
+        });
 
         var menu = $("nav_menu");
         processLNG(document.querySelectorAll('body'));
+        BAIM.options.settingsIO.init();
         if ((tmp = document.querySelectorAll('input[type="color"] + output + input[type="range"], textarea[name="tls_sendToHosts"]'))) {
             var range_onchange = function () {
                 this.parentNode.firstElementChild.style.opacity = this.value;
@@ -840,43 +938,12 @@ window.addEventListener(
                         e[t[0]] = {};
                         e[t[0]][key] = parsed?.[key];
                     } else e[t[0]] = parsed;
-                    alert(JSON.stringify(e));
+                    showOptionsNotice(JSON.stringify(e));
                 }
             },
             false
         );
         document.forms[0].onchange = onValueChange;
-        var reset_button = $("reset_button");
-        reset_button.reset = function () {
-            delete reset_button.pending;
-            reset_button.style.color = "#000";
-        };
-        reset_button.addEventListener(
-            "click",
-            function (e) {
-                if (reset_button.pending) {
-                    if (e.ctrlKey) {
-                        e.preventDefault();
-                        e = ["", "input,", "select,", "textarea"];
-                        setDefault(e.join((location.hash || "#settings") + "_sec "));
-                        e = "lime";
-                    } else e = "green";
-                    clearTimeout(reset_button.pending);
-                    reset_button.pending = setTimeout(reset_button.reset, 2e3);
-                    reset_button.style.color = e;
-                    reset_button.nextElementSibling.style.color = "#e03c00";
-                    input_changes["form_reset"] = true;
-                    setTimeout(function () {
-                        [].forEach.call(document.querySelectorAll('output + input[type="range"]') || [], fill_output);
-                    }, 15);
-                    return;
-                }
-                reset_button.style.color = "orange";
-                reset_button.pending = setTimeout(reset_button.reset, 2e3);
-                e.preventDefault();
-            },
-            false
-        );
         $("save_button").addEventListener(
             "click",
             async function (e) {
@@ -888,9 +955,6 @@ window.addEventListener(
                 }
                 color_trans(this, "green");
                 this.classList.remove("alert");
-                Port.send({ cmd: "deinit_tabs" }).catch(err => {
-                    console.error("[BAIM options] deinit_tabs error:", err);
-                });
             },
             false
         );
@@ -912,19 +976,35 @@ window.addEventListener(
             menu_dropdown.classList.remove("open");
             switch (action) {
                 case "prefs-import":
-                    ImprtHandler(_("SC_PREFS"), prefs, { overwrite: 1 });
+                    BAIM.options.settingsIO.closeExportDialog();
+                    ImprtHandler(_("SC_PREFS"), BAIM.options.settingsIO.importSettings, { overwrite: 1 });
                     break;
                 case "prefs-export":
-                    prefs(0, 0, e);
+                    await BAIM.options.settingsIO.openExportDialog();
                     break;
-                case "prefs-reset":
+                case "prefs-reset": {
                     if (!window.confirm(_("RESET_CONFIRM"))) {
                         return;
                     }
-                    await browser.storage.local.clear();
-                    await browser.storage.local.set({ open_settings: true });
-                    browser.runtime.reload();
+                    const res = await patchPrefs({}, { replace: true });
+                    if (!res.ok) {
+                        showOptionsError(res.message || _("RESET_FAILED"));
+                        console.error("[BAIM options] Reset failed:", res.error);
+                        return;
+                    }
+                    clearOptionsError();
+                    await readPrefs();
+                    load();
+                    BAIM.options.theme.apply(cfg.ui?.theme);
+                    applyCustomCssOptions();
+                    if (SieveUI.loaded && typeof SieveUI.reloadFromCfg === "function") {
+                        SieveUI.reloadFromCfg();
+                    }
+                    updateSavedValues();
+                    $("save_button").classList.remove("alert");
+                    showOptionsNotice(_("RESET_DONE"));
                     break;
+                }
             }
         });
 
@@ -935,13 +1015,40 @@ window.addEventListener(
             };
         });
 
-        await readCfg();
+        await readPrefs();
+        BAIM.options.theme.apply(cfg.ui?.theme);
         load();
         applyCustomCssOptions();
 
-        const { active_options_page } = (await browser.storage.local.get("active_options_page")) || {};
-        if (!location.hash.slice(1) && active_options_page && $(active_options_page + "_sec")) {
-            location.hash = active_options_page;
+        browser.runtime.onMessage.addListener(function (message) {
+            if (!message || message.cmd !== MSG.PREFS_CHANGED || !Array.isArray(message.changed)) return;
+            const hasUi = message.changed.includes("ui") || message.changed.includes("ui.theme");
+            const hasTls = message.changed.includes("tls");
+            if (hasUi || hasTls) {
+                const keys = [];
+                if (hasUi) keys.push("ui");
+                if (hasTls) keys.push("tls");
+                readPrefs(keys).then(() => {
+                    if (hasUi) {
+                        BAIM.options.theme.apply(cfg.ui?.theme);
+                        const themeSel = $("ui_theme");
+                        if (themeSel && !input_changes["ui_theme"] && cfg.ui?.theme) {
+                            themeSel.value = themeSel.defValue = cfg.ui.theme;
+                        }
+                    }
+                    if (hasTls) {
+                        const consentEl = $("tls_sieveConsent");
+                        if (consentEl && !input_changes["tls_sieveConsent"]) {
+                            consentEl.checked = consentEl.defChecked = !!cfg.tls?.sieveConsent;
+                        }
+                    }
+                }).catch(err => console.error("[BAIM options] Failed to refresh changed prefs:", err));
+            }
+        });
+
+        const savedSection = cfg.ui?.optionsSection;
+        if (!location.hash.slice(1) && savedSection && $(savedSection + "_sec")) {
+            location.hash = savedSection;
         }
 
         window.onhashchange();

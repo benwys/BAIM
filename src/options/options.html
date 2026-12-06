@@ -12,6 +12,8 @@
 	<script src="../shared/settings-schema.js"></script>
 	<script src="../shared/messages.js"></script>
 	<script src="../common/app.js"></script>
+	<script src="./theme.js"></script>
+	<script src="./settings-io.js"></script>
 	<script src="./options.js"></script>
 	<script src="./SieveUI.js"></script>
 	<script src="../lib/ace/ace.js"></script>
@@ -33,6 +35,7 @@
 
 	<form action="#" method="post" autocomplete="off">
 		<section id="options_error" class="warning error" role="alert" style="display: none;"></section>
+		<section id="options_notice" class="notice" role="status" style="display: none;"></section>
 		<div id="right_panel">
 			<aside>
 				<a href="#info" class="logo" data-lng="APP_NAME" data-lngattr="title"></a>
@@ -40,7 +43,6 @@
 				<b id="app_version"></b>
 				<hr>
 				<div class="op_buttons">
-					<button id="reset_button" type="reset" data-lng="BUTTON_RESET" style="display: none;"></button>
 					<button id="save_button" type="submit" data-lng="BUTTON_SAVE" title="[Ctrl + S]"></button>
 					<div id="menu_wrap">
 						<button id="menu_button" type="button">
@@ -155,7 +157,7 @@
 
 				<label for="hz_history" data-lng="HZ_HISTORY"></label>
 				<span>
-					<input id="hz_history" name="hz_history" type="checkbox" checked>
+					<input id="hz_history" name="hz_history" type="checkbox">
 					<label for="hz_history" class="checkbox"></label>
 				</span>
 			</div>
@@ -393,6 +395,51 @@
 
 			<h4 data-lng="HZ_APPEARANCE"></h4>
 
+			<div class="prow">
+				<label for="ui_theme" data-lng="UI_THEME"></label>
+				<span>
+					<select id="ui_theme" name="ui_theme">
+						<option value="system" selected data-lng="UI_THEME_SYSTEM"></option>
+						<option value="light" data-lng="UI_THEME_LIGHT"></option>
+						<option value="dark" data-lng="UI_THEME_DARK"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_MAXWH_TIP"></div>
+				<label for="hz_maxW" data-lng="HZ_MAXW"></label>
+				<span>
+					<input id="hz_maxW" name="hz_maxW" type="number" step="10" min="0" max="10000" value="0">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_MAXWH_TIP"></div>
+				<label for="hz_maxH" data-lng="HZ_MAXH"></label>
+				<span>
+					<input id="hz_maxH" name="hz_maxH" type="number" step="10" min="0" max="10000" value="0">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_BACKDROP_TIP"></div>
+				<label for="hz_backdrop" data-lng="HZ_BACKDROP"></label>
+				<span>
+					<output for="hz_backdrop"></output>%
+					<input id="hz_backdrop" name="hz_backdrop" type="range" step="5" min="0" max="90" value="0">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_PIXELATED_TIP"></div>
+				<label for="hz_pixelated" data-lng="HZ_PIXELATED"></label>
+				<span>
+					<input id="hz_pixelated" name="hz_pixelated" type="checkbox">
+					<label for="hz_pixelated" class="checkbox"></label>
+				</span>
+			</div>
+
 			<div class="prow tiptop">
 				<div class="tip" data-lng="HZ_MARKONHOVER_TIP"></div>
 
@@ -541,6 +588,11 @@
 				<label data-lng="TLS_SENDIMGTO" for="tls_sendToHosts" class="advanced"></label>
 				<textarea id="tls_sendToHosts" name="tls_sendToHosts" rows="8" class="advanced expand"></textarea>
 			</div>
+
+			<details id="advanced_no_ui" class="advanced_no_ui">
+				<summary data-lng="ADVANCED_NO_UI"></summary>
+				<pre id="advanced_no_ui_json"></pre>
+			</details>
 		</section>
 
 		<section id="tools_sec" class="" style="display: none;">
@@ -687,6 +739,19 @@
 						</span>
 					</div>
 					<div class="prow tiptop right">
+						<label for="tls_sieveConsent" data-lng="SIV_CONSENT"></label>
+						<span>
+							<input id="tls_sieveConsent" name="tls_sieveConsent" type="checkbox">
+							<label for="tls_sieveConsent" class="checkbox"></label>
+						</span>
+					</div>
+					<div class="prow tiptop right">
+						<label for="tls_sieveRepository" data-lng="SIV_REPO"></label>
+						<span>
+							<input id="tls_sieveRepository" name="tls_sieveRepository" type="text">
+						</span>
+					</div>
+					<div class="prow tiptop right">
 						<label for="hz_debugRules" data-lng="DEBUG_RULES"></label>
 						<span>
 							<input id="hz_debugRules" name="hz_debugRules" type="checkbox">
@@ -784,5 +849,25 @@
 
 		<textarea data-lng="IMPR_PLACEHOLDER" data-lngattr="placeholder"></textarea>
 		<span class="hint" data-lng="IMPR_HINT"></span>
+	</div>
+
+	<div id="exporter" role="dialog" aria-labelledby="exprt_title">
+		<h3 id="exprt_title" data-lng="PREF_EXPORT"></h3>
+		<b id="exprt_close" title="[Esc]">×</b>
+
+		<div class="op_buttons">
+			<button type="button" class="button" id="exprt_download" data-lng="EXPR_DOWNLOAD"></button>
+			<button type="button" class="button" id="exprt_copy" data-lng="EXPR_COPY"></button>
+			<div>
+				<div>
+					<input type="checkbox" id="export_include_sieve">
+					<label for="export_include_sieve" class="checkbox"></label>
+					<label for="export_include_sieve" data-lng="EXPR_INCLUDE_SIEVE"></label>
+				</div>
+			</div>
+		</div>
+
+		<textarea id="exprt_text" readonly wrap="off"></textarea>
+		<span class="hint" data-lng="EXPR_HINT"></span>
 	</div>
 </body>

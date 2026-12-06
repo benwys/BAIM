@@ -78,7 +78,7 @@
     "message": "Powiększaj obrazki zmniejszone o..."
   },
   "HZ_ZOOMRESIZED_TIP": {
-    "message": "Ten parametr określa o ile procent musi być większy oryginalny obrazek od jego miniatury, aby pojawiło się okienko z podglądem."
+    "message": "Ten parametr określa, o ile procent musi być większy oryginalny obrazek od jego miniatury, aby pojawiło się okienko z podglądem."
   },
   "HZ_HIRES": {
     "message": "Preferuj obrazki o większej rozdzielczości"
@@ -105,7 +105,7 @@
     "message": "kursor z boku okienka z podglądem"
   },
   "HZ_PLACEMENT_CENTER": {
-    "message": "po środku ekranu"
+    "message": "pośrodku ekranu"
   },
   "HZ_PRELOAD": {
     "message": "Ładowanie obrazków w wyższej rozdzielczości"
@@ -123,7 +123,7 @@
     "message": "Tryb pełnego powiększenia"
   },
   "HZ_MARKONHOVER": {
-    "message": "Oznaczaj elementy które można powiększyć"
+    "message": "Oznaczaj elementy, które można powiększyć"
   },
   "HZ_MARKONHOVER_O_SOLID": {
     "message": "linia ciągła"
@@ -321,7 +321,7 @@
     "message": "Gdy kursor myszy zostanie przesunięty nad link lub miniaturę i jest coś do powiększenia:\n• obrys <span style=\"padding: 1px; translate: -1px -1px; outline: rgb(255, 120, 120) dashed 2px; box-shadow: white 0px 0px 0px 2px; border-radius: 2px;\">obiektu docelowego</span> można zmienić (można dostosować w trybie zaawansowanym)\n• i/lub <b class=\"cur_zmin\">kursor można zmienić</b>"
   },
   "HZ_FULLSPACE_TIP": {
-    "message": "Ta opcja umożliwia powiększenie okienka z podglądem, w sytuacji gdy nie mieści się ono między kursorem, a jednym z boków strony.\nGdy położenie okienka z podglądem jest ustawione na \"po środku ekranu\", włączenie tej opcji nic nie zmieni, ponieważ okienko z podglądem zawsze będzie wykorzystywało maksymalną dostępną przestrzeń strony."
+    "message": "Ta opcja umożliwia powiększenie okienka z podglądem w sytuacji, gdy nie mieści się ono między kursorem a jednym z boków strony.\nGdy położenie okienka z podglądem jest ustawione na „pośrodku ekranu”, włączenie tej opcji nic nie zmieni, ponieważ okienko z podglądem zawsze będzie wykorzystywało maksymalną dostępną przestrzeń strony."
   },
   "HZ_PILEWHEEL": {
     "message": "Przełączaj obrazki w albumie za pomocą kółka myszy"
@@ -363,7 +363,7 @@
     "message": "Tłumaczenia"
   },
   "TRANSLATIONS_TIP": {
-    "message": "Jeżeli chcesz przetłumaczyć tę wtyczkę na inny język, wyślij e-mail na <a data-mail>ten adres</a> z informacją o języku którym się posługujesz."
+    "message": "Jeżeli chcesz przetłumaczyć tę wtyczkę na inny język, wyślij e-mail na <a data-mail>ten adres</a> z informacją o języku, którym się posługujesz."
   },
   "TRANSLATORS": {
     "message": "Tłumacze"
@@ -372,7 +372,7 @@
     "message": "prawy przycisk"
   },
   "SIV_AUTOUPDATE": {
-    "message": "Aktualizuj automatycznie"
+    "message": "Automatycznie sprawdzaj aktualizacje reguł"
   },
   "ADVANCED": {
     "message": "Zaawansowane"
@@ -426,7 +426,7 @@
     "message": "Rozszerzenie zostało zaktualizowane do nowej wersji!"
   },
   "GRNT_HELP": {
-    "message": "Podstawowa składnia: <b>operator:URL</b>\nOperatory: <b>!</b> (blokuj), <b>~</b> (zezwalaj).\nZacznij nową linię od znaku <b>;</b> (średnik) aby ją dezaktywować.\nAby użyć wyrażeń regularnych w adresie URL, wpisz operatora dwukrotnie.\n* (gwiazdka) oznacza dowolną witrynę.\n\nZezwalaj tylko w serwisie Imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nZablokuj wybrane witryny\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nZezwalaj tylko w podstronach \"funny\" i \"pics\" serwisu Reddit\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
+    "message": "Podstawowa składnia: <b>operator:URL</b>\nOperatory: <b>!</b> (blokuj), <b>~</b> (zezwalaj).\nZacznij nową linię od znaku <b>;</b> (średnik), aby ją dezaktywować.\nAby użyć wyrażeń regularnych w adresie URL, wpisz operatora dwukrotnie.\n* (gwiazdka) oznacza dowolną witrynę.\n\nZezwalaj tylko w serwisie Imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nZablokuj wybrane witryny\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nZezwalaj tylko w podstronach \"funny\" i \"pics\" serwisu Reddit\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
   },
   "APP_VERSIONINFO": {
     "message": "Sprawdź <a data-hl>najważniejsze zmiany</a> w tej wersji lub pełną <a data-cl>listę zmian</a>!"
@@ -531,7 +531,7 @@
     "message": "po najechaniu na obraz"
   },
   "TOOLBAR_CORNER": {
-    "message": "po najechaniu prawym górnym rogiem"
+    "message": "po najechaniu na prawy górny róg"
   },
   "DEBUG_RULES": {
     "message": "Włącz debugowanie reguł"
@@ -615,7 +615,7 @@
     "message": "Zapisz"
   },
   "SC_MZOOMLOCK": {
-    "message": "Blokada zoomu"
+    "message": "Blokada powiększenia"
   },
   "TOOLBAR_ALWAYS": {
     "message": "zawsze"
@@ -657,10 +657,10 @@
     "message": "<b>-1</b> - zawsze ukryte\n<b>0</b> - zawsze widoczne\n<b>&gt;0</b> - ukryj po określonym czasie (ms)\n\nWidoczne również podczas wstrzymania odtwarzania oraz po przytrzymaniu klawisza Spacja. Można przełączać za pomocą Shift+Spacja."
   },
   "HZ_SC_CLEAR": {
-    "message": "aby wyczyścić aktywny klawisz skrótu na tej stronie"
+    "message": "wyczyść aktywny skrót klawiszowy na tej stronie"
   },
   "HZ_SAVEDIR": {
-    "message": "Folder w Pobranych do zapisania"
+    "message": "Podfolder zapisu w folderze Pobrane"
   },
   "HZ_SAVEDIR_TIP": {
     "message": "Podfolder w folderze Pobrane przeglądarki. Pozostaw puste, aby zapisywać bezpośrednio w folderze Pobrane.\nMożesz używać następujących symboli zastępczych:\n• <b>{page_domain}</b> - domena strony, z której zapisujesz\n• <b>{link_domain}</b> - domena adresu URL, nad którym znajduje się kursor\n• <b>{file_domain}</b> - domena adresu URL, który pobierasz\n• <b>{y}</b> - bieżący rok\n• <b>{m}</b> - bieżący miesiąc (01-12)\n• <b>{d}</b> - bieżący dzień (01-31)\n• <b>.</b> lub <b>/</b> - zapis bezpośrednio w folderze Pobrane, ale nadal z próbą zastąpienia innych rozszerzeń\n\nPrzykład: <b>BAIM/{page_domain}/{y}_{m}_{d}</b>"
@@ -672,7 +672,7 @@
     "message": "Można także przełączać za pomocą klawisza skrótu."
   },
   "SC_TOGGSCALEUP": {
-    "message": "przełącz, powiększ małe obrazy, aby dopasować je do okna"
+    "message": "przełącz skalowanie małych obrazów do rozmiaru okna"
   },
   "COPY_URL": {
     "message": "Kopiuj URL\nDwukrotne kliknięcie: skopiuj cały album"
@@ -684,7 +684,7 @@
     "message": "Kopiuj tekst podpisu"
   },
   "SEARCH_TIP": {
-    "message": "Można używać wyrażeń regularnych.\nZakończ jedną spacją, aby szukać również w notatkach.\nZakończ dwoma spacjami, aby szukać we wszystkich polach.\nWprowadź liczbę, aby dopasować regułę według indeksu.\nZacznij od <b>!</b>, aby odwrócić wyszukiwanie."
+    "message": "Można używać wyrażeń regularnych.\nZakończ jedną spacją, aby szukać również w notatkach.\nZakończ dwiema spacjami, aby szukać we wszystkich polach.\nWprowadź liczbę, aby dopasować regułę według indeksu.\nZacznij od <b>!</b>, aby odwrócić wyszukiwanie."
   },
   "ALLRULES": {
     "message": "Wszystkie reguły"
@@ -910,5 +910,92 @@
   },
   "ONBOARD_OPTIONS_HINT": {
     "message": "W każdej chwili dostosuj aktywację, skróty, motywy i reguły dla witryn."
+  },
+  "UI_THEME": {
+    "message": "Motyw"
+  },
+  "UI_THEME_SYSTEM": {
+    "message": "Systemowy"
+  },
+  "UI_THEME_LIGHT": {
+    "message": "Jasny"
+  },
+  "UI_THEME_DARK": {
+    "message": "Ciemny"
+  },
+  "HZ_MAXW": {
+    "message": "Maksymalna szerokość podglądu (px)"
+  },
+  "HZ_MAXH": {
+    "message": "Maksymalna wysokość podglądu (px)"
+  },
+  "HZ_MAXWH_TIP": {
+    "message": "Ogranicza rozmiar podglądu w trybie najechania (0 = bez limitu). Tryb pełnego powiększenia ignoruje ten limit."
+  },
+  "HZ_BACKDROP": {
+    "message": "Przyciemnienie tła (%)"
+  },
+  "HZ_BACKDROP_TIP": {
+    "message": "Przyciemnia stronę za oknem podglądu (0% = wyłączone, maks. 90%)."
+  },
+  "HZ_PIXELATED": {
+    "message": "Renderowanie pikselowe powyżej 100% powiększenia"
+  },
+  "HZ_PIXELATED_TIP": {
+    "message": "Zachowuje ostre piksele zamiast wygładzania, gdy obraz jest powiększony powyżej naturalnego rozmiaru."
+  },
+  "ADVANCED_NO_UI": {
+    "message": "Zaawansowane (bez interfejsu)"
+  },
+  "SIV_CONSENT": {
+    "message": "Zezwalaj na zdalne sprawdzanie aktualizacji reguł"
+  },
+  "SIV_REPO": {
+    "message": "Adres URL repozytorium reguł"
+  },
+  "RESET_DONE": {
+    "message": "Wszystkie ustawienia i reguły zostały przywrócone do wartości domyślnych."
+  },
+  "RESET_FAILED": {
+    "message": "Nie udało się zresetować ustawień."
+  },
+  "COPY_FAIL": {
+    "message": "Nie udało się skopiować do schowka."
+  },
+  "HISTORY_NO_PERMISSION": {
+    "message": "Nie przyznano uprawnienia do historii. Włącz je w Opcjach BAIM."
+  },
+  "EXPR_DOWNLOAD": {
+    "message": "Pobierz JSON"
+  },
+  "EXPR_COPY": {
+    "message": "Kopiuj JSON"
+  },
+  "EXPR_COPIED": {
+    "message": "Skopiowano ustawienia JSON do schowka."
+  },
+  "EXPR_INCLUDE_SIEVE": {
+    "message": "Dołącz reguły (sieve)"
+  },
+  "EXPR_HINT": {
+    "message": "Wskazówka: Przytrzymaj Ctrl podczas klikania „Pobierz JSON”, aby otworzyć dane w nowej karcie."
+  },
+  "IMPR_DONE": {
+    "message": "Ustawienia zostały pomyślnie zaimportowane."
+  },
+  "IMPR_DONE_WITH_SIEVE": {
+    "message": "Ustawienia i reguły zostały pomyślnie zaimportowane."
+  },
+  "IMPR_MIGRATION_NOTES": {
+    "message": "Notatki migracji:"
+  },
+  "IMPR_FAILED": {
+    "message": "Nie udało się zaimportować ustawień."
+  },
+  "SIV_REMOTE_PREVIEW_W2": {
+    "message": "Zdalne aktualizacje reguł nigdy nie są stosowane automatycznie bez podglądu zmian. Możesz zamiast tego przywrócić wbudowane reguły offline."
+  },
+  "SIV_LOCAL_RESTORED": {
+    "message": "Przywrócono wbudowane reguły (własne reguły zaczynające się od _ zostały zachowane)."
   }
 }
