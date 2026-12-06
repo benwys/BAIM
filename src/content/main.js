@@ -129,7 +129,12 @@
 
     function init(settings) {
         if (!settings) return;
-        const cfg = runtime.cfg.current = { ...settings.prefs, app: settings.app, messages: settings.messages };
+        const cfg = runtime.cfg.current = {
+            ...settings.prefs,
+            app: settings.app,
+            messages: settings.messages,
+            incognito: settings.incognito,
+        };
         Object.assign(runtime.cfg.app, settings.app);
         runtime.cfg.elementGrants = BAIM.lib.grants.compile(cfg.grantUrls);
         for (const error of runtime.cfg.elementGrants.errors) console.warn("[BAIM] Ignoring invalid media grant", error);

@@ -1,3 +1,7 @@
+const resolveTimeoutMs = 20_000;
+const maxResponseBytes = 8 * 1024 * 1024;
+let nextRequestId = 0;
+
 function withBaseURI(base, relative, secure) {
     if (relative[0] === '/' && relative[1] === '/') {
         return secure ? base.slice(0, base.indexOf(":") + 1) + relative : relative;
@@ -15,7 +19,7 @@ export async function fetchPage({ url, postData }) {
         throw new Error("Unsupported resolve URL");
     }
     const response = await fetch(parsed, {
-        signal: AbortSignal.timeout(20_000),
+        signal: AbortSignal.timeout(resolveTimeoutMs),
         method: postData ? "POST" : "GET",
         body: postData ?? null,
         headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {},
@@ -39,7 +43,7 @@ export async function fetchPage({ url, postData }) {
         const { value, done } = await reader.read();
         if (done) break;
         length += value.byteLength;
-        if (length > 8 * 1024 * 1024) {
+        if (length > maxResponseBytes) {
             await reader.cancel();
             throw new Error("Resolve response exceeds 8 MiB");
         }
@@ -47,6 +51,29 @@ export async function fetchPage({ url, postData }) {
     }
     result.body += decoder.decode();
     return result;
+}
+
+async function fetchInFrame(url, postData, sender) {
+    const request = {
+        cmd: "resolve_in_page",
+        reqId: ++nextRequestId,
+        url,
+        postData,
+        frameOrigin: URL.parse(sender.url)?.origin,
+        deadline: Date.now() + resolveTimeoutMs,
+    };
+    let timer;
+    const expiry = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("The frame resolve request timed out")), resolveTimeoutMs);
+    });
+    try {
+        return await Promise.race([
+            browser.tabs.sendMessage(sender.tab.id, request, { frameId: sender.frameId ?? 0 }),
+            expiry,
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 export async function resolvePage(message, sender, sieve) {
@@ -67,9 +94,11 @@ export async function resolvePage(message, sender, sieve) {
     const urlParts = /^([^\s]+)(?: +:(.+)?)?/.exec(message.url);
     if (!urlParts) return { error: "invalid_url" };
     const [, url, postData] = urlParts;
-    const separateCookieStore = sender.tab?.cookieStoreId && sender.tab.cookieStoreId !== "firefox-default";
-    const page = sender.tab?.incognito || separateCookieStore
-        ? await browser.tabs.sendMessage(sender.tab.id, { cmd: "resolve_in_page", url, postData }, { frameId: sender.frameId ?? 0 })
+    const { tab } = sender;
+    const separateCookieStore = tab && tab.cookieStoreId !== "firefox-default";
+    // An unavailable frame cannot be retried from the background's default store.
+    const page = tab?.incognito || separateCookieStore
+        ? await fetchInFrame(url, postData, sender)
         : await fetchPage({ url, postData });
     if (!page || page.error || page.status < 200 || page.status >= 400) {
         return { error: "resolve_failed", message: page?.error || (page?.status ? `HTTP ${page.status}` : undefined) };

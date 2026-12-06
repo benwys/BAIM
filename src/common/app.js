@@ -54,20 +54,6 @@ function buildNodes(element, nodes) {
     return element;
 }
 
-// Kept for the interim options commands.
-const Port = Object.freeze({
-    send(message) {
-        return browser.runtime.sendMessage(message);
-    },
-});
-
-async function readCfg() {
-    let resp = await Port.send({ cmd: "cfg_get", keys: ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdateLast", "sieveRepository"] });
-
-    if (!resp?.cfg) return;
-    cfg = resp.cfg;
-}
-
 const shortcut = {
     keys1: {
         8: "BS",

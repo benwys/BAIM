@@ -3,14 +3,22 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
 
-    async function fetchPage({ url, postData }) {
+    const resolveTimeoutMs = 20_000;
+    const maxResponseBytes = 8 * 1024 * 1024;
+
+    async function fetchPage({ url, postData, deadline, frameOrigin }) {
+        if (frameOrigin !== undefined && frameOrigin !== window.location.origin) {
+            throw new Error("The resolving frame navigated to another origin");
+        }
+        const remaining = Number.isFinite(deadline) ? Math.min(resolveTimeoutMs, deadline - Date.now()) : resolveTimeoutMs;
+        if (remaining <= 0) throw new Error("The frame resolve request timed out");
         const parsed = new URL(url);
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
             throw new Error("Unsupported resolve URL");
         }
         const response = await fetch(parsed, {
             credentials: "include",
-            signal: AbortSignal.timeout(20_000),
+            signal: AbortSignal.timeout(remaining),
             method: postData ? "POST" : "GET",
             body: postData ?? null,
             headers: postData ? { "Content-Type": "application/x-www-form-urlencoded" } : {},
@@ -34,7 +42,7 @@
             const { value, done } = await reader.read();
             if (done) break;
             length += value.byteLength;
-            if (length > 8 * 1024 * 1024) {
+            if (length > maxResponseBytes) {
                 await reader.cancel();
                 throw new Error("Resolve response exceeds 8 MiB");
             }

@@ -38,40 +38,23 @@ async function asset(path, type = "json") {
 function mergeSettings(before, partial) {
     const settings = {};
     for (const [key, fallback] of Object.entries(defaults)) {
-        if (["hz", "keys", "tls", "sieveUpdate", "ui", "onboarding", "md"].includes(key)) {
+        if (["hz", "keys", "tls", "sieveUpdate", "sieveMeta", "ui", "onboarding", "md"].includes(key)) {
             settings[key] = { ...fallback, ...before[key], ...partial[key] };
         } else {
-            settings[key] = partial[key] ?? before[key] ?? fallback;
+            settings[key] = Object.hasOwn(partial, key) ? partial[key]
+                : Object.hasOwn(before, key) ? before[key] : fallback;
         }
     }
     return settings;
 }
 
-function selectPrefs(keys, legacy = false) {
-    const values = legacy ? {
-        ...prefs,
-        sieveRepository: prefs.tls.sieveRepository,
-        sieveUpdateLast: prefs.sieveUpdate.lastApplied || 0,
-    } : prefs;
-    if (keys == null) return values;
-    return Object.fromEntries([].concat(keys).filter(key => Object.hasOwn(values, key)).map(key => [key, values[key]]));
+function selectPrefs(keys) {
+    if (keys == null) return prefs;
+    return Object.fromEntries([].concat(keys).filter(key => Object.hasOwn(prefs, key)).map(key => [key, prefs[key]]));
 }
 
-async function applyPrefs(partial, sender, replace = false, legacy = false) {
+async function applyPrefs(partial, sender, replace = false) {
     if (!partial || typeof partial !== "object" || Array.isArray(partial)) return { error: "invalid_prefs" };
-    if (legacy) {
-        const { sieveRepository, sieveUpdateLast, ...rest } = partial;
-        partial = rest;
-        if (sieveRepository !== undefined) partial.tls = { ...partial.tls, sieveRepository };
-        if (sieveUpdateLast !== undefined) partial.sieveUpdate = { ...partial.sieveUpdate, lastApplied: sieveUpdateLast };
-        if (typeof partial.sieve === "string") {
-            try {
-                partial.sieve = JSON.parse(partial.sieve);
-            } catch (error) {
-                return { error: "invalid_sieve", message: error.message };
-            }
-        }
-    }
     const validation = schema.validate(partial, { partial: true });
     if (!validation.ok) {
         return { error: "invalid_prefs", message: validation.errors.join("\n"), details: validation.errors };
@@ -111,7 +94,7 @@ function onPrefsChange({ changed, after, origin }) {
             origin === "content" && key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3)));
         reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly, replaced }));
     }
-    reportFailure(browser.runtime.sendMessage({ cmd: msg.PREFS_CHANGED, changed: keys }), true);
+    reportFailure(browser.runtime.sendMessage({ cmd: msg.PREFS_CHANGED, changed }), true);
 }
 
 function compileGrants(rules) {
@@ -217,22 +200,6 @@ async function openUrl(message, sender) {
     }
 }
 
-async function restoreBundledSieve() {
-    let updatedSieve;
-    await patch(before => {
-        updatedSieve = Object.create(null);
-        for (const [name, rule] of Object.entries(before.sieve || {})) {
-            if (name.startsWith("_")) updatedSieve[name] = rule;
-        }
-        for (const [name, rule] of Object.entries(bundledSieve)) {
-            const off = before.sieve?.[name]?.off;
-            updatedSieve[name] ??= off === undefined ? rule : { ...rule, off };
-        }
-        return { sieve: updatedSieve };
-    }, { origin: "options" });
-    return { updated_sieve: updatedSieve };
-}
-
 const REQUEST = new Map([
     [msg.HELLO, (_, sender) => hello(sender)],
     [msg.RULE_CODE, ruleCode],
@@ -246,25 +213,13 @@ const REQUEST = new Map([
     [msg.IGNORE_URL, msg => ignoreUrl(msg.rule)],
     [msg.PREFS_GET, message => selectPrefs(message.keys)],
     [msg.PREFS_PATCH, (msg, sender) => applyPrefs(msg.patch, sender, msg.replace)],
-    ["cfg_get", message => ({ cfg: selectPrefs(message.keys, true) })],
-    ["cfg_del", async message => {
-        const reset = Object.fromEntries([].concat(message.keys || [])
-            .filter(key => Object.hasOwn(defaults, key) && key !== "schemaVersion")
-            .map(key => [key, key === "sieve" || key === "sieveBase" ? bundledSieve : defaults[key]]));
-        await patch(reset, { origin: "options" });
-        return { ok: true };
-    }],
-    ["savePrefs", (message, sender) => applyPrefs(message.prefs, sender, false, true)],
-    ["update_sieve", msg => msg.local ? restoreBundledSieve() : { error: "preview_required" }],
-    ["getLocaleList", () => asset("data/locales.json", "text")],
 ]);
 
 const NOTIFY = new Map([
     [msg.OPEN, openUrl],
     ["options", () => browser.runtime.openOptionsPage()],
-    ["deinit_tabs", () => broadcast({ cmd: "reinit" })],
-    [msg.FROM_FRAME, (msg, sender) => sender.tab && sendTabMessage(
-        sender.tab.id, { ...msg, frameId: sender.frameId }, { frameId: 0 }
+    [msg.FROM_FRAME, (message, sender) => sender.tab && sender.frameId > 0 && sendTabMessage(
+        sender.tab.id, { ...message, frameId: sender.frameId }, { frameId: 0 }
     )],
     [msg.TO_FRAME, (msg, sender) => sender.tab && sender.frameId === 0 && msg.frameId && sendTabMessage(
         sender.tab.id, msg, { frameId: msg.frameId }
@@ -309,9 +264,7 @@ async function refreshHistoryPermission() {
 
 async function initialize() {
     [bundledSieve, transformAsync] = await Promise.all([asset("data/sieve.json"), loadTransform()]);
-    let reopenOptions;
     prefs = await patch(before => {
-        reopenOptions = before.open_settings === true || before.open_settings === "true";
         const migrated = schema.migrate(before, { bundledSieve }).data;
         // An explicitly stored empty sieve is a valid user preference.
         let storedSieve = before.sieve;
@@ -334,7 +287,6 @@ async function initialize() {
     if (!(await browser.alarms.get(sieveAlarm))) {
         browser.alarms.create(sieveAlarm, { periodInMinutes: 60 });
     }
-    return reopenOptions;
 }
 
 const ready = initialize();
@@ -342,9 +294,6 @@ ready.catch(error => {
     console.error("[BAIM] Background initialization failed", error);
     reportFailure(browser.browserAction.setBadgeText({ text: "!" }));
 });
-reportFailure(ready.then(reopenOptions => {
-    if (reopenOptions) return browser.runtime.openOptionsPage();
-}, () => {}));
 
 browser.runtime.onMessage.addListener((message, sender) => {
     const handler = REQUEST.get(message?.cmd);

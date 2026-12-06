@@ -2,6 +2,7 @@
 (() => {
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
+    const { win, doc } = runtime.state;
 
     function serializeEvent(e) {
         return {
@@ -33,85 +34,129 @@
         };
     }
 
-    Object.assign(runtime.frames, { serializeEvent });
+    function viewportOrigin() {
+        const { mozInnerScreenX: x, mozInnerScreenY: y } = win;
+        return Number.isFinite(x) && Number.isFinite(y) ? { x, y } : undefined;
+    }
+
+    function withFrameGeometry(message) {
+        if (!message.event && !Number.isFinite(message.x) && !Number.isFinite(message.y)) return message;
+        return {
+            ...message,
+            frameOrigin: viewportOrigin(),
+            tbox: message.tbox ?? PVI.TBOX,
+        };
+    }
+
+    function frameOffset(message) {
+        const here = viewportOrigin() ?? { x: PVI.x0, y: PVI.y0 };
+        const there = message.frameOrigin ?? { x: message.x0, y: message.y0 };
+        return {
+            x: Number.isFinite(here.x) && Number.isFinite(there.x) ? there.x - here.x : 0,
+            y: Number.isFinite(here.y) && Number.isFinite(there.y) ? there.y - here.y : 0,
+        };
+    }
+
+    function translateHover(message) {
+        const offset = frameOffset(message);
+        const x = Number.isFinite(message.x) ? message.x + offset.x : (PVI.x ?? win.innerWidth / 2);
+        const y = Number.isFinite(message.y) ? message.y + offset.y : (PVI.y ?? win.innerHeight / 2);
+        const { tbox } = message;
+        const hasBox = tbox && [tbox.left, tbox.right, tbox.top, tbox.bottom].every(Number.isFinite);
+        const left = hasBox ? tbox.left + offset.x : x;
+        const right = hasBox ? tbox.right + offset.x : x;
+        const top = hasBox ? tbox.top + offset.y : y;
+        const bottom = hasBox ? tbox.bottom + offset.y : y;
+        PVI.x = x;
+        PVI.y = y;
+        PVI.TBOX = {
+            left, right, top, bottom, width: right - left, height: bottom - top,
+            Left: left + win.scrollX, Right: right + win.scrollX,
+            Top: top + win.scrollY, Bottom: bottom + win.scrollY,
+        };
+    }
+
+    function relayEvent(message) {
+        if (PVI.frameId !== undefined && PVI.frameId !== message.frameId) return;
+        const { x, y } = frameOffset(message);
+        const event = {
+            ...message.event,
+            preventDefault() {},
+            stopPropagation() {},
+            stopImmediatePropagation() {},
+        };
+        if (Number.isFinite(event.clientX) && Number.isFinite(event.clientY)) {
+            event.clientX += x;
+            event.clientY += y;
+            event.pageX = event.clientX + win.scrollX;
+            event.pageY = event.clientY + win.scrollY;
+            event.target = doc.elementFromPoint(event.clientX, event.clientY);
+        } else {
+            event.target = doc.activeElement;
+        }
+        if (event.type === "keydown" || message.action === "key_action") PVI.key_action(event);
+        else if (event.type === "mousedown") runtime.mouse.onMouseDown(event);
+        else if (event.type === "contextmenu") runtime.mouse.onContextMenu(event);
+    }
+
+    Object.assign(runtime.frames, { serializeEvent, viewportOrigin, withFrameGeometry });
 
     Object.assign(PVI, {
-        onIframeMessage: function (d) {
-            PVI.frameId = PVI.frameId || d.frameId;
-            if (d.event) {
-                const event = {
-                    ...d.event,
-                    preventDefault: () => {},
-                    stopPropagation: () => {},
-                    stopImmediatePropagation: () => {},
-                };
-                if (event.type === "keydown" || d.action === "key_action") {
-                    PVI.key_action(event);
-                } else if (event.type === "mousedown") {
-                    runtime.mouse.onMouseDown(event);
-                } else if (event.type === "contextmenu") {
-                    runtime.mouse.onContextMenu(event);
+        onIframeMessage(message) {
+            const { frameId } = message;
+            if (!Number.isInteger(frameId) || frameId <= 0 || PVI.iFrame || PVI.state < 0 || !runtime.cfg.current) return;
+
+            if (message.event) {
+                relayEvent(message);
+                return;
+            }
+            if (typeof message.message === "string" && message.message) {
+                PVI.showMsg(message.message);
+                return;
+            }
+            if (PVI.fullZm) return;
+
+            if (message.reset || message.hide) {
+                if (PVI.frameId !== frameId) return;
+                if (message.reset) {
+                    PVI.frameId = undefined;
+                    PVI.reset(false, undefined, false);
+                } else {
+                    PVI.hide({ target: PVI.TRG, clientX: PVI.x, clientY: PVI.y });
                 }
                 return;
             }
 
-            if (d.message) {
-                PVI.showMsg(d.message);
-                return;
-            }
-
-            if (PVI.fullZm) return;
-
-            if (d.reset) {
-            PVI.frameId = undefined;
-                PVI.reset();
-                return;
-            }
-
+            const showLoader = typeof message.msg === "string";
+            if (!showLoader && !message.src) return;
             PVI.create();
+            if (!PVI.DIV) return;
+
+            if (PVI.frameId !== frameId && PVI.frameId !== undefined) {
+                runtime.messaging.send({ cmd: "to_frame", frameId: PVI.frameId, reset: true });
+            }
+            PVI.frameId = frameId;
             PVI.fireHide = true;
             PVI.TRG = PVI.HLP;
             PVI.resetNode(PVI.TRG);
-            if (d.hide) {
-                PVI.hide({ target: PVI.TRG, clientX: PVI.DIV.offsetWidth / 2 + runtime.cfg.current.hz.margin, clientY: PVI.DIV.offsetHeight / 2 + runtime.cfg.current.hz.margin });
+            translateHover(message);
+
+            if (showLoader) {
+                PVI.show(message.msg);
                 return;
             }
 
-            if (d.x) {
-                const iRect = {
-                    x: (d.x0 - PVI.x0) || 0,
-                    y: (d.y0 - PVI.y0) || 0,
-                };
-                PVI.x = d.x + iRect.x;
-                PVI.y = d.y + iRect.y;
-                if (d.tbox) {
-                    PVI.TBOX = {
-                        left: d.tbox.left + iRect.x,
-                        right: d.tbox.right + iRect.x,
-                        top: d.tbox.top + iRect.y,
-                        bottom: d.tbox.bottom + iRect.y,
-                    }
-                }
+            PVI.TRG.IMGS_caption = message.caption;
+            const { album, thumb } = message;
+            if (thumb?.[0]) {
+                PVI.TRG.IMGS_thumb = thumb[0];
+                PVI.TRG.IMGS_thumb_ok = thumb[1];
             }
-
-            if (typeof d.msg === "string") {
-                PVI.show(d.msg);
-                return;
-            }
-
-            if (!d.src) return;
-            PVI.TRG.IMGS_caption = d.caption;
-            if (d.album) {
-                PVI.TRG.IMGS_album = d.album.id;
-                if (!PVI.stack[d.album.id]) PVI.stack[d.album.id] = d.album.list;
-                d.album = "" + PVI.stack[d.album.id][0];
-            }
-            if (d.thumb && d.thumb[0]) {
-                PVI.TRG.IMGS_thumb = d.thumb[0];
-                PVI.TRG.IMGS_thumb_ok = d.thumb[1];
-            }
-            if (d.album) PVI.album(d.album);
-            else PVI.set(d.src);
+            if (album?.id && Array.isArray(album.list) && album.list.length > 1) {
+                PVI.TRG.IMGS_album = album.id;
+                PVI.stack[album.id] ??= album.list;
+                PVI.album(String(PVI.stack[album.id][0]));
+            } else PVI.set(message.src);
         },
     });
 })();

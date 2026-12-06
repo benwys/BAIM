@@ -30,6 +30,7 @@
     }
 
     function send(message) {
+        if (message.cmd === "from_frame") return sendNow(runtime.frames.withFrameGeometry(message));
         if (message.cmd !== "prefs_patch" || message.replace || !message.patch?.hz ||
             Object.keys(message.patch).length !== 1) return sendNow(message);
 
