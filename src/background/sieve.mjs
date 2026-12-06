@@ -10,11 +10,90 @@ const previewCache = new Map();
 let remoteModulePromise = null;
 let bundledMetaCache = undefined;
 
+const BACKUP_ENVELOPE_KEYS = new Set(["sieve", "sieveBase", "sieveMeta", "sieveUpdate"]);
+
 function isPlainObject(val) {
     if (val === null || typeof val !== "object") return false;
     if (Object.prototype.toString.call(val) !== "[object Object]") return false;
     const proto = Object.getPrototypeOf(val);
     return proto === null || Object.getPrototypeOf(proto) === null;
+}
+
+function defaultSieveMeta() {
+    return {
+        source: "bundled",
+        date: "",
+        sha256: "",
+        appliedAt: 0,
+    };
+}
+
+function normalizeBackupMeta(rawMeta) {
+    if (!isPlainObject(rawMeta)) return defaultSieveMeta();
+    const out = {
+        source: ["bundled", "remote", "file"].includes(rawMeta.source) ? rawMeta.source : "bundled",
+        date: typeof rawMeta.date === "string" ? rawMeta.date : "",
+        sha256: typeof rawMeta.sha256 === "string" ? rawMeta.sha256 : "",
+        appliedAt: typeof rawMeta.appliedAt === "number" && Number.isFinite(rawMeta.appliedAt) && rawMeta.appliedAt >= 0
+            ? rawMeta.appliedAt : 0,
+    };
+    if (typeof rawMeta.upstreamCommit === "string" && rawMeta.upstreamCommit) {
+        out.upstreamCommit = rawMeta.upstreamCommit;
+    }
+    return out;
+}
+
+function makeBackupSnapshot(before) {
+    const prevUpdate = isPlainObject(before.sieveUpdate) ? before.sieveUpdate : {};
+    return {
+        sieve: isPlainObject(before.sieve) ? before.sieve : {},
+        sieveBase: isPlainObject(before.sieveBase) ? before.sieveBase : {},
+        sieveMeta: normalizeBackupMeta(before.sieveMeta),
+        sieveUpdate: {
+            lastApplied: typeof prevUpdate.lastApplied === "number" && Number.isFinite(prevUpdate.lastApplied)
+                ? prevUpdate.lastApplied : 0,
+            etag: typeof prevUpdate.etag === "string" ? prevUpdate.etag : "",
+            lastModified: typeof prevUpdate.lastModified === "string" ? prevUpdate.lastModified : "",
+            conflicts: Array.isArray(prevUpdate.conflicts)
+                ? prevUpdate.conflicts.filter(c => typeof c === "string") : [],
+        },
+    };
+}
+
+function isStructuredBackup(backup) {
+    if (!isPlainObject(backup)) return false;
+    if (!Object.hasOwn(backup, "sieve") || !Object.hasOwn(backup, "sieveBase") || !Object.hasOwn(backup, "sieveMeta")) {
+        return false;
+    }
+    const keys = Object.keys(backup);
+    if (!keys.every(k => BACKUP_ENVELOPE_KEYS.has(k) && isPlainObject(backup[k]))) {
+        return false;
+    }
+    const meta = backup.sieveMeta;
+    return typeof meta.source === "string" && typeof meta.sha256 === "string" && typeof meta.appliedAt === "number";
+}
+
+function canonicalRuleForCompare(rule) {
+    if (!isPlainObject(rule)) return rule;
+    const out = {};
+    for (const k of Object.keys(rule).sort()) {
+        if (rule[k] !== undefined) out[k] = rule[k];
+    }
+    return out;
+}
+
+function sievesEqual(a, b) {
+    const entriesA = Object.entries(isPlainObject(a) ? a : {}).filter(([k, v]) => !isDateSentinel(k, v));
+    const entriesB = Object.entries(isPlainObject(b) ? b : {}).filter(([k, v]) => !isDateSentinel(k, v));
+    if (entriesA.length !== entriesB.length) return false;
+    for (let i = 0; i < entriesA.length; i++) {
+        if (entriesA[i][0] !== entriesB[i][0]) return false;
+        if (JSON.stringify(canonicalRuleForCompare(entriesA[i][1])) !==
+            JSON.stringify(canonicalRuleForCompare(entriesB[i][1]))) {
+            return false;
+        }
+    }
+    return true;
 }
 
 function isDateSentinel(name, rule) {
@@ -245,9 +324,9 @@ function summarizeChanges(changes, quarantinedCount) {
 async function setConflictTitle(conflictCount) {
     if (!browser.browserAction?.setTitle) return;
     try {
-        const baseTitle = browser.i18n?.getMessage("ACTION_TITLE") || "BAIM";
-        const suffix = browser.i18n?.getMessage("SIV_UPD_AVAILABLE") || "";
-        const title = suffix ? `${baseTitle} — ${suffix} (${conflictCount})` : `${baseTitle} (${conflictCount})`;
+        const conflictTitle = browser.i18n?.getMessage("ACTION_TITLE_SIEVE_CONFLICTS");
+        const baseTitle = conflictTitle || browser.i18n?.getMessage("ACTION_TITLE") || "BAIM";
+        const title = conflictCount > 0 ? `${baseTitle} (${conflictCount})` : baseTitle;
         await browser.browserAction.setTitle({ title });
     } catch (err) {
         console.warn("[BAIM sieve] Could not update toolbar title:", err);
@@ -595,13 +674,16 @@ export async function sieveApply(message = {}) {
             nextUpdate.lastModified = entry.lastModified || "";
         }
 
-        return {
-            sieveBackup: before.sieve || {},
+        const updates = {
             sieve: finalSieve,
             sieveBase: nextSieveBase,
             sieveMeta: nextMeta,
             sieveUpdate: nextUpdate,
         };
+        if (!sievesEqual(before.sieve, finalSieve)) {
+            updates.sieveBackup = makeBackupSnapshot(before);
+        }
+        return updates;
     }, { origin: "options" });
 
     previewCache.delete(token);
@@ -615,7 +697,9 @@ export async function sieveUndo() {
         return { error: "no_backup" };
     }
 
-    const val = validateSieve(prefs.sieveBackup);
+    const initialStructured = isStructuredBackup(prefs.sieveBackup);
+    const initialSieve = initialStructured ? prefs.sieveBackup.sieve : prefs.sieveBackup;
+    const val = validateSieve(initialSieve);
     if (!val.ok) {
         return {
             error: "invalid_backup",
@@ -623,10 +707,49 @@ export async function sieveUndo() {
         };
     }
 
-    await patch({
-        sieve: prefs.sieveBackup,
-        sieveBackup: null,
+    let undone = false;
+    let restoredConflicts = [];
+    await patch(before => {
+        const rawBackup = before.sieveBackup;
+        if (!isPlainObject(rawBackup)) return {};
+        const structured = isStructuredBackup(rawBackup);
+        const restoreSieve = structured ? rawBackup.sieve : rawBackup;
+        const updates = {
+            sieve: restoreSieve,
+            sieveBackup: null,
+        };
+        if (structured) {
+            updates.sieveBase = rawBackup.sieveBase;
+            updates.sieveMeta = normalizeBackupMeta(rawBackup.sieveMeta);
+            if (isPlainObject(rawBackup.sieveUpdate)) {
+                const prevUpdate = isPlainObject(before.sieveUpdate) ? before.sieveUpdate : {};
+                restoredConflicts = Array.isArray(rawBackup.sieveUpdate.conflicts)
+                    ? rawBackup.sieveUpdate.conflicts.filter(c => typeof c === "string") : [];
+                updates.sieveUpdate = {
+                    ...prevUpdate,
+                    lastApplied: typeof rawBackup.sieveUpdate.lastApplied === "number"
+                        ? rawBackup.sieveUpdate.lastApplied : (prevUpdate.lastApplied || 0),
+                    etag: typeof rawBackup.sieveUpdate.etag === "string"
+                        ? rawBackup.sieveUpdate.etag : (prevUpdate.etag || ""),
+                    lastModified: typeof rawBackup.sieveUpdate.lastModified === "string"
+                        ? rawBackup.sieveUpdate.lastModified : (prevUpdate.lastModified || ""),
+                    conflicts: restoredConflicts,
+                };
+            }
+        }
+        undone = true;
+        return updates;
     }, { origin: "options" });
+
+    if (!undone) {
+        return { error: "no_backup" };
+    }
+
+    if (restoredConflicts.length > 0) {
+        await setConflictTitle(restoredConflicts.length);
+    } else {
+        await resetConflictTitle();
+    }
 
     return { ok: true };
 }
@@ -702,6 +825,7 @@ export async function onAddonUpdate() {
     }
 
     const now = Date.now();
+    let sieveChanged = false;
     await patch(before => {
         const nextMeta = {
             source: "bundled",
@@ -712,8 +836,8 @@ export async function onAddonUpdate() {
         if (bundledMeta?.upstreamCommit) {
             nextMeta.upstreamCommit = bundledMeta.upstreamCommit;
         }
-        return {
-            sieveBackup: before.sieve || {},
+        sieveChanged = !sievesEqual(before.sieve, mergeOutput.result);
+        const updates = {
             sieve: mergeOutput.result,
             sieveBase: nextSieveBase,
             sieveMeta: nextMeta,
@@ -723,6 +847,10 @@ export async function onAddonUpdate() {
                 conflicts: conflictNames,
             },
         };
+        if (sieveChanged) {
+            updates.sieveBackup = makeBackupSnapshot(before);
+        }
+        return updates;
     }, { origin: "addon_update" });
 
     if (conflictNames.length > 0) {
@@ -734,6 +862,7 @@ export async function onAddonUpdate() {
     return {
         ok: true,
         applied: true,
+        changed: sieveChanged,
         conflicts: conflictNames,
         quarantined: validation.quarantined.length,
     };
