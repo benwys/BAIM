@@ -6,10 +6,11 @@
   "type": "module",
   "scripts": {
     "check": "node scripts/check.mjs",
-    "lint": "web-ext lint --source-dir src --self-hosted",
+    "lint": "node scripts/lint.mjs",
     "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest"
   },
   "devDependencies": {
+    "puppeteer-core": "^26.0.0",
     "web-ext": "^10.9.0"
   }
 }

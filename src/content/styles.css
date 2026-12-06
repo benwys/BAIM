@@ -1,0 +1,454 @@
+#imagus-popup {
+    padding: 0;
+    visibility: visible;
+    cursor: default;
+    display: none;
+    z-index: 2147483647;
+    position: fixed;
+    box-sizing: content-box;
+    left: auto;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    height: auto;
+    max-width: none;
+    max-height: none;
+    --gallery-grid-size: 150px;
+    margin: 2px;
+    background: #f8f8ff content-box;
+    border: 4px solid #f2f2f299;
+    border-radius: 2px;
+    box-shadow: 0 0 2px #666;
+    font: 13px/1.4em "Trebuchet MS", sans-serif;
+    opacity: 0;
+    pointer-events: none;
+    /* animation */
+    transition: opacity .1s, display .1s;
+    transition-behavior: allow-discrete;
+}
+
+#imagus-popup.show {
+    opacity: 1;
+    display: block;
+    pointer-events: auto;
+}
+@starting-style {
+    #imagus-popup.show {
+        opacity: 0;
+    }
+}
+#imagus-popup.fz {
+    pointer-events: auto;
+}
+
+@keyframes jump {
+    0% { transform: translateY(0); }
+    33% { transform: translateY(-6px); }
+    100% { transform: translateY(0); }
+}
+#imagus-popup.fz2 {
+  animation: jump .2s ease-in forwards;
+}
+
+#imagus-popup.dragging {
+    transition: all 0s;
+}
+
+#imagus-popup.video1 {
+    border-color: hsl(18deg 100% 82% / 70%) !important;
+    box-shadow: hsl(18deg 50% 50% / 70%) 0px 0px 2px 0px !important;
+}
+#imagus-popup.video2 {
+    border-color: hsl(240deg 100% 90% / 70%) !important;
+    box-shadow: hsl(240deg 50% 50% / 70%) 0px 0px 2px 0px !important;
+}
+
+#imagus-loader {
+    display: none;
+    background-clip: padding-box;
+    pointer-events: none;
+    position: fixed;
+    z-index: 2147483647;
+    left: auto;
+    top: auto;
+    right: auto;
+    bottom: auto;
+    opacity: 0;
+    margin: 0;
+    box-sizing: border-box;
+    padding: 5px;
+    border-radius: 50%;
+    box-shadow: 0px 0px 5px 1px #a6a6a6;
+    width: 38px;
+    height: 38px;
+    /* animation */
+    transition: background-color .5s, opacity .1s ease, top .15s ease-out, left .15s ease-out, display .1s;
+    transition-behavior: allow-discrete;
+}
+
+#imagus-loader.show {
+    opacity: 1;
+    display: block;
+}
+@starting-style {
+    #imagus-loader.show {
+        opacity: 0;
+    }
+}
+#imagus-hover {
+    position: fixed;
+    box-sizing: content-box;
+    pointer-events: none;
+    z-index: 2147483646;
+    opacity: 0;
+    top: 50vh;
+    left: 50vw;
+    width: 0px;
+    height: 0px;
+    margin: 0;
+    padding: 1px;
+    translate: -1px -1px;
+    outline: rgb(255, 120, 120) dashed 2px;
+    box-shadow: white 0px 0px 0px 2px;
+    /* animation */
+    transition: all .1s cubic-bezier(0, 1, 0.3, 1), opacity .1s ease-in;
+}
+
+#imagus-caption {
+    left: 0;
+    right: auto;
+    display: block;
+    cursor: inherit;
+    position: absolute;
+    width: auto;
+    height: auto;
+    border: 0;
+    line-height: 18px;
+    padding: 0 4px;
+    max-width: 100%;
+    overflow: hidden;
+    box-sizing: border-box;
+    text-overflow: ellipsis;
+    border-radius: 0 0 3px 3px;
+    background: rgba(0, 0, 0, .6);
+    color: #fff;
+}
+
+#imagus-caption.outside:not(.bottom),
+#imagus-caption.bottom:not(.outside) {
+    border-radius: 3px 3px 0 0;
+}
+
+#imagus-caption.light {
+    background: rgba(255, 255, 255, .9);
+    color: #000;
+}
+
+#imagus-caption b {
+    margin-right: 4px;
+}
+
+#imagus-caption b:first-child {
+    transition: background-color .1s;
+    border-radius: 3px;
+    padding: 0 2px;
+}
+
+#imagus-popup:not(.dragging) #imagus-caption {
+    cursor: grab;
+}
+
+#imagus-popup.dragging iframe {
+    pointer-events: none;
+}
+
+#imagus-caption:hover {
+    opacity: .1;
+}
+
+#imagus-caption .time {
+    margin-right: 4px;
+    color: #ccffd0;
+}
+
+#imagus-caption.light .time {
+    color: #306f35;
+}
+
+#imagus-caption .side {
+    position: absolute;
+    left: 0;
+    width: 50%;
+    height: 100%;
+}
+
+#imagus-caption:has(.side:hover) {
+    white-space: pre-line !important;
+    opacity: 1 !important;
+    z-index: 20 !important;
+}
+
+#imagus-message-area {
+    position: fixed;
+    pointer-events: none;
+    bottom: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    max-width: 50%;
+    z-index: 2147483647;
+}
+
+@keyframes message {
+    0% { opacity: 0; margin-top: -40px; }
+    5% { opacity: 1; margin-top: 4px; }
+    90% { opacity: 1; margin-top: 4px; }
+    100% { opacity: 0; margin-top: 4px;}
+}
+.imagus-message {
+    font: 16px "Trebuchet MS", sans-serif;
+    padding: 10px 10px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    border-radius: 4px;
+    animation: message 2s ease-in forwards;
+    height: 40px;
+    margin: 0;
+    box-sizing: border-box;
+}
+
+#imagus-preview {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    box-shadow: rgb(0 0 0) 0px 0px 18px 6px inset, rgb(255 255 255) 0px 0px 18px 6px inset;
+    box-shadow: rgb(255 255 255) 0px 0px 16px 4px inset, rgb(0 0 0) 0px 0px 16px 4px inset;
+}
+
+#imagus-toolbar {
+    interpolate-size: allow-keywords;
+    box-sizing: border-box;
+    position: absolute;
+    right: 8px;
+    top: 8px;
+    border-radius: 8px;
+    overflow: hidden;
+    padding: 4px;
+    z-index: 10;
+    display: none;
+    background: #00000040;
+    opacity: 0;
+    height: 48px;
+    transition-property: opacity, height, color, background-color;
+    transition-duration: .1s;
+    transition-delay: .5s, .5s, .5s, .5s;
+    flex-direction: column;
+    gap: 4px;
+    color: black;
+    backdrop-filter: blur(6px);
+}
+#imagus-popup:not(.album) > #imagus-toolbar :is([data-action="gallery"], [data-action="goto"]) {
+    display: none;
+}
+#imagus-popup.fz > #imagus-toolbar {
+    display: flex;
+}
+#imagus-toolbar[data-mode="3"] {
+    opacity: 1;
+}
+#imagus-toolbar:empty,
+#imagus-toolbar[data-mode="4"] {
+    visibility: hidden;
+}
+div:hover > #imagus-toolbar[data-mode="1"] {
+    opacity: 1;
+    transition: opacity .1s 0s, height .1s .5s, color .1s .5s, background-color .1s .5s;
+}
+div:hover > #imagus-toolbar:hover {
+    opacity: 1;
+    height: unset;
+    background: #00000070;
+    transition-delay: 0s;
+}
+#imagus-toolbar button:first-child {
+    font-size: 22px;
+}
+#imagus-toolbar button {
+    width: 40px;
+    height: 40px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    cursor: pointer;
+    transition: inherit;
+    background: #ffffff80;
+    border-radius: 4px;
+    font: 20px sans-serif;
+    flex-shrink: 0;
+    color: #00000082;
+    border: none;
+}
+#imagus-toolbar:hover button {
+    color: black;
+    background: #b5b5b5;
+}
+#imagus-toolbar:hover button:hover {
+    background: #ebebeb;
+}
+#imagus-toolbar button span:nth-child(2),
+#imagus-toolbar:hover button span:nth-child(1) {
+    display: none;
+}
+#imagus-toolbar:hover button span:nth-child(2) {
+    display: block;
+}
+#imagus-toolbar button:active {
+    scale: 0.95;
+}
+[data-rotate="90"] #imagus-toolbar {
+    left: -40px;
+    bottom: unset;
+    right: unset;
+    rotate: -90deg;
+    transform-origin: top right;
+}
+[data-rotate="180"] #imagus-toolbar {
+    left: 6px;
+    top: unset;
+    bottom: 6px;
+    right: unset;
+    rotate: 180deg;
+    transform-origin: center;
+}
+[data-rotate="270"] #imagus-toolbar {
+    top: calc(100% - 6px);
+    bottom: unset;
+    right: 6px;
+    rotate: 90deg;
+    transform-origin: top right;
+}
+
+#imagus-gallery {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-content: flex-start;
+    justify-content: flex-start;
+    overflow: auto;
+    overscroll-behavior: contain;
+    cursor: default;
+    z-index: 5;
+    background: #dedede;
+    gap: 8px;
+    padding: 8px;
+}
+#imagus-gallery > * {
+    width: var(--gallery-grid-size);
+    height: var(--gallery-grid-size);
+    position: relative;
+}
+#imagus-gallery video,
+#imagus-gallery img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    cursor: pointer;
+    overflow-clip-margin: unset;
+    background: white;
+    margin: 0;
+}
+#imagus-gallery > .vid {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+}
+#imagus-gallery > .vid:before,
+#imagus-gallery > .vid:after {
+    content: "";
+    position: absolute;
+    opacity: 0.5;
+    pointer-events: none;
+}
+#imagus-gallery > .vid:before {
+    background: #000000;
+    width: 60%;
+    height: 60%;
+    border-radius: 20%;
+}
+#imagus-gallery > .vid:after {
+    width: 0;
+    height: 0;
+    border-top: calc(var(--gallery-grid-size) / 5) solid transparent;
+    border-bottom: calc(var(--gallery-grid-size) / 5) solid transparent;
+    border-left: calc(var(--gallery-grid-size) / 3.5) solid #ffffff;
+    margin-left: 5%;
+}
+
+#imagus-videojs {
+    height: 100%;
+    width: 100%;
+    position: relative;
+    z-index: -1;
+    overflow: hidden;
+}
+
+#imagus-videojs > #imagus-player {
+    height: 100%;
+    width: 100%;
+}
+
+#imagus-videojs video {
+    outline: none;
+}
+
+#imagus-videojs .vjs-progress-holder .vjs-play-progress,
+#imagus-videojs .vjs-slider-horizontal .vjs-volume-level {
+    display: flex;
+    align-items: center;
+}
+
+#imagus-videojs .vjs-slider-horizontal .vjs-volume-level .vjs-svg-icon {
+    transform: none;
+}
+
+#imagus-videojs .vjs-play-progress .vjs-svg-icon {
+    top: unset;
+}
+
+#imagus-videojs .vjs-menu-button-popup .vjs-menu .vjs-menu-content {
+    max-height: 24em;
+}
+
+#imagus-videojs .vjs-playback-rate .vjs-menu {
+    width: 5em;
+}
+
+#imagus-videojs .vjs-max-quality-selector-button .vjs-menu {
+    width: 14em;
+}
+
+#imagus-videojs .vjs-max-quality-selector-button .vjs-menu .vjs-menu-content {
+    padding: 5px;
+}
+
+#imagus-videojs .vjs-max-quality-selector .vjs-menu li.vjs-selected {
+    font-weight: 400;
+    text-shadow: 0 0 #000;
+}
+
+#imagus-videojs .vjs-poster {
+    cursor: unset;
+}
+
+#imagus-videojs .vjs-error-display .vjs-modal-dialog-content {
+    align-content: center;
+}
+
+.transition-all {
+    transition: all .1s !important;
+}
