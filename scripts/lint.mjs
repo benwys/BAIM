@@ -1,9 +1,21 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process';
-import { join } from 'node:path';
+import { join, dirname, resolve } from 'node:path';
+import { existsSync } from 'node:fs';
 
 const ROOT = new URL('..', import.meta.url).pathname;
-const bin = join(ROOT, 'node_modules', '.bin', 'web-ext');
+function findBin() {
+  const local = join(ROOT, 'node_modules', '.bin', 'web-ext');
+  if (existsSync(local)) return local;
+  const g = spawnSync('git', ['-C', ROOT, 'rev-parse', '--git-common-dir'], { encoding: 'utf8' });
+  if (g.status === 0) {
+    const main = dirname(resolve(ROOT, g.stdout.trim()));
+    const cand = join(main, 'node_modules', '.bin', 'web-ext');
+    if (existsSync(cand)) return cand;
+  }
+  return 'web-ext';
+}
+const bin = findBin();
 const r = spawnSync(bin, ['lint', '--source-dir', join(ROOT, 'src'), '--self-hosted', '--output', 'json'], {
   encoding: 'utf8',
   maxBuffer: 64 * 1024 * 1024,
