@@ -5,6 +5,7 @@ Run from the repository root with Node.js 22.12 or newer, the project dependenci
 ```sh
 npm run -s test:unit
 npm run -s test:e2e
+npm run -s test:e2e -- --fresh-profile
 npm run -s test:e2e -- --ext /path/to/unpacked/add-on
 ```
 
@@ -16,9 +17,13 @@ Set `BAIM_NODE_MODULES` to use a specific dependency directory. By default, the 
 
 Puppeteer starts Firefox headless over WebDriver BiDi and temporarily installs the selected add-on. Every run gets a disposable profile. For add-ons that declare `userScripts` as optional, the runner seeds Firefox's `extension-preferences.json` under the add-on's Gecko ID before install and verifies the grant and script registration from the options page. The real extension code registers the scripts.
 
-The profile uses Firefox's file-based `storage.local` backend with the selected build's bundled defaults and sieve. This avoids a first-install race in which the options page can read missing grant arrays and throw in [options.js](../src/options/options.js#L313). The runner turns off sieve updates and adds one rule for the local album page. Firefox routes HTTP and HTTPS through the loopback fixture server, which serves only its own URLs and refuses external requests and tunnels.
+The full suite uses Firefox's file-based `storage.local` backend with the selected build's bundled defaults and sieve. This avoids F3, a first-install race in which [options.js](../src/options/options.js) can read missing grant arrays. The runner turns off sieve updates and adds one rule for the local album page. Firefox's own Remote Settings polling is disabled. The loopback fixture server refuses external requests and tunnels.
 
-The smoke check reads Firefox's browser console through the local BiDi session and reports uncaught script errors attributed to the add-on. It covers the hidden background page and the content user-script world. The options test dismisses the preview before saving and verifies the new setting on a fresh fixture load. Reborn can throw when options are saved with the hover highlight still active because a [hide callback](../src/content/content.js#L3463) can run after [reinitialization clears the highlight](../src/content/content.js#L4039).
+`--fresh-profile` runs the install, options startup, and error checks with Firefox's default storage backend and an empty extension store. It still grants `userScripts` in the temporary profile. Use this mode to reproduce F3. If the startup race occurs, the command fails and reports the exception.
+
+The smoke check reads Firefox's browser console through the local BiDi session and reports uncaught script errors attributed to the add-on. It covers the hidden background page and the content user-script world. The options test dismisses the preview before saving and verifies the new setting on a fresh fixture load. Reborn can throw when options are saved with the hover highlight still active because `showHVR` schedules a callback that can run after `init` clears the highlight. [Content script](../src/content/content.js)
+
+The gallery test holds any repeat album request until the second image has rendered after the click. It then releases the response and checks that the second image stays selected. It reports F2 as an expected failure if the response restores the first image. A click that never selects the second image fails the test.
 
 ## Add a scenario
 

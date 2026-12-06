@@ -20,7 +20,8 @@ export async function serveFixtures() {
     ],
   )));
 
-  const server = createServer((request, response) => {
+  let albumRefresh;
+  const server = createServer(async (request, response) => {
     const url = URL.parse(request.url, origin);
     if (url?.origin !== origin) {
       response.writeHead(403).end('BAIM fixtures allow loopback only.');
@@ -34,6 +35,11 @@ export async function serveFixtures() {
     if (!file) {
       response.writeHead(404).end();
       return;
+    }
+    if (url.pathname === '/album.html' && request.method === 'GET' && albumRefresh) {
+      if (albumRefresh.initialRequestSeen) await albumRefresh.promise;
+      else albumRefresh.initialRequestSeen = true;
+      if (response.destroyed) return;
     }
     const { type, body } = file;
     response.setHeader('Content-Type', type);
@@ -70,7 +76,16 @@ export async function serveFixtures() {
   return {
     origin,
     port,
+    deferAlbumRefresh() {
+      const gate = { ...Promise.withResolvers(), initialRequestSeen: false };
+      albumRefresh = gate;
+      return () => {
+        if (albumRefresh === gate) albumRefresh = undefined;
+        gate.resolve();
+      };
+    },
     async close() {
+      albumRefresh?.resolve();
       const closed = once(server, 'close');
       server.close();
       server.closeAllConnections();

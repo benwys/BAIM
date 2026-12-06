@@ -4,6 +4,9 @@
   "private": true,
   "description": "Born Again Imagus - Firefox add-on",
   "type": "module",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "check": "node scripts/check.mjs",
     "lint": "node scripts/lint.mjs",

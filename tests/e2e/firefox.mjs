@@ -71,7 +71,7 @@ export async function readExtension(directory) {
   return { directory, id, manifest, options };
 }
 
-async function seedProfile(profile, extension, fixtures) {
+async function seedProfile(profile, extension, fixtures, seedStorage) {
   const { directory, id, manifest } = extension;
   if (manifest.optional_permissions?.includes('userScripts')) {
     // Firefox 161 imports optional permissions from this file in a fresh profile.
@@ -79,6 +79,8 @@ async function seedProfile(profile, extension, fixtures) {
       [id]: { permissions: ['userScripts'], origins: [], data_collection: [] },
     }));
   }
+
+  if (!seedStorage) return;
 
   const defaults = JSON.parse(await readFile(join(directory, 'data/defaults.json'), 'utf8'));
   const bundledSieve = JSON.parse(await readFile(join(directory, 'data/sieve.json'), 'utf8'));
@@ -108,8 +110,8 @@ return Array.from(album.querySelectorAll('li a'), link =>
   ));
 }
 
-export async function launchFirefox(profile, extension, fixtures) {
-  await seedProfile(profile, extension, fixtures);
+export async function launchFirefox(profile, extension, fixtures, { seedStorage = true } = {}) {
+  await seedProfile(profile, extension, fixtures, seedStorage);
   const executablePath = process.env.BAIM_FIREFOX || '/usr/bin/firefox';
   const puppeteer = await loadPuppeteer();
   return puppeteer.launch({
@@ -121,11 +123,15 @@ export async function launchFirefox(profile, extension, fixtures) {
     defaultViewport: { width: 1120, height: 800 },
     timeout: 15_000,
     protocolTimeout: 10_000,
-    env: { ...process.env, MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1' },
+    env: {
+      ...process.env,
+      MOZ_REMOTE_ALLOW_SYSTEM_ACCESS: '1',
+      MOZ_REMOTE_SETTINGS_DISABLED: '1',
+    },
     extraPrefsFirefox: {
       'intl.locale.requested': 'en-US',
       'extensions.webextensions.uuids': JSON.stringify({ [extension.id]: extension.uuid }),
-      'extensions.webextensions.ExtensionStorageIDB.enabled': false,
+      ...(seedStorage && { 'extensions.webextensions.ExtensionStorageIDB.enabled': false }),
       'network.proxy.type': 1,
       'network.proxy.http': '127.0.0.1',
       'network.proxy.http_port': fixtures.port,
