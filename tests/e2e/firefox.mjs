@@ -154,6 +154,24 @@ return '${origin}/large.png';`,
       to: `:
 return '${origin}/large.png';`,
     },
+    _BAIM_E2E_ALBUM3: {
+      link: `^${host}/album3\\.html$`,
+      res: `:
+const album = new DOMParser().parseFromString($._, 'text/html');
+return Array.from(album.querySelectorAll('li a'), link =>
+    [new URL(link.getAttribute('href'), $[0]).href, link.textContent]);`,
+    },
+    _BAIM_E2E_D31_XHR: {
+      link: `^${host}/d31-xhr$`,
+      url: ':""',
+      res: `:
+const isShim = !/\\[native code\\]/.test(String(XMLHttpRequest));
+const x = new XMLHttpRequest();
+x.open('GET', '${origin}/album.html' + (true ? '' : ''), false);
+x.send();
+const ct = typeof x.getResponseHeader === 'function' ? (x.getResponseHeader('content-type') || '') : '';
+return isShim && x.status === 200 && ct.includes('text/html') ? '${origin}/large.png' : '';`,
+    },
     _BAIM_E2E_COMPAT_WRAP: {
       link: `^${host}/compat-wrap$`,
       to: `:
@@ -206,6 +224,8 @@ export async function seedProfile(profile, extension, fixtures, seedStorage) {
 
 export async function launchFirefox(profile, extension, fixtures, { seedStorage = true } = {}) {
   const { seededStorage } = await seedProfile(profile, extension, fixtures, seedStorage);
+  const downloadsDir = join(profile, 'downloads');
+  await mkdir(downloadsDir, { recursive: true });
   const executablePath = process.env.BAIM_FIREFOX || '/usr/bin/firefox';
   const puppeteer = await loadPuppeteer();
   return puppeteer.launch({
@@ -241,6 +261,10 @@ export async function launchFirefox(profile, extension, fixtures, { seedStorage 
       'network.http.http3.enabled': false,
       'network.trr.mode': 5,
       'media.peerconnection.enabled': false,
+      'browser.download.folderList': 2,
+      'browser.download.dir': downloadsDir,
+      'browser.download.useDownloadDir': true,
+      'browser.download.manager.showWhenStarting': false,
     },
   });
 }

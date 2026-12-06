@@ -38,6 +38,19 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   assert.match(csp.headers.get('content-security-policy') || '', /script-src 'none'/);
   assert.match(csp.headers.get('content-security-policy') || '', /worker-src 'none'/);
 
+  fixtures.clearRequests();
+  const noExt = await fetch(`${fixtures.origin}/noext-image`, { headers: { Referer: `${fixtures.origin}/w2-features.html` } });
+  assert.equal(noExt.status, 200);
+  assert.equal(noExt.headers.get('content-type'), 'image/png');
+  assert.equal(fixtures.requests.length, 1);
+  assert.equal(fixtures.requests[0].pathname, '/noext-image');
+  assert.equal(fixtures.requests[0].referer, `${fixtures.origin}/w2-features.html`);
+
+  const feed = await fetch(`${fixtures.origin}/sieve-feed.json`);
+  assert.equal(feed.status, 200);
+  const feedJson = await feed.json();
+  assert(feedJson.N8_ADDED_PUBLIC && feedJson.N8_UPDATED && feedJson.N8_CONFLICT);
+
   const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
   const externalResponse = once(externalRequest, 'response');
   externalRequest.end();

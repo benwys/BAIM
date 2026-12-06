@@ -129,4 +129,12 @@ describe('T-U3: shared/filename (SPEC §3, D12, P8, N5)', () => {
     assert(!segments.includes('.'), `Path must not contain . segment: ${safe}`);
     assert.doesNotMatch(safe, /[\\:*?"<>|]/);
   });
+
+  test('P9: dated sieve export template matches BAIM_sieve_YYYY-MM-DD.json', t => {
+    const filename = requireShared(t, 'filename', 'M1-B');
+    if (!filename) return;
+    const dated = filename.expand('BAIM_sieve_{Y}-{M}-{D}.json', { date: new Date(2026, 11, 6) });
+    assert.match(dated, /^BAIM_sieve_\d{4}-\d{2}-\d{2}\.json$/);
+    assert.equal(dated, 'BAIM_sieve_2026-12-06.json');
+  });
 });

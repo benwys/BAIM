@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import { types } from 'node:util';
-import { loadSharedContext, requireShared, toHost } from './helpers/load-shared.mjs';
+import { loadSharedContext, requireShared, SRC_DIR, toHost } from './helpers/load-shared.mjs';
 
 describe('shared/ns (SPEC §2.2)', () => {
   test('creates globalThis.BAIM.lib once without clobbering existing entries', t => {
@@ -41,7 +43,10 @@ describe('shared/messages (SPEC §3, §4)', () => {
       'download_state', 'open', 'prefs_changed', 'reinit', 'enable', 'disable',
       'ignore_element', 'from_frame', 'to_frame',
     ];
-    const deleted = ['loadScripts', 'get_status', 'resolve_cache', 'cfg_del'];
+    const deleted = [
+      'loadScripts', 'get_status', 'resolve_cache', 'cfg_del',
+      'cfg_get', 'savePrefs', 'update_sieve', 'getLocaleList', 'deinit_tabs',
+    ];
 
     for (const cmd of expectedRequests) {
       assert(msg.REQUEST.has(cmd), `REQUEST set missing command: ${cmd}`);
@@ -53,8 +58,31 @@ describe('shared/messages (SPEC §3, §4)', () => {
     }
     for (const cmd of deleted) {
       assert(!msg.REQUEST.has(cmd) && !msg.NOTIFY.has(cmd),
-        `Deleted command ${cmd} must not appear in REQUEST/NOTIFY.`);
+        `Deleted/interim command ${cmd} must not appear in REQUEST/NOTIFY.`);
     }
+
+    // SPEC §4: interim legacy commands must no longer exist in background/main.mjs.
+    const mainBg = readFileSync(join(SRC_DIR, 'background/main.mjs'), 'utf8');
+    for (const legacy of ['cfg_get', 'cfg_del', 'savePrefs', 'update_sieve', 'getLocaleList', 'deinit_tabs']) {
+      assert(!new RegExp(`['"]${legacy}['"]`).test(mainBg),
+        `SPEC §4: Interim command ${legacy} should be removed from src/background/main.mjs.`);
+    }
+  });
+
+  test('W2: shared/messages includes sieve_undo in REQUEST and options (OPEN_OPTIONS) in NOTIFY (SPEC §4)', t => {
+    const msg = requireShared(t, 'msg', 'M1-B');
+    if (!msg) return;
+    const missing = [];
+    if (!msg.REQUEST.has('sieve_undo')) missing.push('sieve_undo');
+    if (!msg.NOTIFY.has('options')) missing.push('options');
+    if (missing.length) {
+      t.todo(`W2-D: shared/messages missing ${missing.join(', ')}`);
+      return;
+    }
+    assert.equal(msg.SIEVE_UNDO, 'sieve_undo');
+    assert.equal(msg.OPEN_OPTIONS, 'options');
+    assert.equal(msg.NOTIFY.has('sieve_undo'), false);
+    assert.equal(msg.REQUEST.has('options'), false);
   });
 });
 
@@ -292,5 +320,30 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(typeof d.sieveMeta, 'object');
     assert(Array.isArray(d.sieveUpdate?.conflicts));
     assert.equal(schema.validate(d).ok, true);
+  });
+
+  test('SPEC §5: migrate(src/data/defaults.json) matches schema.defaults() for every key in defaults.json', t => {
+    const schema = requireShared(t, 'schema', 'M1-B');
+    if (!schema) return;
+    const rawDefaults = JSON.parse(readFileSync(join(SRC_DIR, 'data/defaults.json'), 'utf8'));
+    const migrated = toHost(schema.migrate(rawDefaults).data);
+    const canonical = toHost(schema.defaults());
+
+    for (const [key, value] of Object.entries(rawDefaults)) {
+      if (key === 'sieveRepository') {
+        assert.equal(migrated.tls.sieveRepository, canonical.tls.sieveRepository,
+          'defaults.json sieveRepository must migrate to canonical tls.sieveRepository.');
+        continue;
+      }
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        for (const subKey of Object.keys(value)) {
+          assert.deepEqual(migrated[key]?.[subKey], canonical[key]?.[subKey],
+            `migrate(defaults.json).${key}.${subKey} must equal schema.defaults().${key}.${subKey}`);
+        }
+      } else {
+        assert.deepEqual(migrated[key], canonical[key],
+          `migrate(defaults.json).${key} must equal schema.defaults().${key}`);
+      }
+    }
   });
 });

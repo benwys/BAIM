@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM W2 feature fixtures</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+  a { display: inline-block; }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<main>
+  <a id="thumb-link" href="/large.png"><img id="thumbnail" src="/thumb.png" width="64" height="48" alt="Image thumbnail"></a>
+  <img id="standalone-img" src="/large.png" width="64" height="36" alt="Standalone image without parent link">
+  <img id="noext-img" src="/noext-image" width="64" height="36" alt="No-extension PNG">
+  <a id="album3" href="/album3.html">Four-image album</a>
+  <a id="d31-xhr" href="/d31-xhr">D31 sync XHR rule</a>
+  <input id="text-input" type="text" value="" placeholder="Type here">
+</main>
+<button id="outside" type="button">Move away from the media</button>
+</html>

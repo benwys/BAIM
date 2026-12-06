@@ -7,16 +7,27 @@ const routes = {
   '/album.html': ['album.html', 'text/html; charset=utf-8'],
   '/sieve-compat.html': ['sieve-compat.html', 'text/html; charset=utf-8'],
   '/w1-media.html': ['w1-media.html', 'text/html; charset=utf-8'],
+  '/w2-features.html': ['w2-features.html', 'text/html; charset=utf-8'],
+  '/album3.html': ['album3.html', 'text/html; charset=utf-8'],
   '/iframes.html': ['iframes.html', 'text/html; charset=utf-8'],
   '/iframe-inner.html': ['iframe-inner.html', 'text/html; charset=utf-8'],
   '/strict-csp.html': ['strict-csp.html', 'text/html; charset=utf-8'],
   '/thumb.png': ['thumb.png', 'image/png'],
   '/large.png': ['large.png', 'image/png'],
+  '/noext-image': ['large.png', 'image/png'],
   '/album-one.png': ['album-one.png', 'image/png'],
   '/album-two.png': ['album-two.png', 'image/png'],
   '/clip.webm': ['clip.webm', 'video/webm'],
   '/favicon.ico': ['thumb.png', 'image/png'],
 };
+
+const fixtureSieveFeed = Buffer.from(JSON.stringify({
+  '2026-12-06': { link: '^sieve_date$' },
+  _N8_ADDED: { link: '^n8-added\\.invalid/(\\d+)$', to: 'https://n8-added.invalid/$1.png' },
+  N8_ADDED_PUBLIC: { link: '^n8-public\\.invalid/(\\d+)$', to: 'https://n8-public.invalid/$1.png' },
+  N8_UPDATED: { link: '^n8-updated\\.invalid/v2/(\\d+)$', to: 'https://n8-updated.invalid/$1.png' },
+  N8_CONFLICT: { link: '^n8-conflict\\.invalid/remote/(\\d+)$', to: 'https://n8-conflict.invalid/$1.png' },
+}, null, 2));
 
 const virtualOrigins = new Set([
   'http://x.test',
@@ -34,7 +45,9 @@ export async function serveFixtures() {
       path, { type, body: await readFile(new URL(`fixtures/${filename}`, import.meta.url)) },
     ],
   )));
+  files.set('/sieve-feed.json', { type: 'application/json; charset=utf-8', body: fixtureSieveFeed });
 
+  const requests = [];
   let albumRefresh;
   const server = createServer(async (request, response) => {
     const url = URL.parse(request.url, origin);
@@ -42,6 +55,12 @@ export async function serveFixtures() {
       response.writeHead(403).end('BAIM fixtures allow loopback only.');
       return;
     }
+    requests.push({
+      method: request.method,
+      url: url.href,
+      pathname: url.pathname,
+      referer: request.headers.referer ?? '',
+    });
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;
@@ -94,6 +113,10 @@ export async function serveFixtures() {
   return {
     origin,
     port,
+    requests,
+    clearRequests() {
+      requests.length = 0;
+    },
     deferAlbumRefresh() {
       const gate = { ...Promise.withResolvers(), initialRequestSeen: false };
       albumRefresh = gate;

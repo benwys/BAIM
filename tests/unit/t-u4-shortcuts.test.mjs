@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { requireShared, toHost } from './helpers/load-shared.mjs';
 
-describe('T-U4: shared/shortcuts (M1 subset: SPEC §3, N3)', () => {
+describe('T-U4: shared/shortcuts (SPEC §3, N3)', () => {
   test('fromEvent maps Latin keys as-is (including AZERTY) and falls back to code on non-Latin layouts', t => {
     const shortcuts = requireShared(t, 'shortcuts', 'M1-B');
     if (!shortcuts) return;
@@ -16,24 +16,42 @@ describe('T-U4: shared/shortcuts (M1 subset: SPEC §3, N3)', () => {
       shortcuts.fromEvent({ key: 'd', code: 'KeyD', altKey: true, shiftKey: true }),
       'Alt+Shift+D',
     );
-
-    // AZERTY: key="z" at physical KeyW must stay "Z".
-    assert.equal(shortcuts.fromEvent({ key: 'z', code: 'KeyW' }), 'Z');
-    assert.equal(shortcuts.fromEvent({ key: 'w', code: 'KeyZ' }), 'W');
-
-    // Cyrillic fallback: non-Latin key="я" with code="KeyZ" falls back to "Z".
-    assert.equal(shortcuts.fromEvent({ key: 'я', code: 'KeyZ' }), 'Z');
     assert.equal(
-      shortcuts.fromEvent({ key: 'й', code: 'KeyQ', ctrlKey: true }),
-      'Ctrl+Q',
+      shortcuts.fromEvent({ key: 'g', code: 'KeyG', altKey: true, shiftKey: true }),
+      'Alt+Shift+G',
+    );
+    assert.equal(
+      shortcuts.fromEvent({ key: 'H', code: 'KeyH', shiftKey: true }),
+      'Shift+H',
     );
 
-    // Digits and standard navigation keys.
+    // AZERTY: Latin letter key is used as-is regardless of physical code.
+    assert.equal(shortcuts.fromEvent({ key: 'z', code: 'KeyW' }), 'Z');
+    assert.equal(shortcuts.fromEvent({ key: 'w', code: 'KeyZ' }), 'W');
+    assert.equal(shortcuts.fromEvent({ key: 'a', code: 'KeyQ' }), 'A');
+    assert.equal(shortcuts.fromEvent({ key: 'q', code: 'KeyA' }), 'Q');
+
+    // Non-Latin layouts (Cyrillic, Greek, Kana): fall back to physical code.
+    assert.equal(shortcuts.fromEvent({ key: 'я', code: 'KeyZ' }), 'Z');
+    assert.equal(shortcuts.fromEvent({ key: 'й', code: 'KeyQ', ctrlKey: true }), 'Ctrl+Q');
+    assert.equal(shortcuts.fromEvent({ key: 'ζ', code: 'KeyZ' }), 'Z');
+    assert.equal(shortcuts.fromEvent({ key: 'あ', code: 'KeyA', shiftKey: true }), 'Shift+A');
+
+    // Digits, navigation, and punctuation/symbol keys used in BAIM defaults.
     assert.equal(shortcuts.fromEvent({ key: '1', code: 'Digit1' }), '1');
     assert.equal(shortcuts.fromEvent({ key: 'Escape', code: 'Escape' }), 'Escape');
     assert.equal(shortcuts.fromEvent({ key: 'Enter', code: 'Enter' }), 'Enter');
+    assert.equal(shortcuts.fromEvent({ key: 'Tab', code: 'Tab' }), 'Tab');
+    assert.equal(shortcuts.fromEvent({ key: 'Home', code: 'Home' }), 'Home');
+    assert.equal(shortcuts.fromEvent({ key: 'End', code: 'End' }), 'End');
+    assert.equal(shortcuts.fromEvent({ key: 'ArrowLeft', code: 'ArrowLeft' }), 'ArrowLeft');
     assert.equal(shortcuts.fromEvent({ key: 'ArrowRight', code: 'ArrowRight' }), 'ArrowRight');
+    assert.equal(shortcuts.fromEvent({ key: 'ArrowRight', code: 'ArrowRight', shiftKey: true }), 'Shift+ArrowRight');
     assert.equal(shortcuts.fromEvent({ key: ' ', code: 'Space' }), 'Space');
+    assert.equal(shortcuts.fromEvent({ key: '-', code: 'Minus' }), '-');
+    assert.equal(shortcuts.fromEvent({ key: '[', code: 'BracketLeft' }), '[');
+    assert.equal(shortcuts.fromEvent({ key: ']', code: 'BracketRight' }), ']');
+    assert.equal(shortcuts.fromEvent({ key: '\\', code: 'Backslash' }), '\\');
   });
 
   test('fromEvent returns null for lone modifier presses', t => {
@@ -44,6 +62,7 @@ describe('T-U4: shared/shortcuts (M1 subset: SPEC §3, N3)', () => {
     assert.equal(shortcuts.fromEvent({ key: 'Shift', code: 'ShiftLeft', shiftKey: true }), null);
     assert.equal(shortcuts.fromEvent({ key: 'Alt', code: 'AltLeft', altKey: true }), null);
     assert.equal(shortcuts.fromEvent({ key: 'Meta', code: 'MetaLeft', metaKey: true }), null);
+    assert.equal(shortcuts.fromEvent({ key: 'AltGraph', code: 'AltRight', altKey: true }), null);
   });
 
   test('fromEvent honors numpadAsNav option', t => {
@@ -67,10 +86,13 @@ describe('T-U4: shared/shortcuts (M1 subset: SPEC §3, N3)', () => {
 
     assert.equal(shortcuts.matches('Ctrl+Shift+K', 'Ctrl+Shift+K'), true);
     assert.equal(shortcuts.matches('Ctrl+K', 'Ctrl+Shift+K'), false);
+    assert.equal(shortcuts.matches('Shift+H', 'Shift+H'), true);
+    assert.equal(shortcuts.matches('H', 'Shift+H'), false);
     assert.equal(shortcuts.matches('Z', 'Z'), true);
     assert.equal(shortcuts.matches('Z', ''), false);
     assert.equal(shortcuts.matches('', ''), false);
     assert.equal(shortcuts.matches(null, 'Z'), false);
+    assert.equal(shortcuts.matches('Z', undefined), false);
   });
 
   test('isReserved flags Firefox reserved combos and permits normal bindings', t => {
@@ -80,20 +102,33 @@ describe('T-U4: shared/shortcuts (M1 subset: SPEC §3, N3)', () => {
     for (const combo of ['Ctrl+Q', 'Ctrl+W', 'Ctrl+T', 'Ctrl+Shift+Q']) {
       assert.equal(shortcuts.isReserved(combo), true, `Expected ${combo} to be reserved.`);
     }
-    for (const combo of ['Alt+Shift+D', 'Shift+S', 'Enter', 'Escape', 'Z', '']) {
+    for (const combo of ['Alt+Shift+D', 'Alt+Shift+G', 'Shift+S', 'Shift+H', 'Ctrl+S', 'Ctrl+C', 'Enter', 'Escape', 'Z', '']) {
       assert.equal(shortcuts.isReserved(combo), false, `Expected ${combo} not to be reserved.`);
     }
   });
 
-  test('conflicts detects duplicate shortcut bindings (W2)', t => {
+  test('conflicts detects all duplicate bindings and ignores unbound entries', t => {
     const shortcuts = requireShared(t, 'shortcuts', 'M1-B');
     if (!shortcuts) return;
-    if (typeof shortcuts.conflicts !== 'function') {
-      t.todo('W2-A: shortcuts.conflicts lands in W2');
-      return;
-    }
-    const pairs = toHost(shortcuts.conflicts({ open: 'O', dup: 'O', unbound1: '', unbound2: '' }))
+
+    assert.deepEqual(toHost(shortcuts.conflicts({})), []);
+    assert.deepEqual(toHost(shortcuts.conflicts({ a: 'A', b: 'B', c: '', d: '' })), []);
+
+    const two = toHost(shortcuts.conflicts({ open: 'O', dup: 'O', unbound1: '', unbound2: '' }))
       .map(pair => [...pair].sort());
-    assert.deepEqual(pairs, [['dup', 'open']]);
+    assert.deepEqual(two, [['dup', 'open']]);
+
+    const multi = toHost(shortcuts.conflicts({
+      rotL: 'E',
+      rotR: 'E',
+      flipH: 'Shift+H',
+      flipV: 'Shift+H',
+      zoomIn: '+',
+    })).map(pair => [...pair].sort()).sort((a, b) => a.join(':').localeCompare(b.join(':')));
+    assert.deepEqual(multi, [['flipH', 'flipV'], ['rotL', 'rotR']]);
+
+    const triple = toHost(shortcuts.conflicts({ a: 'X', b: 'X', c: 'X' }))
+      .map(pair => [...pair].sort()).sort((a, b) => a.join(':').localeCompare(b.join(':')));
+    assert.deepEqual(triple, [['a', 'b'], ['a', 'c'], ['b', 'c']]);
   });
 });
