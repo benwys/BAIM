@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 const routes = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/album.html': ['album.html', 'text/html; charset=utf-8'],
+  '/sieve-compat.html': ['sieve-compat.html', 'text/html; charset=utf-8'],
   '/thumb.png': ['thumb.png', 'image/png'],
   '/large.png': ['large.png', 'image/png'],
   '/album-one.png': ['album-one.png', 'image/png'],
@@ -12,6 +13,8 @@ const routes = {
   '/clip.webm': ['clip.webm', 'video/webm'],
   '/favicon.ico': ['thumb.png', 'image/png'],
 };
+
+const virtualOrigins = new Set(['http://x.test', 'http://yx.test']);
 
 export async function serveFixtures() {
   const files = new Map(await Promise.all(Object.entries(routes).map(
@@ -23,7 +26,7 @@ export async function serveFixtures() {
   let albumRefresh;
   const server = createServer(async (request, response) => {
     const url = URL.parse(request.url, origin);
-    if (url?.origin !== origin) {
+    if (!url || (url.origin !== origin && !virtualOrigins.has(url.origin))) {
       response.writeHead(403).end('BAIM fixtures allow loopback only.');
       return;
     }

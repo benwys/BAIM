@@ -49,7 +49,7 @@ describe('T-U9: locale parity between en and pl (SPEC §7.5 N13, §9, D37)', () 
     assert.deepEqual(bad, [], `Locale message issues:\n${bad.join('\n')}`);
   });
 
-  test('D37: en and pl contain no U+200B zero-width space characters', { todo: 'M1-C' }, () => {
+  test('D37: en and pl contain no U+200B zero-width space characters', () => {
     const hits = [];
     for (const code of ['en', 'pl']) {
       const catalog = readLocale(code);

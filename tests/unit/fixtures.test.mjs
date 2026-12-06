@@ -20,6 +20,15 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   assert.equal(retry.status, 416);
 
   const { port } = fixtures;
+  for (const virtualUrl of ['http://x.test/', 'http://yx.test/']) {
+    const req = request({ host: '127.0.0.1', port, path: virtualUrl });
+    const resPromise = once(req, 'response');
+    req.end();
+    const [res] = await resPromise;
+    res.resume();
+    assert.equal(res.statusCode, 200, `Fixture proxy should serve virtual host ${virtualUrl}.`);
+  }
+
   const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
   const externalResponse = once(externalRequest, 'response');
   externalRequest.end();

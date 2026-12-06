@@ -100,6 +100,71 @@ export async function readExtension(directory) {
   return { directory, id, manifest, manifestVersion, options, usesUserScripts, hasSeedData };
 }
 
+function buildFixtureSieve(port) {
+  const host = `127\\.0\\.0\\.1:${port}`;
+  const origin = `http://127.0.0.1:${port}`;
+  return {
+    _BAIM_E2E: {
+      link: `^${host}/album\\.html$`,
+      res: `:
+const album = new DOMParser().parseFromString($._, 'text/html');
+return Array.from(album.querySelectorAll('li a'), link =>
+    [new URL(link.getAttribute('href'), $[0]).href, link.textContent]);`,
+    },
+    _BAIM_E2E_D04_REGEX: {
+      link: `^${host}/d04-regex\\?n=(\\d+)$`,
+      to: `${origin}/large.png`,
+    },
+    _BAIM_E2E_D04_SYNC: {
+      link: `^${host}/d04-sync\\?n=(\\d+)$`,
+      to: `:
+return $[1] === '2' ? '${origin}/album-one.png' : '${origin}/large.png';`,
+    },
+    _BAIM_E2E_D04_SKIP: {
+      link: `^${host}/d04-skip\\?target=(.+)$`,
+      url: ":''",
+      res: `:
+return new URL($[1], $[0]).href;`,
+    },
+    _BAIM_E2E_COMPAT_CFG: {
+      link: `^${host}/compat-cfg$`,
+      to: `:
+return typeof cfg?.hz?.capWH === 'boolean' ? '${origin}/large.png' : '';`,
+    },
+    _BAIM_E2E_COMPAT_PLATFORM: {
+      link: `^${host}/compat-platform$`,
+      to: `:
+return platform === 'firefox' ? '${origin}/large.png' : '';`,
+    },
+    _BAIM_E2E_COMPAT_APP: {
+      link: `^${host}/compat-app$`,
+      to: `:
+return app && typeof app.name === 'string' && app.name.length > 0 && app.name !== 'Imagus mod'
+  ? '${origin}/large.png' : '';`,
+    },
+    _BAIM_E2E_COMPAT_PORT: {
+      link: `^${host}/compat-port$`,
+      to: `:
+if (typeof catchEvent !== 'object' || typeof loadVideoJS !== 'undefined') return '';
+Port.send({ cmd: 'open', url: '${origin}/album-two.png', active: false });
+return '${origin}/large.png';`,
+    },
+    _BAIM_E2E_COMPAT_WRAP: {
+      link: `^${host}/compat-wrap$`,
+      to: `:
+if (!this._baimShowWrapped) {
+  const origShow = this.show;
+  this._baimShowWrapped = true;
+  this.show = function(...args) {
+    document.documentElement.dataset.baimShowWrapped = '1';
+    return origShow.apply(this, args);
+  };
+}
+return '${origin}/large.png';`,
+    },
+  };
+}
+
 export async function seedProfile(profile, extension, fixtures, seedStorage) {
   const { directory, id, usesUserScripts, hasSeedData } = extension;
   if (usesUserScripts) {
@@ -117,13 +182,7 @@ export async function seedProfile(profile, extension, fixtures, seedStorage) {
     ...defaults,
     tls: { ...defaults.tls, autoUpdateSieve: false },
     sieve: {
-      _BAIM_E2E: {
-        link: `^127\\.0\\.0\\.1:${fixtures.port}/album\\.html$`,
-        res: `:
-const album = new DOMParser().parseFromString($._, 'text/html');
-return Array.from(album.querySelectorAll('li a'), link =>
-    [new URL(link.getAttribute('href'), $[0]).href, link.textContent]);`,
-      },
+      ...buildFixtureSieve(fixtures.port),
       ...bundledSieve,
     },
   };
@@ -201,6 +260,56 @@ export async function getExtensionOrigin(browser, addonId) {
   assert(origin.startsWith('moz-extension://'),
     `Firefox did not assign a moz-extension origin for add-on ${addonId}.`);
   return origin;
+}
+
+export async function clickBrowserAction(browser, addonId) {
+  const { result: { contexts } } = await browser.connection.send(
+    'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
+  );
+  const { result } = await browser.connection.send('script.callFunction', {
+    target: { context: contexts[0].context },
+    functionDeclaration: (id => {
+      const widgetId = `${id.toLowerCase().replace(/[^a-z0-9_-]/g, '_')}-browser-action`;
+      const cui = globalThis.CustomizableUI;
+      if (!cui) return JSON.stringify({ ok: false, reason: 'CustomizableUI unavailable' });
+      const placement = cui.getPlacementOfWidget(widgetId);
+      if (placement?.area !== cui.AREA_NAVBAR) {
+        cui.addWidgetToArea(widgetId, cui.AREA_NAVBAR);
+      }
+      const node = cui.getWidget(widgetId)?.forWindow(window)?.node;
+      const btn = node?.querySelector('toolbarbutton') ?? node;
+      if (!btn || typeof btn.doCommand !== 'function') {
+        return JSON.stringify({ ok: false, reason: `toolbarbutton for ${widgetId} not found` });
+      }
+      btn.doCommand();
+      return JSON.stringify({ ok: true, widgetId });
+    }).toString(),
+    arguments: [{ type: 'string', value: addonId }],
+    awaitPromise: false,
+  });
+  assert.equal(result.type, 'success', 'Firefox could not invoke the toolbar action button.');
+  const outcome = JSON.parse(result.result.value);
+  assert(outcome.ok, `Could not trigger toolbar button: ${outcome.reason}`);
+  return outcome;
+}
+
+export async function getBrowserActionBadge(browser, addonId) {
+  const { result: { contexts } } = await browser.connection.send(
+    'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
+  );
+  const { result } = await browser.connection.send('script.callFunction', {
+    target: { context: contexts[0].context },
+    functionDeclaration: (id => {
+      const widgetId = `${id.toLowerCase().replace(/[^a-z0-9_-]/g, '_')}-browser-action`;
+      const node = globalThis.CustomizableUI?.getWidget(widgetId)?.forWindow(window)?.node;
+      const btn = node?.querySelector('toolbarbutton') ?? node;
+      return btn?.getAttribute('badge') || '';
+    }).toString(),
+    arguments: [{ type: 'string', value: addonId }],
+    awaitPromise: false,
+  });
+  assert.equal(result.type, 'success', 'Firefox could not read the toolbar badge.');
+  return result.result.value;
 }
 
 export async function navigateOptions(page, browser, url) {

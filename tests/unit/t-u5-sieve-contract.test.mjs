@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import vm from 'node:vm';
@@ -51,9 +51,15 @@ const SPEC_TABLE_3_GLOBALS = new Set([
   'loadVideoJS',
 ]);
 
-// Known pre-existing upstream sieve rule bugs tracked in review (not missing BAIM globals).
+// Known pre-existing upstream sieve rule bugs (typos in bundled sieve.json, not missing BAIM APIs).
 const KNOWN_UPSTREAM_BUGS = new Map([
-  ['Photo.Sibnet.ru:res', new Set(['imgNum'])], // pre-existing rule bug: should be this.imgNum
+  ['Photo.Sibnet.ru:res', new Set(['imgNum'])], // typo: should be this.imgNum (F15)
+]);
+
+const KNOWN_UPSTREAM_THIS_BUGS = new Map([
+  ['1.org:url', new Set(['_1_org_'])], // res writes computed this['_1_org_'+id]
+  ['Lenta|DomLenta:res', new Set(['_lenta_captcha_'])], // typo: res assigns this._lenta_401_
+  ['Motorsport.tv:url', new Set(['key'])], // typo: res assigns this.motorsport_key
 ]);
 
 function parseRuleCode(acorn, field, raw) {
@@ -311,6 +317,204 @@ function analyzeFreeIdentifiers(ast) {
   return [...readFree].filter(name => !assignedFree.has(name));
 }
 
+const OBJECT_PROTO_PROPS = new Set(Object.getOwnPropertyNames(Object.prototype));
+
+function analyzeRuleThisReads(ast) {
+  const reads = new Set();
+  const writes = new Set();
+  const aliases = new Set();
+
+  // The rule wrapper is `((async) function(...) { ... });` — walk its body directly.
+  const wrapper = ast.body[0]?.expression;
+  if (!wrapper?.body) return [];
+
+  function isThisTarget(obj, atRuleThis) {
+    return (atRuleThis && obj.type === 'ThisExpression') ||
+      (obj.type === 'Identifier' && aliases.has(obj.name));
+  }
+
+  function walk(node, atRuleThis) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const child of node) walk(child, atRuleThis);
+      return;
+    }
+
+    switch (node.type) {
+      case 'FunctionDeclaration':
+      case 'FunctionExpression':
+        walk(node.params, false);
+        walk(node.body, false);
+        return;
+      case 'ArrowFunctionExpression':
+        walk(node.params, atRuleThis);
+        walk(node.body, atRuleThis);
+        return;
+      case 'VariableDeclarator':
+        if (atRuleThis && node.id.type === 'Identifier' && node.init?.type === 'ThisExpression') {
+          aliases.add(node.id.name);
+        }
+        walk(node.init, atRuleThis);
+        return;
+      case 'AssignmentExpression':
+        if (atRuleThis && node.left.type === 'Identifier' && node.right?.type === 'ThisExpression') {
+          aliases.add(node.left.name);
+        }
+        if (node.left.type === 'MemberExpression' && !node.left.computed &&
+            node.left.property.type === 'Identifier' && isThisTarget(node.left.object, atRuleThis)) {
+          const prop = node.left.property.name;
+          if (node.operator === '=') writes.add(prop);
+          else {
+            reads.add(prop);
+            writes.add(prop);
+          }
+          walk(node.right, atRuleThis);
+          return;
+        }
+        walk(node.left, atRuleThis);
+        walk(node.right, atRuleThis);
+        return;
+      case 'UpdateExpression':
+        if (node.argument.type === 'MemberExpression' && !node.argument.computed &&
+            node.argument.property.type === 'Identifier' &&
+            isThisTarget(node.argument.object, atRuleThis)) {
+          reads.add(node.argument.property.name);
+          writes.add(node.argument.property.name);
+          return;
+        }
+        walk(node.argument, atRuleThis);
+        return;
+      case 'UnaryExpression':
+        if (node.operator === 'delete' && node.argument.type === 'MemberExpression' &&
+            !node.argument.computed && node.argument.property.type === 'Identifier' &&
+            isThisTarget(node.argument.object, atRuleThis)) {
+          writes.add(node.argument.property.name);
+          return;
+        }
+        walk(node.argument, atRuleThis);
+        return;
+      case 'MemberExpression':
+        if (!node.computed && node.property.type === 'Identifier' &&
+            isThisTarget(node.object, atRuleThis)) {
+          reads.add(node.property.name);
+          return;
+        }
+        walk(node.object, atRuleThis);
+        if (node.computed) walk(node.property, atRuleThis);
+        return;
+      default:
+        for (const [key, value] of Object.entries(node)) {
+          if (key === 'type' || key === 'start' || key === 'end') continue;
+          if (value && typeof value === 'object') walk(value, atRuleThis);
+        }
+    }
+  }
+
+  walk(wrapper.body, true);
+  return {
+    reads: [...reads].filter(prop => !OBJECT_PROTO_PROPS.has(prop)),
+    writes: [...writes],
+  };
+}
+
+function walkJsFiles(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) walkJsFiles(full, out);
+    else if (full.endsWith('.js')) out.push(full);
+  }
+  return out;
+}
+
+function isPviRef(node) {
+  if (!node) return false;
+  if (node.type === 'Identifier' && node.name === 'PVI') return true;
+  if (node.type === 'MemberExpression' && !node.computed &&
+      node.property.type === 'Identifier' && node.property.name === 'pvi') {
+    return (node.object.type === 'Identifier' && node.object.name === 'BAIM') ||
+      (node.object.type === 'MemberExpression' && node.object.property?.name === 'BAIM');
+  }
+  return false;
+}
+
+function propKeyName(prop) {
+  if (prop.computed) return null;
+  if (prop.key?.type === 'Identifier') return prop.key.name;
+  if (prop.key?.type === 'Literal' && typeof prop.key.value === 'string') return prop.key.value;
+  return null;
+}
+
+function collectDeclaredPviMembers(acorn) {
+  const members = new Set();
+  const contentDir = join(SRC_DIR, 'content');
+  for (const file of walkJsFiles(contentDir)) {
+    const ast = acorn.parse(readFileSync(file, 'utf8'), {
+      ecmaVersion: 'latest',
+      sourceType: 'script',
+    });
+
+    function addObjectKeys(objExpr) {
+      if (objExpr?.type !== 'ObjectExpression') return;
+      for (const prop of objExpr.properties) {
+        const name = propKeyName(prop);
+        if (name) members.add(name);
+      }
+    }
+
+    function walk(node, inPviMethod) {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) {
+        for (const child of node) walk(child, inPviMethod);
+        return;
+      }
+
+      // Object.assign(BAIM.pvi, { ... }) / Object.assign(PVI, { ... })
+      if (node.type === 'CallExpression' &&
+          node.callee.type === 'MemberExpression' &&
+          node.callee.object.type === 'Identifier' && node.callee.object.name === 'Object' &&
+          node.callee.property.type === 'Identifier' && node.callee.property.name === 'assign' &&
+          node.arguments.length >= 2 && isPviRef(node.arguments[0])) {
+        for (const arg of node.arguments.slice(1)) {
+          addObjectKeys(arg);
+          walk(arg, true);
+        }
+        return;
+      }
+
+      // BAIM.pvi = { ... } / PVI = { ... } / BAIM.pvi.X = ... / PVI.X = ...
+      if (node.type === 'AssignmentExpression') {
+        if (isPviRef(node.left)) {
+          addObjectKeys(node.right);
+          walk(node.right, true);
+          return;
+        }
+        if (node.left.type === 'MemberExpression' && !node.left.computed &&
+            node.left.property.type === 'Identifier') {
+          if (isPviRef(node.left.object) || (inPviMethod && node.left.object.type === 'ThisExpression')) {
+            members.add(node.left.property.name);
+          }
+        }
+      }
+
+      // var/const PVI = { ... }
+      if (node.type === 'VariableDeclarator' && isPviRef(node.id) &&
+          node.init?.type === 'ObjectExpression') {
+        addObjectKeys(node.init);
+        walk(node.init, true);
+        return;
+      }
+
+      for (const [key, value] of Object.entries(node)) {
+        if (key === 'type' || key === 'start' || key === 'end') continue;
+        if (value && typeof value === 'object') walk(value, inPviMethod);
+      }
+    }
+
+    walk(ast, false);
+  }
+  return members;
+}
+
 describe('T-U5: sieve compatibility contract (SPEC §2.5)', () => {
   test('T-U5(b): every free identifier read-but-never-assigned in bundled sieve.json is a standard global or in SPEC §2.5 table 3', () => {
     const acorn = loadAcorn();
@@ -342,6 +546,41 @@ describe('T-U5: sieve compatibility contract (SPEC §2.5)', () => {
   });
 
   test('T-U5(a): every this.X/that.X read-but-not-assigned in bundled sieve.json is a declared BAIM.pvi member', t => {
-    t.todo('M1-A: enable once content/core/state.js lands on this branch');
+    if (!existsSync(join(SRC_DIR, 'content/core/state.js'))) {
+      t.todo('M1-A: content/core/state.js not landed yet');
+      return;
+    }
+    const acorn = loadAcorn();
+    const declared = collectDeclaredPviMembers(acorn);
+    assert(declared.size > 0, 'Expected declared BAIM.pvi members under src/content/.');
+
+    const sieve = JSON.parse(readFileSync(join(SRC_DIR, 'data/sieve.json'), 'utf8'));
+    const allWrites = new Set();
+    const readSites = [];
+    for (const [ruleName, rule] of Object.entries(sieve)) {
+      if (!rule || typeof rule !== 'object') continue;
+      for (const field of ['res', 'to', 'url']) {
+        const code = rule[field];
+        if (typeof code !== 'string' || !code.startsWith(':')) continue;
+        const ast = parseRuleCode(acorn, field, code);
+        const { reads, writes } = analyzeRuleThisReads(ast);
+        for (const prop of writes) allWrites.add(prop);
+        for (const prop of reads) readSites.push({ ruleName, field, prop });
+      }
+    }
+
+    const missing = [];
+    for (const { ruleName, field, prop } of readSites) {
+      const known = KNOWN_UPSTREAM_THIS_BUGS.get(`${ruleName}:${field}`);
+      if (!allWrites.has(prop) && !declared.has(prop) && !known?.has(prop)) {
+        missing.push(`${ruleName}.${field}: this.${prop}`);
+      }
+    }
+
+    assert.deepEqual(
+      missing,
+      [],
+      `Bundled sieve rules read undeclared BAIM.pvi member(s):\n${missing.join('\n')}`,
+    );
   });
 });

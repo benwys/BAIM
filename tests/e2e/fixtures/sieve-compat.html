@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM sieve D04 and compat fixtures</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; max-width: 900px; }
+  a { display: inline-block; padding: 8px 12px; border: 1px solid #999; }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<main>
+  <a id="d04-regex-1" href="/d04-regex?n=1">D04 regex 1</a>
+  <a id="d04-regex-2" href="/d04-regex?n=2">D04 regex 2</a>
+  <a id="d04-sync-1" href="/d04-sync?n=1">D04 sync JS 1</a>
+  <a id="d04-sync-2" href="/d04-sync?n=2">D04 sync JS 2</a>
+  <a id="d04-skip-1" href="/d04-skip?target=/large.png">D04 skip_resolve 1</a>
+  <a id="d04-skip-2" href="/d04-skip?target=/album-one.png">D04 skip_resolve 2</a>
+  <a id="compat-cfg" href="/compat-cfg">compat cfg</a>
+  <a id="compat-platform" href="/compat-platform">compat platform</a>
+  <a id="compat-app" href="/compat-app">compat app</a>
+  <a id="compat-port" href="/compat-port">compat Port.send</a>
+  <a id="compat-wrap" href="/compat-wrap">compat wrap this.show</a>
+</main>
+<button id="outside" type="button">Move away from the media</button>
+</html>

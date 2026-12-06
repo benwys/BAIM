@@ -92,9 +92,7 @@ function collectReferencedKeys() {
 }
 
 describe('T-U12: every i18n key referenced in src/** exists in en and pl (SPEC §9)', () => {
-  test('all _("KEY"), data-lng, and __MSG_KEY__ references exist in en and pl with non-empty messages', {
-    todo: 'M1-C',
-  }, () => {
+  test('all _("KEY"), data-lng, and __MSG_KEY__ references exist in en and pl with non-empty messages', () => {
     const en = JSON.parse(readFileSync(join(SRC_DIR, '_locales/en/messages.json'), 'utf8'));
     const pl = JSON.parse(readFileSync(join(SRC_DIR, '_locales/pl/messages.json'), 'utf8'));
 

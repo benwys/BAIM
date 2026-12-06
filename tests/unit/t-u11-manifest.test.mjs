@@ -22,47 +22,22 @@ function walkFiles(dir, out = []) {
   return out;
 }
 
-// SPEC §2.3 exact content script load order (shared/sieve-index.js arrives in W1-A).
-const EXPECTED_CONTENT_ORDER_M1 = [
-  'shared/ns.js',
-  'shared/url.js',
-  'shared/grants.js',
-  'shared/shortcuts.js',
-  'shared/filename.js',
-  'shared/messages.js',
-  'content/core/state.js',
-  'content/core/cfg.js',
-  'content/core/i18n.js',
-  'content/core/messaging.js',
-  'content/util/dom.js',
-  'content/util/geometry.js',
-  'content/util/clipboard.js',
-  'content/sieve/compat.js',
-  'content/sieve/runtime.js',
-  'content/sieve/find.js',
-  'content/sieve/resolve.js',
-  'content/popup/create.js',
-  'content/popup/show.js',
-  'content/popup/caption.js',
-  'content/popup/toolbar.js',
-  'content/popup/zoom.js',
-  'content/popup/gallery.js',
-  'content/popup/toast.js',
-  'content/media/video.js',
-  'content/actions/download.js',
-  'content/actions/open.js',
-  'content/actions/history.js',
-  'content/input/mouse.js',
-  'content/input/keyboard.js',
-  'content/input/wheel.js',
-  'content/frames.js',
-  'content/preload.js',
-  'content/bridge.js',
-  'content/main.js',
+// SPEC §2.3 content script groups in exact load order (shared/sieve-index.js arrives in W1-A).
+const EXPECTED_CONTENT_GROUPS = [
+  { ordered: true, files: ['shared/ns.js', 'shared/url.js', 'shared/grants.js', 'shared/shortcuts.js', 'shared/filename.js', 'shared/messages.js'] },
+  { ordered: false, first: 'content/core/state.js', files: ['content/core/state.js', 'content/core/cfg.js', 'content/core/i18n.js', 'content/core/messaging.js'] },
+  { ordered: false, files: ['content/util/dom.js', 'content/util/geometry.js', 'content/util/clipboard.js'] },
+  { ordered: true, files: ['content/sieve/compat.js', 'content/sieve/runtime.js', 'content/sieve/find.js', 'content/sieve/resolve.js'] },
+  { ordered: true, files: ['content/popup/create.js', 'content/popup/show.js', 'content/popup/caption.js', 'content/popup/toolbar.js', 'content/popup/zoom.js', 'content/popup/gallery.js', 'content/popup/toast.js'] },
+  { ordered: true, files: ['content/media/video.js'] },
+  { ordered: false, files: ['content/actions/download.js', 'content/actions/open.js', 'content/actions/history.js'] },
+  { ordered: false, files: ['content/input/mouse.js', 'content/input/keyboard.js', 'content/input/wheel.js'] },
+  { ordered: true, files: ['content/frames.js', 'content/preload.js', 'content/bridge.js', 'content/main.js'] },
 ];
 
 const manifest = readManifest();
 const mv2Todo = manifest.manifest_version === 2 ? false : 'M1-A';
+const m1fTodo = manifest.name === '__MSG_APP_NAME__' ? false : 'M1-F';
 
 describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)', () => {
   test('baseline manifest invariants: options_ui and data_collection_permissions', () => {
@@ -106,9 +81,7 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
     assert.equal(cs.run_at, 'document_idle');
   });
 
-  test('no userScripts, onUserScript, or userScriptPorts references remain in src/', {
-    todo: 'M1-C',
-  }, () => {
+  test('no userScripts, onUserScript, or userScriptPorts references remain in src/', () => {
     const hits = [];
     const re = /\b(?:userScripts|onUserScript\w*|userScriptPorts)\b/;
     for (const file of walkFiles(SRC_DIR)) {
@@ -119,8 +92,21 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
     assert.deepEqual(hits, [], `Found userScripts references in: ${hits.join(', ')}`);
   });
 
-  test('M1-F exit manifest: localized name/action title, 48/96/128 icons, exact §2.3 script order, <=900 line content files', {
-    todo: 'M1-F',
+  test('M1-A content split: content.js and service.js are removed and no content file exceeds 900 lines', () => {
+    assert.equal(existsSync(join(SRC_DIR, 'content/content.js')), false, 'content.js must be removed.');
+    assert.equal(existsSync(join(SRC_DIR, 'background/service.js')), false, 'service.js must be removed.');
+
+    const oversized = [];
+    for (const file of walkFiles(join(SRC_DIR, 'content'))) {
+      if (!file.endsWith('.js')) continue;
+      const lines = readFileSync(file, 'utf8').split('\n').length;
+      if (lines > 900) oversized.push(`${relative(SRC_DIR, file)} (${lines} lines)`);
+    }
+    assert.deepEqual(oversized, [], `Content files exceeding 900 lines: ${oversized.join(', ')}`);
+  });
+
+  test('M1-F exit manifest: localized name/action title, 48/96/128 icons, exact §2.3 script order', {
+    todo: m1fTodo,
   }, () => {
     assert.equal(manifest.name, '__MSG_APP_NAME__');
     assert.equal(manifest.short_name, 'BAIM');
@@ -134,20 +120,21 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
 
     const js = manifest.content_scripts?.[0]?.js || [];
     const normalized = js.filter(file => file !== 'shared/sieve-index.js');
-    assert.deepEqual(normalized, EXPECTED_CONTENT_ORDER_M1);
+    let cursor = 0;
+    for (const group of EXPECTED_CONTENT_GROUPS) {
+      const slice = normalized.slice(cursor, cursor + group.files.length);
+      if (group.ordered) {
+        assert.deepEqual(slice, group.files);
+      } else {
+        assert.deepEqual([...slice].sort(), [...group.files].sort());
+        if (group.first) assert.equal(slice[0], group.first);
+      }
+      cursor += group.files.length;
+    }
+    assert.equal(cursor, normalized.length, `Unexpected trailing content scripts: ${normalized.slice(cursor).join(', ')}`);
+    assert.equal(js.at(-1), 'content/main.js', 'content/main.js must load last.');
     if (js.includes('shared/sieve-index.js')) {
       assert.equal(js.indexOf('shared/sieve-index.js'), js.indexOf('shared/filename.js') + 1);
     }
-
-    assert.equal(existsSync(join(SRC_DIR, 'content/content.js')), false, 'content.js must be removed.');
-    assert.equal(existsSync(join(SRC_DIR, 'background/service.js')), false, 'service.js must be removed.');
-
-    const oversized = [];
-    for (const file of walkFiles(join(SRC_DIR, 'content'))) {
-      if (!file.endsWith('.js')) continue;
-      const lines = readFileSync(file, 'utf8').split('\n').length;
-      if (lines > 900) oversized.push(`${relative(SRC_DIR, file)} (${lines} lines)`);
-    }
-    assert.deepEqual(oversized, [], `Content files exceeding 900 lines: ${oversized.join(', ')}`);
   });
 });

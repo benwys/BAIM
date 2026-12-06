@@ -97,9 +97,6 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
       if (isLegacyMv3 && w.code === 'UNSUPPORTED_API' && file === 'background/service.js') {
         continue; // Removed by M1-A.
       }
-      if (w.code === 'UNSUPPORTED_API' && file === 'options/options.js' && /userScripts/i.test(w.message)) {
-        continue; // Temporary until M1-C removes legacy options.js userScripts polling.
-      }
 
       disallowed.push(desc);
     }
