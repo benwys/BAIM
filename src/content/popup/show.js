@@ -107,6 +107,8 @@
             }
 
             if (msg === false) {
+                const hoverSize = runtime.zoom.hoverSize?.(w, h);
+                if (hoverSize) [w, h] = hoverSize;
                 rot = PVI.DIV.curdeg % 180 !== 0;
                 if (rot) {
                     ratio = w;
@@ -137,7 +139,7 @@
                     hImageWinMin = Math.min(h, runtime.state.winH - hBor, maxH),
                     hImageAreaMin = Math.min(h, (fs ? runtime.state.winH : tbMax) - hBor, maxH);
 
-                if (runtime.cfg.current.hz.scaleUp) {
+                if (runtime.cfg.current.hz.scaleUp && !hoverSize) {
                     wImageAreaMin = wImageWinMin = Math.min(runtime.state.winW - wBor, maxW);
                     hImageAreaMin = hImageWinMin = Math.min(runtime.state.winH - hBor, maxH);
                 }
@@ -147,15 +149,22 @@
                 if ((fs = hImageAreaMin * ratio) > wImageWinMin) hImageAreaMin = wImageWinMin / ratio;
                 else wImageWinMin = fs;
                 let rawW, rawH;
-                if (wImageWinMin > wImageAreaMin) {
-                    rawW = wImageWinMin;
-                    rawH = hImageAreaMin;
+                if (hoverSize) {
+                    rawW = w;
+                    rawH = h;
+                    w = Math.max(16, Math.floor(rawW));
+                    h = Math.max(16, Math.ceil(rawH));
                 } else {
-                    rawW = wImageAreaMin;
-                    rawH = hImageWinMin;
+                    if (wImageWinMin > wImageAreaMin) {
+                        rawW = wImageWinMin;
+                        rawH = hImageAreaMin;
+                    } else {
+                        rawW = wImageAreaMin;
+                        rawH = hImageWinMin;
+                    }
+                    w = Math.max(1, Math.min(maxW, Math.floor(rawW)));
+                    h = Math.max(1, Math.min(maxH, Math.ceil(rawH)));
                 }
-                w = Math.max(1, Math.min(maxW, Math.floor(rawW)));
-                h = Math.max(1, Math.min(maxH, Math.ceil(rawH)));
 
                 wImageAreaMin = w + wBor;
                 hImageWinMin = h + hBor;
@@ -213,8 +222,16 @@
                             left += x < rSide ? wImageWinMin : -wImageWinMin;
                         }
                     }
-                left = left < 0 ? 0 : left > runtime.state.winW - wImageAreaMin ? runtime.state.winW - wImageAreaMin : left;
-                top = top < 0 ? 0 : top > runtime.state.winH - hImageWinMin ? runtime.state.winH - hImageWinMin : top;
+                if (wImageAreaMin > runtime.state.winW) {
+                    left = (runtime.state.winW - wImageAreaMin) / 2;
+                } else {
+                    left = left < 0 ? 0 : left > runtime.state.winW - wImageAreaMin ? runtime.state.winW - wImageAreaMin : left;
+                }
+                if (hImageWinMin > runtime.state.winH) {
+                    top = (runtime.state.winH - hImageWinMin) / 2;
+                } else {
+                    top = top < 0 ? 0 : top > runtime.state.winH - hImageWinMin ? runtime.state.winH - hImageWinMin : top;
+                }
                 if (cap_size && !runtime.cfg.current.hz.capPos) top += cap_size;
                 if (rot) {
                     rot = w;
@@ -299,6 +316,7 @@
                 PVI.checkContentRediness(src);
                 return;
             }
+            runtime.zoom.clearHoverSize?.();
             if (runtime.video.isVideoUrl(src)) {
                 if (!PVI.VIDEOJS) PVI.show("load");
                 PVI.openVideojs(src);
@@ -504,6 +522,7 @@
         },
 
         reset: function (preventImmediateHover, target, buble = true) {
+            runtime.zoom.clearHoverSize?.();
             if (!PVI.DIV) return;
             if (PVI.iFrame && buble) runtime.messaging.send({ cmd: "from_frame", reset: true });
             if (PVI.state > 0) runtime.lifecycle.unlisten(win, "mousemove", PVI.m_move, true);

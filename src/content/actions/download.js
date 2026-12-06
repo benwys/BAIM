@@ -5,6 +5,41 @@
     const { win, doc } = runtime.state;
     const { url, msg: commands } = BAIM.lib;
 
+    const MAX_FALLBACK_BYTES = 100 * 1024 * 1024;
+
+    async function readCappedBlob(response, contentType) {
+        const declared = Number(response.headers.get("Content-Length"));
+        if (Number.isFinite(declared) && declared > MAX_FALLBACK_BYTES) {
+            await response.body?.cancel();
+            throw new Error("File exceeds fallback download size limit");
+        }
+        if (!response.body?.getReader) {
+            const blob = await response.blob();
+            if (blob.size > MAX_FALLBACK_BYTES) {
+                throw new Error("File exceeds fallback download size limit");
+            }
+            return blob;
+        }
+        const reader = response.body.getReader();
+        const chunks = [];
+        let total = 0;
+        try {
+            for (;;) {
+                const { done, value } = await reader.read();
+                if (done) break;
+                total += value.byteLength;
+                if (total > MAX_FALLBACK_BYTES) {
+                    await reader.cancel();
+                    throw new Error("File exceeds fallback download size limit");
+                }
+                chunks.push(value);
+            }
+        } finally {
+            reader.releaseLock();
+        }
+        return new Blob(chunks, { type: contentType || "" });
+    }
+
     async function download(message) {
         try {
             if (message?.alterDownload) {
@@ -15,7 +50,7 @@
                     await response.body?.cancel();
                     throw new Error("The server returned an HTML page");
                 }
-                const blob = await response.blob();
+                const blob = await readCappedBlob(response, contentType);
                 const disposition = response.headers.get("Content-Disposition") || "";
                 const result = await runtime.messaging.send({
                     ...message,
