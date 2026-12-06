@@ -38,7 +38,9 @@
                     return;
                 }
                 if (result?.error === "no_permission") {
-                    if (!loggedMissingPermission) {
+                    if (isManual) {
+                        PVI.showMsg(runtime.i18n._("HISTORY_NO_PERMISSION"));
+                    } else if (!loggedMissingPermission) {
                         loggedMissingPermission = true;
                         console.warn("[BAIM history] permission missing");
                     }
