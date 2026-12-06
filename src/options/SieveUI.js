@@ -8,6 +8,7 @@ var sieve_sec,
         lastXY: [],
         cntr: 0,
         sieve: {},
+        lastError: "",
         init: function () {
             this.loaded = true;
             this.search_f = document.getElementById("sieve_search");
@@ -50,8 +51,9 @@ var sieve_sec,
                         e.key === "Escape" &&
                         rname === "" &&
                         t.nextElementSibling.textContent &&
-                        [].every.call(t.parentNode.querySelectorAll('input[type="text"], textarea'), function (el) {
-                            return el.value.trim() === "";
+                        [].every.call(t.parentNode.querySelectorAll('input[type="text"], textarea, pre'), function (el) {
+                            const val = el.env?.editor ? el.env.editor.getValue() : (el.value ?? "");
+                            return val.trim() === "";
                         })
                     ) {
                         t.parentNode.parentNode.removeChild(t.parentNode);
@@ -180,28 +182,29 @@ var sieve_sec,
                 }
                 if (SieveUI.loaded) {
                     SieveUI.countRules();
-                    SieveUI.sieve = SieveUI.prepareRules();
+                    const prepared = SieveUI.prepareRules();
+                    if (prepared) SieveUI.sieve = prepared;
                 } else SieveUI.sieve = local_sieve;
-                if (ignored_rules && ignored_rules.length) console.log(app.name, "Ignored rules:", ignored_rules);
+                if (ignored_rules && ignored_rules.length) console.log("[BAIM options] Ignored rules:", ignored_rules);
             } catch (ex) {
-                console.error(ex);
+                console.error("[BAIM options]", ex);
             }
             if (!SieveUI.loaded) SieveUI.init();
         },
         prepareRules: function (ignore_dupes) {
+            SieveUI.lastError = "";
             var rgxWhitespace = /\s+/g,
                 output = {},
                 dupes = [],
-                rules = sieve_sec.querySelectorAll("#sieve_container > div"),
-                some_func = function (el) {
-                    return el.env?.editor?.getValue().trim() !== "" || el.value.trim() !== "";
-                };
+                rules = sieve_sec.querySelectorAll("#sieve_container > div");
             for (let i = 0; i < rules.length; ++i) {
                 const rule = rules[i].querySelector(":scope > [data-action='rule']");
+                if (!rule) continue;
                 const opt_name = rule.textContent.trim().replace(rgxWhitespace, " ");
                 rule.textContent = opt_name;
-                if (!opt_name && (!rule.nextElementSibling.textContent || [].some.call(rules[i].querySelectorAll('input[type="text"], textarea, pre'), some_func))) {
-                    alert(_("SIV_ERR_EMPTYNAME"));
+                if (!opt_name) {
+                    SieveUI.lastError = _("SIV_ERR_EMPTYNAME");
+                    if (typeof showOptionsError === "function") showOptionsError(SieveUI.lastError);
                     rule.contentEditable = true;
                     rule.focus();
                     return null;
@@ -210,7 +213,8 @@ var sieve_sec,
                 output[opt_name] = true;
             }
             if (!ignore_dupes && dupes.length) {
-                alert(_("SIV_ERR_DUPENAME"));
+                SieveUI.lastError = _("SIV_ERR_DUPENAME");
+                if (typeof showOptionsError === "function") showOptionsError(SieveUI.lastError);
                 SieveUI.search_f.value = dupes
                     .filter(function (el, idx, s) {
                         return s.indexOf(el, idx + 1) < 0;
@@ -397,7 +401,10 @@ var sieve_sec,
                     el.defChecked = el.checked = !!(sd[inp_name[1]] && sd[inp_name[1]] & (inp_name[0] === "img" ? 2 : 1));
                     el.id += c;
                     el.nextSibling.setAttribute("for", el.id);
-                    el.nextSibling.title = _("SIV_" + inp_name[1].toUpperCase());
+                    const flagTitle = inp_name[1] === "ci" ? _("SIV_CI")
+                        : inp_name[1] === "dc" ? _("SIV_DC")
+                        : _("SIV_LOOP");
+                    el.nextSibling.title = flagTitle;
 
                 } else if (el.nodeName === 'PRE' && el.dataset.name) {
                     let value = sd[el.dataset.name] || "";
@@ -610,11 +617,11 @@ var sieve_sec,
                 if (copy) {
                     navigator.clipboard.writeText(exp)
                     .catch(err => {
-                        console.error("Failed to copy to clipboard:", err);
-                        alert("Failed to copy to clipboard.");
+                        console.error("[BAIM options] Failed to copy to clipboard:", err);
+                        if (typeof showOptionsError === "function") showOptionsError(_("SIV_COPY_FAIL"));
                     });
                 } else {
-                    download(exp, `Imagus_${name}.json`, e?.ctrlKey || e?.metaKey);
+                    download(exp, `${app.shortName || "BAIM"}_${name}.json`, e?.ctrlKey || e?.metaKey);
                 }
             }
         },
@@ -738,14 +745,14 @@ var sieve_sec,
                 document.querySelector(".clear_search").style.visibility = str ? "visible" : "hidden";
                 SieveUI.search_f.style.color = "";
             } catch (error) {
-                console.error(error);
+                console.error("[BAIM options]", error);
                 SieveUI.search_f.style.color = "red";
             }
         },
 
         update: async function (local) {
             if ($("save_button").classList.contains("alert")) {
-                alert(_("SAVE_ALERT"));
+                if (typeof showOptionsError === "function") showOptionsError(_("SAVE_ALERT"));
                 return;
             }
 
@@ -756,7 +763,7 @@ var sieve_sec,
                 if (res?.updated_sieve) {
                     SieveUI.load(res.updated_sieve);
                 } else if (res?.error) {
-                    alert(res.error);
+                    if (typeof showOptionsError === "function") showOptionsError(res.error);
                     if (confirm(_("SIV_LOCALALERT"))) {
                         SieveUI.update(true);
                         return;
@@ -768,27 +775,32 @@ var sieve_sec,
         },
 
         checkUpdate: async function () {
+            if (!cfg?.sieveRepository || cfg?.tls?.autoUpdateSieve === false || cfg?.tls?.sieveConsent === false) return;
             // assume that Sieve updates from GitHub repo
             const [, user, repo] = /https:\/\/raw\.githubusercontent\.com\/([^/]+)\/([^/]+)/i.exec(cfg.sieveRepository) || [];
             if (!user || !repo) return;
-            const conf = await chrome.storage.local.get({ sieveUpdateLast: 0 });
-            const lastCheck = new Date(Number(conf.sieveUpdateLast));
+            try {
+                const conf = (await browser.storage.local.get({ sieveUpdateLast: 0 })) || { sieveUpdateLast: 0 };
+                const lastCheck = new Date(Number(conf.sieveUpdateLast));
 
-            // get date of last commit
-            const res = await fetch(`https://api.github.com/repos/${user}/${repo}/commits?per_page=1`);
-            if (!res.ok) return;
-            const data = await res.json();
-            const commitDate = new Date(data[0]?.commit?.committer?.date);
+                // get date of last commit
+                const res = await fetch(`https://api.github.com/repos/${user}/${repo}/commits?per_page=1`);
+                if (!res.ok) return;
+                const data = await res.json();
+                const commitDate = new Date(data[0]?.commit?.committer?.date);
 
-            const updBtn = sieve_sec.querySelector("[data-action='update-rules']");
-            updBtn.title = updBtn.title.split("\n")[0];
-            if (commitDate > lastCheck) {
-                updBtn.style.outline = "#ffaaaa solid 2px";
-                updBtn.style.filter = "none";
-                updBtn.title += "\nSieve update is available";
-            } else {
-                updBtn.style.outline = "";
-                updBtn.title += "\nSieve is up to date";
+                const updBtn = sieve_sec.querySelector("[data-action='update-rules']");
+                updBtn.title = updBtn.title.split("\n")[0];
+                if (commitDate > lastCheck) {
+                    updBtn.style.outline = "#ffaaaa solid 2px";
+                    updBtn.style.filter = "none";
+                    updBtn.title += "\n" + _("SIV_UPD_AVAILABLE");
+                } else {
+                    updBtn.style.outline = "";
+                    updBtn.title += "\n" + _("SIV_UPD_UPTODATE");
+                }
+            } catch (err) {
+                console.warn("[BAIM options] Sieve update check failed:", err);
             }
         }
     };

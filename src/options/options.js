@@ -5,13 +5,24 @@ var $ = function (id) {
     return document.getElementById(id);
 };
 
-const _ = function (msg) {
+const _ = function (msg, substitutions) {
     try {
-        return chrome.i18n.getMessage(msg) || msg;
+        return browser.i18n.getMessage(msg, substitutions) || msg;
     } catch (err) {
         return msg;
     }
 };
+
+function showOptionsError(message) {
+    const el = $("options_error");
+    if (!el) return;
+    el.textContent = String(message || "");
+    el.style.display = message ? "block" : "none";
+}
+
+function clearOptionsError() {
+    showOptionsError("");
+}
 
 let insertHTML = function (element, html) {
     var allowedTags =
@@ -88,7 +99,7 @@ var processLNG = function (nodes) {
                 attrs = args[args.idx][1].split(",");
                 attrs.idx = attrs.length;
                 while (attrs.idx--) {
-                    if (!/^(href|style|target)$/i.test(attrs[attrs.idx])) continue;
+                    if (!/^(href|style|target|rel)$/i.test(attrs[attrs.idx])) continue;
                     attrnode.setAttribute(attrs[attrs.idx], els[l].getAttribute(args[args.idx][0] + "-" + attrs[attrs.idx]));
                 }
             }
@@ -282,6 +293,7 @@ var setDefault = function (query) {
 };
 
 var load = function () {
+    if (!cfg || typeof cfg !== "object") cfg = {};
     var fields = document.querySelectorAll("input[name*=_], select[name*=_], textarea[name*=_]"),
         i = fields.length,
         m,
@@ -293,14 +305,22 @@ var load = function () {
         fld = fields[i];
         if (fld.disabled || fld.readOnly) continue;
         pref = fld.name.split("_");
-        if (!prefs[pref[0]])
-            try {
-                prefs[pref[0]] = JSON.parse(cfg[pref[0]] || "{}");
-            } catch (ex) {
-                prefs[pref[0]] = cfg[pref[0]];
+        if (!prefs[pref[0]]) {
+            const raw = cfg[pref[0]];
+            if (typeof raw === "string") {
+                try {
+                    prefs[pref[0]] = JSON.parse(raw);
+                } catch (ex) {
+                    prefs[pref[0]] = raw;
+                }
+            } else if (raw !== undefined && raw !== null) {
+                prefs[pref[0]] = raw;
+            } else {
+                prefs[pref[0]] = (pref[0] === "grants" || pref[0] === "grantUrls") ? [] : {};
             }
+        }
         if (pref[0] === "tls" && pref[1] === "sendToHosts") {
-            if (Array.isArray(prefs.tls[pref[1]])) {
+            if (Array.isArray(prefs.tls?.[pref[1]])) {
                 const shosts = [];
                 for (const tls of prefs.tls[pref[1]]) {
                     shosts.push(tls.join("|"));
@@ -310,7 +330,8 @@ var load = function () {
             }
 
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            const shosts = (prefs[pref[0]] || []).map(grant => {
+            const grantList = Array.isArray(prefs[pref[0]]) ? prefs[pref[0]] : [];
+            const shosts = grantList.map(grant => {
                 return grant.op === ";" ?
                     ";" + grant.txt :
                     grant.op + (grant.rules || grant.opts || "") + ":" + grant.url;
@@ -319,7 +340,7 @@ var load = function () {
 
         } else if (pref[0] === "keys") {
             m = pref[1].replace("-", "_");
-            if (prefs.keys[m] !== void 0) fld.value = fld.defValue = prefs.keys[m];
+            if (prefs.keys && prefs.keys[m] !== void 0) fld.value = fld.defValue = prefs.keys[m];
         } else if (prefs[pref[0]] && prefs[pref[0]][pref[1]] !== void 0) {
             fld_type = fld.getAttribute("type") || "text";
             if (fld.type !== fld_type) fld_type = fld.type;
@@ -329,7 +350,7 @@ var load = function () {
                 if (fld_type === "range") {
                     m = fld.previousElementSibling;
                     if (m && m.nodeName === "OUTPUT") fill_output(fld);
-                    m = m.previousElementSibling;
+                    m = m && m.previousElementSibling;
                     if (m && m.getAttribute("type") === "color") m.style.opacity = fld.value;
                     fld.addEventListener("input", fill_output, false);
                     fld.addEventListener("wheel", function (e) {
@@ -353,8 +374,19 @@ var load = function () {
         }
     }
 
-    const fzExtra = [cfg.keys.mOrig, cfg.keys.mFit, cfg.keys.mFitBoth, cfg.keys.mFitW, cfg.keys.mFitH, cfg.keys.mZoomLock].filter(Boolean).map(k => `<b>${k}</b>`).join(", ");
-    document.querySelector("label[for='keys_hz-fullZm'] .extra").innerHTML = fzExtra ? ", " + fzExtra : "";
+    const keys = cfg.keys || {};
+    const fzExtraKeys = [keys.mOrig, keys.mFit, keys.mFitBoth, keys.mFitW, keys.mFitH, keys.mZoomLock].filter(Boolean);
+    const extraEl = document.querySelector("label[for='keys_hz-fullZm'] .extra");
+    if (extraEl) {
+        extraEl.textContent = "";
+        if (fzExtraKeys.length) {
+            const nodes = [];
+            for (const k of fzExtraKeys) {
+                nodes.push(", ", { tag: "b", text: k });
+            }
+            buildNodes(extraEl, nodes);
+        }
+    }
 };
 
 var save = async function () {
@@ -363,7 +395,16 @@ var save = async function () {
     var prefs = {};
     var rgxNewLine = /[\r\n]+/;
     var rgxGrant = /^(?:(;.+)|([!~]{1,2}):(.+))/;
-    if (SieveUI.loaded) prefs.sieve = JSON.stringify(SieveUI.prepareRules());
+    if (SieveUI.loaded) {
+        const preparedSieve = SieveUI.prepareRules();
+        if (!preparedSieve || typeof preparedSieve !== "object") {
+            const errMsg = SieveUI.lastError || _("SIV_ERR_SAVE");
+            showOptionsError(errMsg);
+            console.error("[BAIM options] Save aborted:", errMsg);
+            return false;
+        }
+        prefs.sieve = JSON.stringify(preparedSieve);
+    }
     for (i = 0; i < fields.length; ++i) {
         fld = fields[i];
         if (fld.readOnly) continue;
@@ -405,25 +446,46 @@ var save = async function () {
             fldType = fld.getAttribute("type");
             if (fldType === "checkbox") prefs[pref[0]][pref[1]] = fld.checked;
             else if (fldType === "range" || fldType === "number" || fld.classList.contains("number")) {
-                prefs[pref[0]][pref[1]] = fld.min ? Math.max(fld.min, Math.min(fld.max, parseFloat(fld.value))) : parseFloat(fld.value);
-                if (typeof prefs[pref[0]][pref[1]] !== "number") prefs[pref[0]][pref[1]] = parseFloat(fld.defaultValue);
-                fld.value = prefs[pref[0]][pref[1]];
+                let num = parseFloat(fld.value);
+                if (!Number.isFinite(num)) {
+                    num = parseFloat(fld.defaultValue);
+                    if (!Number.isFinite(num)) num = parseFloat(fld.defValue);
+                    if (!Number.isFinite(num)) num = fld.min !== "" && fld.min !== undefined ? parseFloat(fld.min) : 0;
+                }
+                if (fld.min !== "" && fld.min !== undefined) num = Math.max(parseFloat(fld.min), num);
+                if (fld.max !== "" && fld.max !== undefined) num = Math.min(parseFloat(fld.max), num);
+                prefs[pref[0]][pref[1]] = num;
+                fld.value = num;
             } else prefs[pref[0]][pref[1]] = fld.value;
         }
     }
     // to avoid conflicts with EXTENSION
     prefs.keys.hz_open = "";
 
-    await chrome.runtime.sendMessage({ cmd: "savePrefs", prefs: prefs });
+    try {
+        const resp = await Port.send({ cmd: "savePrefs", prefs: prefs });
+        if (resp?.error) {
+            showOptionsError(resp.message || resp.error);
+            console.error("[BAIM options] Save failed:", resp.error);
+            return false;
+        }
+    } catch (err) {
+        showOptionsError(_("SIV_ERR_SAVE"));
+        console.error("[BAIM options] Save error:", err);
+        return false;
+    }
+    clearOptionsError();
     await readCfg();
     applyCustomCssOptions();
     updateSavedValues();
+    return true;
 };
 
 var download = function (data, filename, exportAsText) {
     var a = document.createElement("a");
     if (exportAsText || a.download === void 0 || !URL.createObjectURL) {
-        chrome.runtime.sendMessage({ cmd: "open", url: "data:text/plain;charset=utf-8," + encodeURIComponent(data) });
+        Port.send({ cmd: "open", url: "data:text/plain;charset=utf-8," + encodeURIComponent(data) })
+            .catch(err => console.error("[BAIM options] Failed to open export tab:", err));
         return;
     }
     var blobUrl = URL.createObjectURL(new Blob([data], { type: "text/plain" }));
@@ -440,14 +502,14 @@ var prefs = function (data, options, ev) {
         pref_keys = ["hz", "keys", "tls", "grants", "grantUrls"];
     if (typeof data === "object") {
         if (JSON.stringify(data) === "{}") return false;
-        if ((options || {}).clear) chrome.runtime.sendMessage({ cmd: "cfg_del", keys: Object.keys(data) });
-        chrome.runtime.sendMessage({ cmd: "savePrefs", prefs: data });
+        if ((options || {}).clear) Port.send({ cmd: "cfg_del", keys: Object.keys(data) }).catch(err => console.error("[BAIM options] cfg_del error:", err));
+        Port.send({ cmd: "savePrefs", prefs: data }).catch(err => console.error("[BAIM options] savePrefs error:", err));
         location.reload(true);
         return;
     }
     data = {};
     for (i = 0; i < 5; ++i) if (pref_keys[i] in cfg) data[pref_keys[i]] = cfg[pref_keys[i]];
-    download(JSON.stringify(data, null, 2), app.name + "-conf.json", ev.ctrlKey);
+    download(JSON.stringify(data, null, 2), (app.shortName || "BAIM") + "-conf.json", ev.ctrlKey);
 };
 
 function onValueChange (e) {
@@ -576,12 +638,16 @@ window.onhashchange = function () {
     section = $(hash + "_sec") || $("settings_sec");
     if (!section.lng_loaded)
         if (hash === "sieve") {
-            chrome.runtime.sendMessage({ cmd: "cfg_get", keys: ["sieve"] })
+            Port.send({ cmd: "cfg_get", keys: ["sieve"] })
             .then(d => {
-                d = d.data || d;
-                cfg.sieve = d.cfg.sieve;
+                d = d?.data || d;
+                if (!cfg) cfg = {};
+                cfg.sieve = d?.cfg?.sieve || {};
                 SieveUI.load();
                 $("sieve_search").focus();
+            })
+            .catch(err => {
+                console.error("[BAIM options] Failed to load sieve:", err);
             });
         } else if (hash === "grants")
             section.querySelector(".action_buttons").onclick = function (e) {
@@ -590,50 +656,54 @@ window.onhashchange = function () {
                 }
             };
         else if (hash === "info") {
-            /* section.querySelector(".action_buttons").onclick = function (e) {
-                switch (e.target.dataset.action) {
-                    case "prefs-import":
-                        ImprtHandler(_("SC_PREFS"), prefs, { overwrite: 1 });
-                        break;
-                    case "prefs-export":
-                        prefs(0, 0, e);
-                        break;
-                }
-            }; */
             if (args[0]) $(args[0] === "0" ? "app_installed" : "app_updated").style.display = "block";
-            // section.querySelector("h3:not([data-lng])").textContent = " v" + app.version;
-            chrome.runtime.sendMessage({ cmd: "getLocaleList" })
-            .then(response => {
-                var alpha2,
-                    td2,
-                    locales = [];
-                var lng_map = function (el, idx) {
-                    el.name = (el.name || el.fullname || "") + (el.fullname && el.name ? " (" + el.fullname + ")" : "") || el.email || el.web;
-                    if (idx) td2.nodes.push(", ");
-                    td2.nodes.push(el.email || el.web ? { tag: "a", attrs: { href: el.email ? "mailto:" + el.email : el.web }, text: el.name } : el.name);
-                };
-                var locales_json = JSON.parse(response);
-                for (alpha2 in locales_json) {
-                    if (alpha2 === "_") continue;
-                    td2 = { tag: "td" };
-                    locales.push({
-                        tag: "tr",
-                        nodes: [
-                            {
-                                tag: "td",
-                                attrs: locales_json[alpha2]["%"] ? { title: locales_json[alpha2]["%"] + "%" } : null,
-                                text: alpha2 + ", " + locales_json[alpha2].name,
-                            },
-                            td2,
-                        ],
-                    });
-                    if (locales_json[alpha2].translators) {
-                        td2.nodes = [];
-                        locales_json[alpha2].translators.forEach(lng_map);
-                    } else td2.text = "anonymous";
-                }
-                buildNodes($("locales_table"), locales);
-            });
+            const localesTable = $("locales_table");
+            if (localesTable && !localesTable.dataset.loaded) {
+                localesTable.dataset.loaded = "1";
+                Port.send({ cmd: "getLocaleList" })
+                .then(response => {
+                    var alpha2,
+                        td2,
+                        locales = [];
+                    var lng_map = function (el, idx) {
+                        el.name = (el.name || el.fullname || "") + (el.fullname && el.name ? " (" + el.fullname + ")" : "") || el.email || el.web;
+                        if (idx) td2.nodes.push(", ");
+                        if (el.email) {
+                            td2.nodes.push({ tag: "a", attrs: { href: "mailto:" + el.email }, text: el.name });
+                        } else if (el.web) {
+                            td2.nodes.push({ tag: "a", attrs: { href: el.web, target: "_blank", rel: "noopener noreferrer" }, text: el.name });
+                        } else {
+                            td2.nodes.push(el.name);
+                        }
+                    };
+                    var locales_json = typeof response === "string" ? JSON.parse(response) : response;
+                    if (!locales_json) return;
+                    for (alpha2 in locales_json) {
+                        if (alpha2 === "_") continue;
+                        td2 = { tag: "td" };
+                        locales.push({
+                            tag: "tr",
+                            nodes: [
+                                {
+                                    tag: "td",
+                                    attrs: locales_json[alpha2]["%"] ? { title: locales_json[alpha2]["%"] + "%" } : null,
+                                    text: alpha2 + ", " + locales_json[alpha2].name,
+                                },
+                                td2,
+                            ],
+                        });
+                        if (locales_json[alpha2].translators) {
+                            td2.nodes = [];
+                            locales_json[alpha2].translators.forEach(lng_map);
+                        } else td2.text = _("TRANSLATOR_ANON");
+                    }
+                    buildNodes(localesTable, locales);
+                })
+                .catch(err => {
+                    delete localesTable.dataset.loaded;
+                    console.error("[BAIM options] Failed to load locale list:", err);
+                });
+            }
         }
     if (old !== hash && (old = $(old + "_sec"))) old.style.display = "none";
     if (section) {
@@ -642,20 +712,26 @@ window.onhashchange = function () {
     if (menu.active) menu.active.classList.remove("active");
     if ((menu.active = menu.querySelector('a[href="#' + hash + '"]'))) menu.active.classList.add("active");
     if ($(hash + "_sec")) {
-        chrome.storage.local.set({ active_options_page: hash });
+        browser.storage.local.set({ active_options_page: hash }).catch(err => {
+            console.error("[BAIM options] Failed to save active tab:", err);
+        });
     }
 };
 
 window.addEventListener(
     "load",
     async function () {
-        let manifest = chrome.runtime.getManifest();
-        app.name = manifest.name;
+        let manifest = browser.runtime.getManifest();
+        app.shortName = manifest.short_name || "BAIM";
+        app.name = _("APP_NAME") || manifest.name;
         app.version = manifest.version;
 
         document.title = `:: ${app.name} ::`;
         var tmp = $("app_version");
-        tmp.textContent = app.name + " v" + app.version;
+        tmp.textContent = `${app.shortName} v${app.version}`;
+        const infoHeading = document.querySelector("#info_sec > h3");
+        if (infoHeading) infoHeading.textContent = `${app.name} v${app.version}`;
+        $("options_error")?.addEventListener("click", clearOptionsError);
 
         var menu = $("nav_menu");
         processLNG(document.querySelectorAll('body'));
@@ -750,11 +826,20 @@ window.addEventListener(
                     e.preventDefault();
                     t = t.name.split("_");
                     e = {};
-                    t[2] = JSON.parse(cfg[t[0]]);
+                    const raw = cfg?.[t[0]];
+                    let parsed = raw;
+                    if (typeof raw === "string") {
+                        try {
+                            parsed = JSON.parse(raw);
+                        } catch {
+                            parsed = raw;
+                        }
+                    }
                     if (t[1]) {
+                        const key = t[0] === "keys" ? t[1].replace("-", "_") : t[1];
                         e[t[0]] = {};
-                        e[t[0]][t[1]] = t[2][t[1]];
-                    } else e[t[0]] = t[2];
+                        e[t[0]][key] = parsed?.[key];
+                    } else e[t[0]] = parsed;
                     alert(JSON.stringify(e));
                 }
             },
@@ -796,10 +881,16 @@ window.addEventListener(
             "click",
             async function (e) {
                 e.preventDefault();
-                await save();
+                const saved = await save();
+                if (!saved) {
+                    color_trans(this, "red");
+                    return;
+                }
                 color_trans(this, "green");
-                e.target.classList.remove("alert");
-                chrome.runtime.sendMessage({ cmd: "deinit_tabs" });
+                this.classList.remove("alert");
+                Port.send({ cmd: "deinit_tabs" }).catch(err => {
+                    console.error("[BAIM options] deinit_tabs error:", err);
+                });
             },
             false
         );
@@ -830,9 +921,9 @@ window.addEventListener(
                     if (!window.confirm(_("RESET_CONFIRM"))) {
                         return;
                     }
-                    await chrome.storage.local.clear();
-                    await chrome.storage.local.set({ open_settings: true })
-                    chrome.runtime.reload();
+                    await browser.storage.local.clear();
+                    await browser.storage.local.set({ open_settings: true });
+                    browser.runtime.reload();
                     break;
             }
         });
@@ -848,58 +939,13 @@ window.addEventListener(
         load();
         applyCustomCssOptions();
 
-        const { active_options_page } = await chrome.storage.local.get("active_options_page");
+        const { active_options_page } = (await browser.storage.local.get("active_options_page")) || {};
         if (!location.hash.slice(1) && active_options_page && $(active_options_page + "_sec")) {
             location.hash = active_options_page;
         }
 
         window.onhashchange();
-        /* var advanced_prefs = $("tls_advanced");
-        advanced_prefs.onchange = function () {
-            document.body.classList[this.checked ? "add" : "remove"]("advanced");
-        };
-        advanced_prefs.onchange(); */
         document.body.style.display = "";
-
-        /* $('hz_hoverCss').addEventListener('blur', () => $('hz_hoverCss_style').textContent = '');
-        $('hz_hoverCss').addEventListener('focus', updateHoverStyle);
-        $('hz_hoverCss').addEventListener('keyup', updateHoverStyle);
-        function updateHoverStyle() {
-            $('hz_hoverCss_style').textContent =
-                `.hz_hoverCss:after {
-                    content: "";
-                    z-index: 2147483646;
-                    position: absolute;
-                    pointer-events: none;
-                    box-sizing: content-box;
-                    border-radius: 2px;
-                    width: 100%;
-                    height: 100%;
-                    top: 0;
-                    left: 0;
-                    padding: 0;
-                    margin: 0;
-                    ${this.value}
-                }`;
-        }; */
-
-        $("allow_scripts_message").addEventListener("click", function (event) {
-            event.preventDefault();
-            switch (this.dataset.type) {
-                case "scripts":
-                    chrome.tabs.create({ url: "chrome://extensions/?id=" + chrome.runtime.id + "#:~:text=Allow%20user%20scripts" });
-                    break;
-                case "firefox":
-                    chrome.permissions.request({ permissions: ["userScripts"] });
-                    break;
-                case "devmode":
-                default:
-                    chrome.tabs.create({ url: "chrome://extensions/#:~:text=Developer%20mode" });
-                    break;
-            }
-        });
-
-        setTimeout(checkUserScripts, 500);
     },
     false
 );
@@ -910,37 +956,3 @@ document.addEventListener("keydown", function (e) {
         $("save_button").click();
     }
 }, true);
-
-async function checkUserScripts() {
-    try {
-        const scripts = await chrome.userScripts.getScripts();
-        if (scripts?.length > 0) {
-            const msg = $("allow_scripts_message");
-            msg.innerHTML = _("APP_READY").replace('"Imagus"', app.name);
-            msg.style.backgroundColor = "#dcfad7";
-            return;
-        } else {
-            chrome.runtime.sendMessage({ cmd: "loadScripts" });
-            showErrorMsg();
-        }
-    } catch(error) {
-        showErrorMsg(error);
-    }
-
-    setTimeout(checkUserScripts, 2000);
-}
-
-function showErrorMsg(error) {
-    const msg = $("allow_scripts_message");
-    if (platform === "firefox") {
-        msg.dataset.type = "firefox";
-        msg.innerHTML = _("ALLOW_USER_SCRIPTS_FF");
-    } else if (error?.message?.includes("API is only available for users in developer mode")) {
-        msg.dataset.type = "devmode";
-        msg.innerHTML = _("ALLOW_DEV_MODE");
-    } else {
-        msg.dataset.type = "scripts";
-        msg.innerHTML = _("ALLOW_USER_SCRIPTS");
-    }
-    msg.style.display = "block";
-}

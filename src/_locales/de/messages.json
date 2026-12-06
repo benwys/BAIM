@@ -1,4 +1,10 @@
 {
+  "APP_NAME": {
+    "message": "BAIM — Born Again Imagus"
+  },
+  "ACTION_TITLE": {
+    "message": "BAIM — Toggle on this site"
+  },
   "APP_DESCRIPTION": {
     "message": "Miniaturansichten vergrößern und Bilder/Videos von Links anzeigen bei Maus-Hover."
   },
@@ -458,14 +464,14 @@
   "HZ_CAP_WRAP": {
     "message": "Beschriftung standardmäßig umbrechen"
   },
-  "ALLOW_USER_SCRIPTS": {
-    "message": "Um fortzufahren, müssen Sie Benutzer-Skripte in den <a href=\"#\">Erweiterungsdetails</a> erlauben. Kehren Sie dann hierher zurück."
-  },
-  "ALLOW_DEV_MODE": {
-    "message": "Um fortzufahren, müssen Sie den Entwicklermodus auf der <a href=\"#\">Erweiterungsseite</a> aktivieren. Kehren Sie dann hierher zurück."
-  },
   "APP_READY": {
-    "message": "Super! \"Imagus\" ist jetzt bereit."
+    "message": "Super! $APP_NAME$ ist jetzt bereit.",
+    "placeholders": {
+      "app_name": {
+        "content": "$1",
+        "example": "BAIM"
+      }
+    }
   },
   "SIV_BUTT_COPY": {
     "message": "Kopieren Sie alle oder ausgewählte Regeln in die Zwischenablage."
@@ -511,9 +517,6 @@
   },
   "SAVE_ALERT": {
     "message": "Sie müssen die Änderungen speichern oder die Seite aktualisieren"
-  },
-  "ALLOW_USER_SCRIPTS_FF": {
-    "message": "Um fortzufahren, müssen Sie <a href=\"#\">Benutzerskripte zulassen</a>."
   },
   "HZ_FZTOOLBAR": {
     "message": "Symbolleiste anzeigen"
@@ -660,7 +663,7 @@
     "message": "Ordner in Downloads zum Speichern"
   },
   "HZ_SAVEDIR_TIP": {
-    "message": "Unterordner innerhalb des Download-Ordners des Browsers. Leer lassen, um direkt im Download-Ordner zu speichern.\nSie können diese Platzhalter verwenden:\n• <b>{page_domain}</b> - die Domain der Seite, von der Sie speichern\n• <b>{link_domain}</b> - die Domain der URL, auf der Sie sich mit dem Mauszeiger befinden\n• <b>{file_domain}</b> - die Domain der URL, die Sie herunterladen\n• <b>{y}</b> - das aktuelle Jahr\n• <b>{m}</b> - der aktuelle Monat (01-12)\n• <b>{d}</b> - der aktuelle Tag (01-31)\n• <b>.</b> oder <b>/</b> - direkt im Download-Ordner speichern, aber weiterhin versuchen, andere Dateierweiterungen zu überschreiben\n\nBeispiel: <b>Imagus/{page_domain}/{y}{m}{d}</b>"
+    "message": "Unterordner innerhalb des Download-Ordners des Browsers. Leer lassen, um direkt im Download-Ordner zu speichern.\nSie können diese Platzhalter verwenden:\n• <b>{page_domain}</b> - die Domain der Seite, von der Sie speichern\n• <b>{link_domain}</b> - die Domain der URL, auf der Sie sich mit dem Mauszeiger befinden\n• <b>{file_domain}</b> - die Domain der URL, die Sie herunterladen\n• <b>{y}</b> - das aktuelle Jahr\n• <b>{m}</b> - der aktuelle Monat (01-12)\n• <b>{d}</b> - der aktuelle Tag (01-31)\n• <b>.</b> oder <b>/</b> - direkt im Download-Ordner speichern, aber weiterhin versuchen, andere Dateierweiterungen zu überschreiben\n\nBeispiel: <b>BAIM/{page_domain}/{y}{m}{d}</b>"
   },
   "HZ_SCALEUP": {
     "message": "Skalieren Sie kleine Bilder so, dass sie ins Fenster passen"
@@ -718,5 +721,194 @@
   },
   "ASYNC_RULES": {
     "message": "Erzwingen Sie asynchrone Anfragen"
+  },
+  "INFO_SIEVE_COMMUNITY": {
+    "message": "Community sieve rules and help: <a data-sieve>r/Imagus</a>"
+  },
+  "IMPR_PLACEHOLDER": {
+    "message": "{\n  JSON data\n}\n\nOR\n\nhttps://pastebin.com/QWERTY"
+  },
+  "TRANSLATOR_ANON": {
+    "message": "anonymous"
+  },
+  "SIV_COPY_FAIL": {
+    "message": "Failed to copy to clipboard."
+  },
+  "SIV_UPD_AVAILABLE": {
+    "message": "Sieve update is available"
+  },
+  "SIV_UPD_UPTODATE": {
+    "message": "Sieve is up to date"
+  },
+  "SIV_ERR_SAVE": {
+    "message": "Could not save: sieve rules are invalid."
+  },
+  "HZ_CSS_EXAMPLES": {
+    "message": "Examples for #imagus-hover:"
+  },
+  "HZ_CSS_EX_WHITEPINK": {
+    "message": "White-pink"
+  },
+  "HZ_CSS_EX_WHITEBLUE": {
+    "message": "White-blue"
+  },
+  "HZ_CSS_EX_CLASSIC": {
+    "message": "Classic"
+  },
+  "HZ_CSS_EX_SHADOW": {
+    "message": "Shadow"
+  },
+  "HZ_CSS_EX_OVERLAY": {
+    "message": "Overlay"
+  },
+  "SC_IN_ALBUM": {
+    "message": "In album"
+  },
+  "SC_ALBUM_NEXT": {
+    "message": "<b>Space</b>, <b>Right</b>, <b>PageDown</b>, <b>Wheel Down</b> Step forward"
+  },
+  "SC_ALBUM_PREV": {
+    "message": "<b>Shift + Space</b>, <b>Left</b>, <b>PageUp</b>, <b>Wheel Up</b> Step backward"
+  },
+  "SC_ALBUM_STEP5": {
+    "message": "<b>Shift + Left/Right</b>, <b>Shift + PageUp/PageDown</b> Step 5 items backward/forward"
+  },
+  "SC_ALBUM_HOMEEND": {
+    "message": "<b>Home</b>, <b>End</b> Jump to start/end"
+  },
+  "SC_ALBUM_GOTO": {
+    "message": "<b>Shift + End</b> Jump to number, or search for captions"
+  },
+  "SC_ON_MEDIA": {
+    "message": "On media (audio/video)"
+  },
+  "SC_MEDIA_CLOSE": {
+    "message": "<b>Click the top 2/3</b> Close"
+  },
+  "SC_MEDIA_CLICKPLAY": {
+    "message": "<b>Click the bottom 1/3</b> Play/Pause"
+  },
+  "SC_MEDIA_PAUSE": {
+    "message": ", <b>Ctrl + Space</b> Play/Pause, <b>hold</b> to increase playback rate"
+  },
+  "SC_MEDIA_CONTROLS": {
+    "message": "<b>Shift + Space</b> Show/Hide controls"
+  },
+  "SC_MEDIA_VOL": {
+    "message": "<b>Up/Down</b> Adjust volume"
+  },
+  "SC_MEDIA_SPEED": {
+    "message": "<b>Shift + Up/Down</b> Speed up/down"
+  },
+  "SC_MEDIA_MUTE": {
+    "message": "<b>M</b> Mute/unmute"
+  },
+  "SC_MEDIA_SEEK": {
+    "message": "<b>Left / Right / Wheel</b> (<b>+ Ctrl</b> in album) Backward/forward 5s (<b>+ Shift</b>: 15s)"
+  },
+  "HZ_SINGLE_ARROW_ALBUM": {
+    "message": "Use single <b>Right/Left</b> in albums"
+  },
+  "SC_FZ_MODE": {
+    "message": "Full-Zoom mode"
+  },
+  "SC_FZ_WHEEL_ZOOM": {
+    "message": "<b>Wheel</b> to Zoom-in/Zoom-out:"
+  },
+  "SC_FZ_WHEEL_ZOOM_OVER": {
+    "message": "Over the image/media"
+  },
+  "SC_FZ_WHEEL_ZOOM_CURSOR": {
+    "message": "When cursor changes to <i class=\"cur_zmin\">zoom-in</i>"
+  },
+  "SC_FZ_WHEEL_ZOOM_ALT": {
+    "message": "<b>+ Alt</b> Anywhere"
+  },
+  "SC_FZ_WHEEL_ALBUM": {
+    "message": "<b>Wheel</b> to scroll album:"
+  },
+  "SC_FZ_WHEEL_ALBUM_OUT": {
+    "message": "Outside of the image/media"
+  },
+  "SC_FZ_WHEEL_ALBUM_EDGE": {
+    "message": "Near (100px) to the borders of the browser window"
+  },
+  "SC_FZ_WHEEL_ALBUM_SHIFT": {
+    "message": "<b>+ Shift</b> Anywhere"
+  },
+  "SC_FZ_WHEEL_ALBUM_GALLERY": {
+    "message": "<b>+ Ctrl</b> over gallery to resize thumbnails"
+  },
+  "SC_FZ_WHEEL_MEDIA": {
+    "message": "<b>Wheel</b> to navigate media (backward/forward 5s):"
+  },
+  "SC_FZ_WHEEL_MEDIA_TIMELINE": {
+    "message": "Over timeline"
+  },
+  "SC_FZ_WHEEL_MEDIA_OUT": {
+    "message": "(<b>+ Ctrl</b> if enabled above) Outside of the media without album"
+  },
+  "SC_FZ_WHEEL_MEDIA_CTRL": {
+    "message": "<b>+ Ctrl</b> in album or over the media"
+  },
+  "ONBOARD_TITLE": {
+    "message": "Welcome to BAIM"
+  },
+  "ONBOARD_HEADING": {
+    "message": "Welcome to Born Again Imagus (BAIM)"
+  },
+  "ONBOARD_SUBTITLE": {
+    "message": "Hover over thumbnails and links to view full-size images and videos right away."
+  },
+  "ONBOARD_ACTIVATION_HEADING": {
+    "message": "Ready to use"
+  },
+  "ONBOARD_ACTIVATION_DESC": {
+    "message": "BAIM works immediately after installation with no extra permissions required. Move your pointer over any thumbnail, image, or media link to enlarge it."
+  },
+  "ONBOARD_ACTIVATION_TIP": {
+    "message": "Hold Ctrl while hovering to temporarily pause popups, or click the BAIM toolbar icon to toggle it on or off for the current site."
+  },
+  "ONBOARD_SHORTCUTS_HEADING": {
+    "message": "Five essential shortcuts"
+  },
+  "ONBOARD_SHORTCUTS_INTRO": {
+    "message": "Press these keys while a popup is open:"
+  },
+  "ONBOARD_SC_FULLZOOM": {
+    "message": "Toggle Full Zoom mode (pan, zoom, rotate, toolbar)"
+  },
+  "ONBOARD_SC_GALLERY": {
+    "message": "Open the album gallery grid"
+  },
+  "ONBOARD_SC_SAVE": {
+    "message": "Save the current image or video"
+  },
+  "ONBOARD_SC_OPEN": {
+    "message": "Open media in a new tab"
+  },
+  "ONBOARD_SC_COPY": {
+    "message": "Copy image to clipboard"
+  },
+  "ONBOARD_CONSENT_HEADING": {
+    "message": "Sieve rule updates"
+  },
+  "ONBOARD_CONSENT_DESC": {
+    "message": "BAIM includes a bundled set of site rules (sieve) that works completely offline. If you opt in below, BAIM can check the configured repository for rule updates and notify you. Remote rules are never applied without your confirmation in a diff preview."
+  },
+  "ONBOARD_CONSENT_LABEL": {
+    "message": "Allow BAIM to check for remote sieve rule updates"
+  },
+  "ONBOARD_CONSENT_SAVED": {
+    "message": "Preference saved."
+  },
+  "ONBOARD_CONSENT_ERROR": {
+    "message": "Could not save preference. Please try again from Options."
+  },
+  "ONBOARD_OPEN_OPTIONS": {
+    "message": "Open Options"
+  },
+  "ONBOARD_OPTIONS_HINT": {
+    "message": "Customize activation, shortcuts, themes, and site rules at any time."
   }
 }

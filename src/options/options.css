@@ -827,6 +827,18 @@ section.warning {
     flex-shrink: 0;
     min-width: unset;
 }
+section.warning.error {
+    background: #fdecea;
+    border: 1px solid #d93025;
+    color: #a50e0e;
+    font-weight: 700;
+    padding: 12px 20px;
+    margin: 8px 14px;
+    position: sticky;
+    top: 50px;
+    z-index: 20;
+    cursor: pointer;
+}
 
 .ace_layer.ace_marker-layer {
     overflow: visible;

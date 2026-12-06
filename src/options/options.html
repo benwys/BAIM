@@ -25,11 +25,11 @@
 	</nav>
 
 	<form action="#" method="post" autocomplete="off">
-		<section id="allow_scripts_message" class="warning" style="display: none;"></section>
+		<section id="options_error" class="warning error" role="alert" style="display: none;"></section>
 		<div id="right_panel">
 			<aside>
-				<a href="https://www.reddit.com/r/imagus/" class="logo" target="_blank"></a>
-				<a href="https://www.reddit.com/r/imagus/" target="_blank" data-lng="GET_HELP"></a>
+				<a href="#info" class="logo" data-lng="APP_NAME" data-lngattr="title"></a>
+				<a href="#info" data-lng="GET_HELP"></a>
 				<b id="app_version"></b>
 				<hr>
 				<div class="op_buttons">
@@ -222,7 +222,7 @@
 				<label for="hz_mediaVolume" data-lng="HZ_MEDIAVOLUME"></label>
 				<span>
 					<output for="hz_mediaVolume"></output>
-					<input id="hz_mediaVolume" name="hz_mediaVolume" type="range" step="1" min="0" max="100">
+					<input id="hz_mediaVolume" name="hz_mediaVolume" type="range" step="1" min="0" max="100" value="40">
 				</span>
 			</div>
 
@@ -241,7 +241,7 @@
 
 				<label for="hz_hideControlsDelay" data-lng="HZ_HIDECONTROLSDELAY"></label>
 				<span>
-					<input id="hz_hideControlsDelay" name="hz_hideControlsDelay" type="number" step="1" min="-1" max="10000">
+					<input id="hz_hideControlsDelay" name="hz_hideControlsDelay" type="number" step="1" min="-1" max="10000" value="2000">
 				</span>
 			</div>
 
@@ -400,43 +400,6 @@
 				</span>
 			</div>
 
-			<!-- <div class="prow advanced wrap tiptop">
-				<div class="tip"><span>White-pink:
-						<code style="outline-offset: 1px; outline: rgb(255, 120, 120) dashed 2px; box-shadow: white 0px 0px 0px 2px;">padding: 1px;
-							translate: -1px -1px;
-							outline: rgb(255, 120, 120) dashed 2px;
-							box-shadow: white 0px 0px 0px 2px;</code>
-					</span>
-					<span>White-blue:
-						<code style="outline-offset: 1px; outline: rgb(90, 90, 255) dashed 2px; box-shadow: white 0px 0px 0px 2px;">padding: 1px;
-							translate: -1px -1px;
-							outline: rgb(90, 90, 255) dashed 2px;
-							box-shadow: white 0px 0px 0px 2px;</code>
-					</span>
-					<span>Classic:
-						<code style="outline: red dashed 1px; box-shadow: white 0px 0px 0px 1px;">outline: red dashed 1px;
-							box-shadow: white 0px 0px 0px 1px;</code>
-					</span>
-					<span>Shadow:
-						<code style="box-shadow: white 0 0 0 1px,rgb(255, 120, 120) 0px 0px 5px 3px, rgb(255, 255, 255) 0px 0px 5px 3px;">padding: 1px;
-							translate: -1px -1px;
-							box-shadow:
-							&nbsp;&nbsp;rgb(255, 120, 120) 0px 0px 4px 2px,
-							&nbsp;&nbsp;rgb(255, 255, 255) 0px 0px 4px 2px;</code>
-					</span>
-					<span>Overlay:
-						<code style="position: relative;"><div style="position: absolute; inset: -1px; border-radius: 2px; background-color: rgba(255, 120, 120, 0.1); box-shadow: white 0px 0px 0px 1px, rgb(255, 120, 120) 0px 0px 0px 2px;"></div>background-color: rgba(255, 120, 120, 0.1);
-							box-shadow:
-							&nbsp;&nbsp;white 0px 0px 0px 1px,
-							&nbsp;&nbsp;rgb(255, 120, 120) 0px 0px 0px 2px;</code>
-					</span>
-				</div>
-
-				<label for="hz_hoverCss" data-lng="HZ_HOVER_CSS"></label>
-				<div class="hz_hoverCss" style="width: 100%;"><textarea id="hz_hoverCss" name="hz_hoverCss" rows="4" class="cb"></textarea></div>
-				<style id="hz_hoverCss_style"></style>
-			</div> -->
-
 			<div class="prow">
 				<label for="hz_placement" data-lng="HZ_PLACEMENT"></label>
 				<span>
@@ -520,26 +483,26 @@
 			</div> -->
 
 			<div class="prow tiptop advanced wrap">
-				<div class="tip"><span>Examples for #imagus-hover:</span><br>
-					<span>White-pink:
+				<div class="tip"><span data-lng="HZ_CSS_EXAMPLES"></span><br>
+					<span><span data-lng="HZ_CSS_EX_WHITEPINK"></span>:
 					<code style="outline-offset: 1px; outline: rgb(255, 120, 120) dashed 2px; box-shadow: white 0px 0px 0px 2px;">padding: 1px;
 						translate: -1px -1px;
 						outline: rgb(255, 120, 120) dashed 2px;
 						box-shadow: white 0px 0px 0px 2px;</code>
 					</span>
-					<span>White-blue:
+					<span><span data-lng="HZ_CSS_EX_WHITEBLUE"></span>:
 					<code style="outline-offset: 1px; outline: rgb(90, 90, 255) dashed 2px; box-shadow: white 0px 0px 0px 2px;">padding: 1px;
 						translate: -1px -1px;
 						outline: rgb(90, 90, 255) dashed 2px;
 						box-shadow: white 0px 0px 0px 2px;</code>
 					</span>
-					<span>Classic:
+					<span><span data-lng="HZ_CSS_EX_CLASSIC"></span>:
 						<code style="outline: red dashed 1px; box-shadow: white 0px 0px 0px 1px;">outline: red dashed 1px;
 							box-shadow: white 0px 0px 0px 1px;
 							padding: 0;
 							translate: none;</code>
 					</span>
-					<span>Shadow:
+					<span><span data-lng="HZ_CSS_EX_SHADOW"></span>:
 						<code style="box-shadow: white 0 0 0 1px,rgb(255, 120, 120) 0px 0px 5px 3px, rgb(255, 255, 255) 0px 0px 5px 3px;">padding: 1px;
 							translate: -1px -1px;
 							outline: none;
@@ -547,7 +510,7 @@
 							&nbsp;&nbsp;rgb(255, 120, 120) 0px 0px 4px 2px,
 							&nbsp;&nbsp;rgb(255, 255, 255) 0px 0px 4px 2px;</code>
 					</span>
-					<span>Overlay:
+					<span><span data-lng="HZ_CSS_EX_OVERLAY"></span>:
 						<code style="position: relative;"><div style="position: absolute; inset: -1px; border-radius: 2px; background-color: rgba(255, 120, 120, 0.1); box-shadow: white 0px 0px 0px 1px, rgb(255, 120, 120) 0px 0px 0px 2px;"></div>background-color: rgba(255, 120, 120, 0.1);
 							translate: none;
 							padding: 0;
@@ -620,8 +583,8 @@
 						<span data-lng="HZ_SC_FRAMESTEP"></span>
 					</label>
 				</li>
-				<li><label for="keys_hz-copy"><input id="keys_hz-copy" name="keys_hz-copy" value="">, <b>Ctrl + C</b> <label data-lng="HZ_SC_COPY"></label></li>
-				<li><label for="keys_copyImg"><input id="keys_copyImg" name="keys_copyImg" value=""> <label data-lng="SC_COPY_IMG"></label></li>
+				<li><label for="keys_hz-copy"><input id="keys_hz-copy" name="keys_hz-copy" value="">, <b>Ctrl + C</b> <span data-lng="HZ_SC_COPY"></span></label></li>
+				<li><label for="keys_copyImg"><input id="keys_copyImg" name="keys_copyImg" value=""> <span data-lng="SC_COPY_IMG"></span></label></li>
 				<li><b>+</b> / <b>-</b> <span data-lng="SC_ZOOMINOUT"></span></li>
 
 				<div class="shortcuts">
@@ -639,49 +602,49 @@
 					<li><label><input name="keys_mZoomLock"> <span data-lng="SC_MZOOMLOCK"></span></label></li>
 				</div>
 
-				<div><h4>In album</h4></div>
-				<li><b>Space</b>, <b>Right</b>, <b>PageDown</b>, <b>Wheel Down</b> Step forward</li>
-				<li><b>Shift + Space</b>, <b>Left</b>, <b>PageUp</b>, <b>Wheel Up</b> Step backward</li>
-				<li><b>Shift + Left/Right, <b>Shift + PageUp/PageDown</b></b> Step 5 items backward/forward</li>
-				<li><b>Home</b>, <b>End</b> Jump to start/end</li>
-				<li><b>Shift + End</b> Jump to number, or search for captions</li>
+				<div><h4 data-lng="SC_IN_ALBUM"></h4></div>
+				<li data-lng="SC_ALBUM_NEXT"></li>
+				<li data-lng="SC_ALBUM_PREV"></li>
+				<li data-lng="SC_ALBUM_STEP5"></li>
+				<li data-lng="SC_ALBUM_HOMEEND"></li>
+				<li data-lng="SC_ALBUM_GOTO"></li>
 
-				<div><h4>On media (audio/video)</h4></div>
-				<li><b>Click the top 2/3</b> Close</li>
-				<li><b>Click the bottom 1/3</b> Play/Pause</li>
-				<li><label for="keys_pause"><input id="keys_pause" name="keys_pause">, <b>Ctrl + Space</b> Play/Pause, <b>hold</b> to increase playback rate</label></li>
-				<li><b>Shift + Space</b> Show/Hide controls</li>
-				<li><b>Up/Down</b> Adjust volume</li>
-				<li><b>Shift + Up/Down</b> Speed up/down</li>
-				<li><b>M</b> Mute/unmute</li>
-				<li><b>Left / Right / Wheel</b> (<b>+ Ctrl</b> in album) Backward/forward 5s (<b>+ Shift</b>: 15s)</li>
+				<div><h4 data-lng="SC_ON_MEDIA"></h4></div>
+				<li data-lng="SC_MEDIA_CLOSE"></li>
+				<li data-lng="SC_MEDIA_CLICKPLAY"></li>
+				<li><label for="keys_pause"><input id="keys_pause" name="keys_pause"><span data-lng="SC_MEDIA_PAUSE"></span></label></li>
+				<li data-lng="SC_MEDIA_CONTROLS"></li>
+				<li data-lng="SC_MEDIA_VOL"></li>
+				<li data-lng="SC_MEDIA_SPEED"></li>
+				<li data-lng="SC_MEDIA_MUTE"></li>
+				<li data-lng="SC_MEDIA_SEEK"></li>
 				<li style="list-style-type: none">
 					<span>
 						<input id="hz_singleArrowTimeJumpInAlbum" name="hz_singleArrowTimeJumpInAlbum" type="checkbox">
 						<label for="hz_singleArrowTimeJumpInAlbum" class="checkbox"></label>
 					</span>
-					<label for="hz_singleArrowTimeJumpInAlbum" data-lng="">Use single <b>Right/Left</b> in albums</label>
+					<label for="hz_singleArrowTimeJumpInAlbum" data-lng="HZ_SINGLE_ARROW_ALBUM"></label>
 				</li>
 
-				<div><h4>Full-Zoom mode</h4></div>
-				<li><b>Wheel</b> to Zoom-in/Zoom-out:</li>
+				<div><h4 data-lng="SC_FZ_MODE"></h4></div>
+				<li data-lng="SC_FZ_WHEEL_ZOOM"></li>
 				<ul>
-					<li>Over the image/media</li>
-					<li>When cursor changes to <i class="cur_zmin">zoom-in</i></li>
-					<li><b>+ Alt</b> Anywhere</li>
+					<li data-lng="SC_FZ_WHEEL_ZOOM_OVER"></li>
+					<li data-lng="SC_FZ_WHEEL_ZOOM_CURSOR"></li>
+					<li data-lng="SC_FZ_WHEEL_ZOOM_ALT"></li>
 				</ul>
-				<li><b>Wheel</b> to scroll album:</li>
+				<li data-lng="SC_FZ_WHEEL_ALBUM"></li>
 				<ul>
-					<li>Outside of the image/media</li>
-					<li>Near (100px) to the borders of the browser window</li>
-					<li><b>+ Shift</b> Anywhere</li>
-					<li><b>+ Ctrl</b> over gallery to resize thumbnails</li>
+					<li data-lng="SC_FZ_WHEEL_ALBUM_OUT"></li>
+					<li data-lng="SC_FZ_WHEEL_ALBUM_EDGE"></li>
+					<li data-lng="SC_FZ_WHEEL_ALBUM_SHIFT"></li>
+					<li data-lng="SC_FZ_WHEEL_ALBUM_GALLERY"></li>
 				</ul>
-				<li><b>Wheel</b> to navigate media (backward/forward 5s):</li>
+				<li data-lng="SC_FZ_WHEEL_MEDIA"></li>
 				<ul>
-					<li>Over timeline</li>
-					<li>(<b>+ Ctrl</b> if enabled above) Outside of the media without album</li>
-					<li><b>+ Ctrl</b> in album or over the media</li>
+					<li data-lng="SC_FZ_WHEEL_MEDIA_TIMELINE"></li>
+					<li data-lng="SC_FZ_WHEEL_MEDIA_OUT"></li>
+					<li data-lng="SC_FZ_WHEEL_MEDIA_CTRL"></li>
 				</ul>
 			</ul>
 		</section>
@@ -741,14 +704,6 @@
 
 		<section id="grants_sec" class="" style="display: none;">
 			<div class="inpbutt">
-				<!-- <input name="vw" type="checkbox">
-				<input name="hz" type="checkbox">
-
-				<input name="blall" type="checkbox">
-				<input name="rgx" type="checkbox">
-				<input name="site" type="text" placeholder="Site name or regular expression" data-lng="GRNT_" data-lngattr="placeholder">
-				<input name="site" type="text" placeholder="List of names for sieve rules (optional, separated by commas)" data-lng="GRNT_" data-lngattr="placeholder"> -->
-
 				<div class="action_buttons">
 					<span data-action="show-details" class="button" data-lng="DETAILS" data-lngattr="title">?</span>
 				</div>
@@ -782,11 +737,10 @@
 			</div> -->
 
 			<h3></h3>
+			<p data-lng="APP_DESCRIPTION"></p>
 			<pre id="app_installed" data-lng="APP_INSTALLED"></pre>
 			<pre id="app_updated" data-lng="APP_UPDATED"></pre>
-			<!-- <pre data-lng="APP_VERSIONINFO" data-lngargs="hl:href,style cl:href,target" data-hl-href="#info" data-hl-style="text-decoration: line-through; color: silver" data-cl-href="https://www.reddit.com/r/imagus/" data-cl-target="_blank"></pre> -->
-      		<div>For support, check out <a target="_blank" href="https://www.reddit.com/r/imagus/">r/Imagus</a></div>
-      		<div>Source code: <a target="_blank" href="https://github.com/hababr/Imagus-Reborn">GitHub</a></div>
+			<div data-lng="INFO_SIEVE_COMMUNITY" data-lngargs="sieve:href,target,rel" data-sieve-href="https://www.reddit.com/r/imagus/" data-sieve-target="_blank" data-sieve-rel="noopener noreferrer"></div>
 
 			<div class="tiptop tipvis">
 				<h3 data-lng="TRANSLATIONS"></h3>
@@ -821,7 +775,7 @@
 			<button class="button" id="imprt_clear" data-lng="CLEAR"></button>
 		</div>
 
-		<textarea placeholder="{&#10;  JSON Data&#10;}&#10;&#10;OR&#10;&#10;https://pastebin.com/QWERTY"></textarea>
+		<textarea data-lng="IMPR_PLACEHOLDER" data-lngattr="placeholder"></textarea>
 		<span class="hint" data-lng="IMPR_HINT"></span>
 	</div>
 </body>
