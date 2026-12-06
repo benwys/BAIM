@@ -213,7 +213,7 @@
         const shouldFullZoom = PVI.state > 2 && ((elapsed && runtime.cfg.current.hz.fzOnPress === 2) || (!elapsed && !PVI.fullZm && runtime.cfg.current.hz.fzOnPress === 1));
 
         if (shouldFullZoom) {
-            PVI.key_action({ which: 13, shiftKey: PVI.fullZm ? true : e.shiftKey });
+            BAIM.actions.run("hz_fullZm", { event: e, alternate: !!PVI.fullZm || e.shiftKey });
             runtime.dom.pdsp(e);
             return;
         }

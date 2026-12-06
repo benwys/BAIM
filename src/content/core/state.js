@@ -1,6 +1,34 @@
 "use strict";
 (() => {
     const BAIM = globalThis.BAIM ||= {};
+    const handlers = new Map();
+
+    function register(name, handler) {
+        if (typeof name !== "string" || !name || typeof handler !== "function") {
+            throw new TypeError("An action requires a name and handler");
+        }
+        handlers.set(name, handler);
+        return () => {
+            if (handlers.get(name) === handler) handlers.delete(name);
+        };
+    }
+
+    function run(name, context = {}) {
+        const handler = handlers.get(name);
+        if (!handler) return false;
+        if (context instanceof Event) context = { event: context };
+        try {
+            const result = handler(context);
+            if (result?.catch) result.catch(error => console.warn("[BAIM action]", name, error));
+            return result !== false;
+        } catch (error) {
+            console.warn("[BAIM action]", name, error);
+            return false;
+        }
+    }
+
+    BAIM.actions = Object.freeze({ register, run, list: () => Array.from(handlers.keys()) });
+
     BAIM.content = {
         cfg: {},
         i18n: {},
@@ -20,7 +48,6 @@
         mouse: {},
         wheel: {},
         frames: {},
-        keyboard: {},
         state: { win: window, doc: document },
     };
     const runtime = BAIM.content;

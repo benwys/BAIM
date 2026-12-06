@@ -297,10 +297,13 @@
         }
 
         const pairs = [];
-        for (const group of byCombo.values()) {
-            if (group.length < 2) continue;
+        for (const [combo, group] of byCombo) {
+            // The default arrows select album navigation or seeking based on the current media.
+            const sharedArrow = combo === "ArrowLeft" ? ["albumPrev", "videoSeekBack"]
+                : combo === "ArrowRight" ? ["albumNext", "videoSeekForward"] : [];
             for (let i = 0; i < group.length; i++) {
                 for (let j = i + 1; j < group.length; j++) {
+                    if (sharedArrow.includes(group[i]) && sharedArrow.includes(group[j])) continue;
                     pairs.push([group[i], group[j]]);
                 }
             }

@@ -96,9 +96,9 @@
                 let wheelDown = runtime.cfg.current.hz.invertWheel ? e.deltaY < 0 : e.deltaY > 0;
                 if (target.closest(".vjs-volume-panel")) {
                     if (runtime.cfg.current.hz.mediaVolOrient === "vertical" && !runtime.cfg.current.hz.invertWheel) wheelDown = !wheelDown;
-                    PVI.key_action({ which: wheelDown ? 38 : 40, target: PVI.CNT });
+                    BAIM.actions.run(wheelDown ? "videoVolumeUp" : "videoVolumeDown", { event: e });
                 } else {
-                    PVI.key_action({ which: wheelDown ? 39 : 37, ctrlKey: true, target: PVI.CNT });
+                    BAIM.actions.run(wheelDown ? "videoSeekForward" : "videoSeekBack", { event: e });
                 }
                 return;
 

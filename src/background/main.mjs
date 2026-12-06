@@ -209,7 +209,7 @@ const REQUEST = new Map([
     [msg.GET_ASSET, msg => getAsset(msg.name)],
     [msg.DOWNLOAD, (msg, sender) => download(msg, sender, prefs)],
     [msg.HISTORY_ADD, historyAdd],
-    [msg.SITE_TOGGLE, (_, sender) => toggleSite(sender.tab)],
+    [msg.SITE_TOGGLE, (_, sender) => sender.frameId === 0 && toggleSite(sender.tab)],
     [msg.IGNORE_URL, msg => ignoreUrl(msg.rule)],
     [msg.PREFS_GET, message => selectPrefs(message.keys)],
     [msg.PREFS_PATCH, (msg, sender) => applyPrefs(msg.patch, sender, msg.replace)],

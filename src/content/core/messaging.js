@@ -135,6 +135,8 @@
                     PVI.setState(d.state, true);
                 } else if (d.reset) {
                     PVI.reset(undefined, undefined, false);
+                } else if (d.fullZm === false) {
+                    PVI.exitFullZoom();
                 } else if (d.fullZm) {
                     PVI.fzEnable();
                 }

@@ -3,396 +3,413 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
     const { win, doc } = runtime.state;
+    const shortcuts = BAIM.lib.shortcuts;
+    const { register, run, list } = BAIM.actions;
 
-    const shortcut = {
-        keys1: {
-            8: "BS",
-            9: "Tab",
-            27: "Esc",
-            32: "Space",
-            45: "Ins",
-            46: "Del",
-            96: "0",
-            97: "1",
-            98: "2",
-            99: "3",
-            100: "4",
-            101: "5",
-            102: "6",
-            103: "7",
-            104: "8",
-            105: "9",
-            106: "*",
-            107: "+",
-            109: "-",
-            110: ".",
-            111: "/",
-            173: "-",
-            186: ";",
-            187: "=",
-            188: ",",
-            189: "-",
-            190: ".",
-            191: "/",
-            192: "`",
-            219: "[",
-            220: "\\",
-            221: "]",
-            222: "'",
-            112: "F1",
-            113: "F2",
-            114: "F3",
-            115: "F4",
-            116: "F5",
-            117: "F6",
-            118: "F7",
-            119: "F8",
-            120: "F9",
-            121: "F10",
-            122: "F11",
-            123: "F12",
-        },
-        keys2: {
-            13: "Enter",
-            16: "shift",
-            17: "ctrl",
-            18: "alt",
-            33: "PgUp",
-            34: "PgDn",
-            35: "End",
-            36: "Home",
-            37: "Left",
-            38: "Up",
-            39: "Right",
-            40: "Down",
-        },
-        isModifier: function (e) {
-            return e.which > 15 && e.which < 19;
-        },
-        key: function (e, simple) {
-            const mod =
-                (e.ctrlKey && e.keyCode !== 17 ? "ctrl+" : "") +
-                (e.shiftKey && e.keyCode !== 16 ? "shift+" : "") +
-                (e.altKey && e.keyCode !== 18 ? "alt+" : "");
-    
-            if (e.button !== undefined && [1, 3, 4].includes(e.button)) {
-                const b = "M" + e.button;
-                return [b, mod + b];
-            }
-    
-            if (simple && e.which < 47 && !this.keys1[e.which]) {
-                return [];
-            }
-    
-            const k = this.keys1[e.which] || (!simple && this.keys2[e.which]) || String.fromCharCode(e.which).toUpperCase();
-            return [k, mod + k];
-        },
+    function editableTarget(event) {
+        const target = event.composedPath?.()[0] ?? event.target;
+        return event.editable || target?.isContentEditable || ["input", "textarea", "select"].includes(target?.localName);
+    }
+
+    const whenPopup = action => context => (PVI.state > 2 || PVI.LDR_msg) ? action(context) : false;
+    const whenReady = action => context => PVI.state === 4 ? action(context) : false;
+    const whenVideo = action => whenReady(context => PVI.isVideo() ? action(context) : false);
+    const whenAlbum = action => whenPopup(context => PVI.TRG?.IMGS_album ? action(context) : false);
+
+    function toggleSite({ event }) {
+        if (!PVI.iFrame && !event?.repeat) return runtime.messaging.send({ cmd: "site_toggle" });
+        return false;
+    }
+
+    function quickGrant({ event }) {
+        if (!event || event.fromFrame || editableTarget(event) ||
+            !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) return false;
+        return toggleSite({ event });
+    }
+
+    function zoomMode(mode, event) {
+        const { hz } = runtime.cfg.current;
+        PVI.resizeMode = hz.resizeMode = mode;
+        if (hz.resizeModeType === "memory") {
+            runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { resizeMode: mode } } });
+        }
+        if (PVI.fullZm) {
+            runtime.show.transitionOnce();
+            PVI.resize(mode);
+        } else {
+            PVI.fzEnable(event ?? {}, mode);
+        }
+    }
+
+    const modes = runtime.state.RESIZE_MODE;
+    const fitModes = [modes.ORIG, modes.FIT, modes.FITBOTH, modes.FITW, modes.FITH];
+    const zoomModeBindings = {
+        mOrig: modes.ORIG,
+        mFit: modes.FIT,
+        mFitBoth: modes.FITBOTH,
+        mFitW: modes.FITW,
+        mFitH: modes.FITH,
+        mZoomLock: modes.ZOOMLOCK,
     };
-    runtime.keyboard.shortcut = shortcut;
+
+    function closePopup() {
+        if (PVI.state < 3 && PVI.fireHide) {
+            PVI.m_over({ relatedTarget: PVI.TRG });
+        } else if (PVI.state <= 2 && !PVI.LDR_msg) {
+            return false;
+        } else {
+            if (PVI.isVideo() && (win.fullScreen || doc.fullscreenElement ||
+                (runtime.state.topWinW === win.screen.width && runtime.state.topWinH === win.screen.height))) {
+                return false;
+            }
+            PVI.reset(true);
+        }
+    }
+
+    function alternateFullZoom({ event, alternate = false }) {
+        if (event?.repeat) return;
+        if (PVI.fullZm && !alternate) {
+            if (runtime.cfg.current.hz.fzExitTo === "hover") PVI.exitFullZoom();
+            else PVI.reset(true);
+        } else {
+            PVI.fzEnable({ shiftKey: alternate });
+        }
+    }
+
+    function switchCaption({ event, alternate = false }) {
+        if (event?.repeat) return;
+        const { hz } = runtime.cfg.current;
+        if (alternate) {
+            PVI.createCAP();
+            if (PVI.CAP.state === 0) PVI.CAP.state = hz.capWH || hz.capText ? 1 : 2;
+            else if (PVI.CAP.state === 2) PVI.CAP.state = 0;
+            else PVI.CAP.state = hz.capWH && hz.capText ? 0 : 2;
+            PVI.CAP.style.display = "none";
+            PVI.updateCaption();
+            PVI.show();
+        } else {
+            if (PVI.CAP) {
+                PVI.CAP.style.whiteSpace = PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
+            }
+            hz.capWrapByDef = !hz.capWrapByDef;
+            return runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { capWrapByDef: hz.capWrapByDef } } });
+        }
+    }
+
+    function albumGoto() {
+        const album = PVI.stack[PVI.TRG.IMGS_album];
+        if (!album) return false;
+        const query = win.prompt("#", album.search || "");
+        if (!query) return;
+        try {
+            PVI.album(query, true);
+            album.search = query;
+        } catch (error) {
+            console.warn("[BAIM action] albumGoto", error);
+        }
+    }
+
+    function seekVideo(delta, context) {
+        if (context.keyboard && PVI.TRG?.IMGS_album && !context.force &&
+            !runtime.cfg.current.hz.singleArrowTimeJumpInAlbum) return false;
+        const step = context.fast ? delta * 3 : delta;
+        const next = context.position === undefined ? PVI.PLAYER.currentTime() + step
+            : PVI.PLAYER.duration() * context.position;
+        if (Number.isFinite(next)) PVI.PLAYER.currentTime(Math.max(0, next));
+        PVI.PLAYER.userActive(true);
+    }
+
+    function changeVolume(delta) {
+        PVI.PLAYER.volume(Math.max(0, Math.min(1, PVI.PLAYER.volume() + delta)));
+        PVI.PLAYER.userActive(true);
+        if (delta > 0) PVI.PLAYER.muted(false);
+    }
+
+    function changeVideoSpeed(delta) {
+        const rate = Math.round((PVI.PLAYER.playbackRate() + delta) * 100) / 100;
+        PVI.PLAYER.playbackRate(Math.max(0.05, Math.min(16, rate)));
+    }
+
+    function videoFrame(delta) {
+        if (!PVI.isAudio) PVI.PLAYER.pause();
+        PVI.PLAYER.currentTime(Math.max(0, PVI.PLAYER.currentTime() + delta * (PVI.isAudio ? 4 : 1 / 30)));
+    }
+
+    let pauseTrigger;
+    let framePauseTrigger;
+    let pausedPlayer;
+    const physicalKey = event => event.code || event.key || event.which;
+    const comboFrom = (event, hz) => shortcuts.fromEvent(event, { numpadAsNav: hz.numpadAsNav });
+
+    function isPauseShortcut(event, cfg) {
+        const combo = comboFrom(event, cfg.hz);
+        return shortcuts.matches(combo, cfg.keys.pause) ||
+            (shortcuts.matches(cfg.keys.pause, "Space") && shortcuts.matches(combo, "Ctrl+Space"));
+    }
+
+    function videoPause({ event }) {
+        const player = PVI.PLAYER;
+        const trigger = event && physicalKey(event);
+        if (!trigger || event.type !== "keydown") {
+            if (player.paused()) return player.play();
+            return player.pause();
+        }
+        if (event.repeat) {
+            if (PVI.pauseIsDown === 1 && trigger === pauseTrigger && player === pausedPlayer) {
+                PVI.pauseIsDown = 2;
+                PVI.playerIsPaused = player.paused();
+                player.play()?.catch(error => console.warn("[BAIM action] pause", error));
+                player.playbackRate(2);
+                player.options({ inactivityTimeout: 0 });
+                player.controls(true);
+                player.userActive(true);
+            }
+        } else {
+            pauseTrigger = trigger;
+            pausedPlayer = player;
+            PVI.pauseIsDown = 1;
+            runtime.lifecycle.listen(win, "keyup", PVI.keyup_pause, true);
+        }
+    }
+
+    function sendImage({ event }) {
+        if (PVI.CNT !== PVI.IMG) return false;
+        return runtime.open.imageSendTo({ url: PVI.CNT.src, active: !event?.shiftKey });
+    }
+
+    const actions = {
+        hz_grants: quickGrant,
+        hz_toggle: toggleSite,
+        hz_preload: ({ event }) => event?.repeat ? false : PVI.preload(),
+        hz_reset: closePopup,
+        hz_fullZm: whenPopup(alternateFullZoom),
+        hz_save: whenPopup(({ event }) => {
+            if (!event?.repeat) return runtime.download.download(null, event);
+        }),
+        openTab: whenReady(({ event = {} }) => runtime.open.openTab(event)),
+        hz_copy: whenReady(({ event = {} }) => runtime.clipboard.copyUrls(event)),
+        copyCaption: whenReady(({ event = {} }) => runtime.clipboard.copyUrls(event, true)),
+        copyImg: whenReady(() => runtime.clipboard.copyImg()),
+        gallery: whenAlbum(({ event }) => {
+            if (!event?.repeat) PVI.gallery();
+        }),
+        albumGoto: whenAlbum(albumGoto),
+        albumStart: whenAlbum(() => PVI.album(true, true)),
+        albumEnd: whenAlbum(() => PVI.album(false, true)),
+        videoSeekBack: whenVideo(context => seekVideo(-5, context)),
+        videoSeekForward: whenVideo(context => seekVideo(5, context)),
+        albumPrev: whenAlbum(() => PVI.album(-1, true)),
+        albumNext: whenAlbum(() => PVI.album(1, true)),
+        albumStepPrev: whenAlbum(() => PVI.album(-runtime.cfg.current.hz.albumStep, true)),
+        albumStepNext: whenAlbum(() => PVI.album(runtime.cfg.current.hz.albumStep, true)),
+        videoVolumeUp: whenVideo(() => changeVolume(0.05)),
+        videoVolumeDown: whenVideo(() => changeVolume(-0.05)),
+        videoControls: whenVideo(() => PVI.PLAYER.controls(!PVI.PLAYER.controls())),
+        videoSpeedUp: whenVideo(() => changeVideoSpeed(0.05)),
+        videoSpeedDown: whenVideo(() => changeVideoSpeed(-0.05)),
+        videoSpeedReset: whenVideo(() => PVI.PLAYER.playbackRate(1)),
+        videoMute: whenVideo(() => PVI.PLAYER.muted(!PVI.PLAYER.muted())),
+        pause: whenVideo(videoPause),
+        frameNext: whenVideo(() => videoFrame(1)),
+        framePrev: whenVideo(() => videoFrame(-1)),
+        zoomIn: whenReady(() => PVI.resize("+")),
+        zoomOut: whenReady(() => PVI.resize("-")),
+        fitCycle: whenReady(({ event }) => {
+            if (PVI.cycleFit) return PVI.cycleFit(event);
+            const index = fitModes.indexOf(PVI.resizeMode);
+            return zoomMode(fitModes[(index + 1) % fitModes.length], event);
+        }),
+        infoToggle: whenReady(() => PVI.toggleInfo?.() ?? false),
+        toggleScaleUp: whenReady(() => {
+            if (PVI.fullZm) return false;
+            const { hz } = runtime.cfg.current;
+            hz.scaleUp = !hz.scaleUp;
+            runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { scaleUp: hz.scaleUp } } });
+            PVI.show();
+        }),
+        hz_fullSpace: whenReady(() => {
+            const { hz } = runtime.cfg.current;
+            hz.fullspace = !hz.fullspace;
+            runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { fullspace: hz.fullspace } } });
+            PVI.show();
+        }),
+        hiResToggle: whenReady(({ event }) => PVI.hiResToggle(event)),
+        flipH: whenReady(() => runtime.zoom.flip(PVI.CNT, 1)),
+        flipV: whenReady(() => runtime.zoom.flip(PVI.CNT, 0)),
+        rotL: whenReady(() => runtime.zoom.rotate(false)),
+        rotR: whenReady(() => runtime.zoom.rotate(true)),
+        hz_caption: whenReady(switchCaption),
+        hz_history: whenReady(({ event }) => PVI.history(event?.shiftKey)),
+        send: whenReady(sendImage),
+        prefs: whenReady(() => {
+            runtime.messaging.send({ cmd: "options" });
+            if (!PVI.fullZm) PVI.reset();
+        }),
+        toolbarHide: whenReady(() => {
+            if (PVI.hideToolbar) return PVI.hideToolbar();
+            if (!PVI.TBAR) return false;
+            PVI.TBAR.style.display = "none";
+        }),
+    };
+    const registered = new Set(list());
+    for (const [name, handler] of Object.entries(actions)) {
+        if (!registered.has(name)) register(name, handler);
+    }
+    for (const [name, mode] of Object.entries(zoomModeBindings)) {
+        register(name, whenReady(({ event }) => zoomMode(mode, event)));
+    }
+
+    // These shortcuts belong to the default bindings and move out of the way after a rebind.
+    const defaultAliases = [
+        ["hz_fullZm", "Z", "Enter"],
+        ["hz_fullZm", "Z", "Shift+Z", { alternate: true }],
+        ["hz_fullZm", "Z", "Shift+Enter", { alternate: true }],
+        ["zoomIn", "+", "="],
+        ["zoomIn", "+", "Shift++"],
+        ["openTab", "O", "Shift+O"],
+        ["openTab", "O", "Ctrl+O"],
+        ["send", "S", "Shift+S"],
+        ["hiResToggle", "Tab", "Shift+Tab"],
+        ["hz_caption", "C", "Shift+C", { alternate: true }],
+        ["hz_history", "H", "Shift+H"],
+        ["pause", "Space", "Ctrl+Space"],
+        ["videoSpeedUp", "]", "Shift+ArrowUp"],
+        ["videoSpeedDown", "[", "Shift+ArrowDown"],
+        ["videoSeekBack", "ArrowLeft", "Ctrl+ArrowLeft", { force: true }],
+        ["videoSeekForward", "ArrowRight", "Ctrl+ArrowRight", { force: true }],
+        ["videoSeekBack", "ArrowLeft", "Ctrl+Shift+ArrowLeft", { force: true, fast: true }],
+        ["videoSeekForward", "ArrowRight", "Ctrl+Shift+ArrowRight", { force: true, fast: true }],
+        ["videoSeekBack", "ArrowLeft", "Shift+ArrowLeft", { fast: true }],
+        ["videoSeekForward", "ArrowRight", "Shift+ArrowRight", { fast: true }],
+        ["videoVolumeUp", "ArrowUp", "Ctrl+ArrowUp"],
+        ["videoVolumeDown", "ArrowDown", "Ctrl+ArrowDown"],
+        ["albumNext", "ArrowRight", "Space"],
+        ["albumPrev", "ArrowLeft", "Shift+Space"],
+        ["albumNext", "ArrowRight", "PageDown"],
+        ["albumPrev", "ArrowLeft", "PageUp"],
+        ["albumStepNext", "Shift+ArrowRight", "Shift+PageDown"],
+        ["albumStepPrev", "Shift+ArrowLeft", "Shift+PageUp"],
+    ];
+
+    function dispatch(combo, event, keys) {
+        if (!combo || shortcuts.isReserved(combo)) return false;
+        const bindingFor = name => keys[name];
+        const context = { event, keyboard: true };
+        for (const name of list()) {
+            if (shortcuts.matches(combo, bindingFor(name))) {
+                // Default video controls take precedence over album navigation only when applicable.
+                if (name === "albumStepPrev" || name === "albumStepNext") {
+                    const seek = name === "albumStepPrev" ? "videoSeekBack" : "videoSeekForward";
+                    const binding = name === "albumStepPrev" ? "Shift+ArrowLeft" : "Shift+ArrowRight";
+                    if (shortcuts.matches(combo, binding) && shortcuts.matches(bindingFor(seek), name === "albumStepPrev" ? "ArrowLeft" : "ArrowRight") &&
+                        run(seek, { ...context, fast: true })) return true;
+                }
+                const albumBinding = name === "videoSeekBack" ? keys.albumPrev :
+                    name === "videoSeekForward" ? keys.albumNext : undefined;
+                const force = !shortcuts.matches(combo, albumBinding);
+                if (run(name, { ...context, force })) return true;
+            }
+        }
+        for (const [name, primary, alias, options] of defaultAliases) {
+            if (shortcuts.matches(combo, alias) && shortcuts.matches(bindingFor(name), primary) &&
+                run(name, { ...context, ...options })) return true;
+        }
+        if (event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey &&
+            /^Digit[0-9]$/.test(event.code) && shortcuts.matches(bindingFor("videoSeekForward"), "ArrowRight")) {
+            return run("videoSeekForward", { ...context, force: true, position: Number(event.code[5]) / 10 });
+        }
+        return false;
+    }
+
+    const freezeKeys = { Control: "ctrl", Shift: "shift", Alt: "alt" };
+    const oldFreezeKeys = { 17: "ctrl", 16: "shift", 18: "alt" };
+    // Older toolbar builds dispatch a synthetic Shift+End for album go-to.
+    const syntheticKeys = { 35: "End" };
+    const modifier = event => freezeKeys[event.key] ?? oldFreezeKeys[event.which];
 
     Object.assign(PVI, {
-        key_action: function (e) {
-            var pv;
-            if (!runtime.cfg.current) return;
-
+        key_action(event) {
+            const cfg = runtime.cfg.current;
+            if (!cfg || event.defaultPrevented || event.isComposing) return;
             if (PVI.iFrame) {
-                if (PVI.state >= 0 && !e.defaultPrevented) {
+                const editable = editableTarget(event);
+                if (PVI.state >= 0 && (!cfg.hz.scOffInInput || !editable)) {
+                    if (isPauseShortcut(event, cfg)) framePauseTrigger = physicalKey(event);
                     runtime.messaging.send({
                         cmd: "from_frame",
                         action: "key_action",
-                        event: runtime.frames.serializeEvent(e),
+                        event: { ...runtime.frames.serializeEvent(event), editable },
                     });
                 }
                 return;
             }
 
-            if (runtime.keyboard.shortcut.isModifier(e)) {
+            const freezeKey = modifier(event);
+            if (freezeKey) {
                 if (PVI.keyup_freeze_on || typeof PVI.freeze === "number") return;
-                if (!e.repeat && PVI.fullZm && (e.shiftKey || e.altKey || e.ctrlKey)) PVI.m_move(e);
-                if (e.repeat || runtime.keyboard.shortcut.key(e)[0] !== runtime.cfg.current.hz.actTrigger) return;
-                if (PVI.fireHide && PVI.state < 3)
-                    if (runtime.cfg.current.hz.deactivate) PVI.m_over({ relatedTarget: PVI.TRG });
+                if (!event.repeat && PVI.fullZm) PVI.m_move(event);
+                if (event.repeat || freezeKey !== cfg.hz.actTrigger) return;
+                if (PVI.fireHide && PVI.state < 3) {
+                    if (cfg.hz.deactivate) PVI.m_over({ relatedTarget: PVI.TRG });
                     else PVI.load(PVI.SRC === null ? PVI.TRG.IMGS_c_resolved : PVI.SRC);
-                PVI.freeze = !!runtime.cfg.current.hz.deactivate;
+                }
+                PVI.freeze = !!cfg.hz.deactivate;
                 PVI.keyup_freeze_on = true;
                 runtime.lifecycle.listen(win, "keyup", PVI.keyup_freeze, true);
                 return;
             }
 
-            if (!e.repeat) {
+            if (!event.repeat) {
                 if (PVI.keyup_freeze_on) PVI.keyup_freeze();
             } else if (PVI.freeze === false && !PVI.fullZm && PVI.lastScrollTRG) {
                 PVI.mover({ target: PVI.lastScrollTRG });
             }
 
-            let [key, sc] = runtime.keyboard.shortcut.key(e);
-            const { hz, keys } = runtime.cfg.current;
-            const shortcuts = BAIM.lib.shortcuts;
-            const combo = shortcuts.fromEvent(e, { numpadAsNav: hz.numpadAsNav }) || sc;
-            const matches = binding => shortcuts.matches(combo, binding);
-            const matchesSiteShortcut = binding => matches(binding) || (
-                e.altKey && e.shiftKey && shortcuts.matches(combo, `Alt+Shift+${binding}`)
-            );
-            if (PVI.state < 3 && PVI.fireHide && key === "Esc") {
-                PVI.m_over({ relatedTarget: PVI.TRG });
-            }
-            pv = e.target;
-
-            if (runtime.cfg.current.hz.scOffInInput && pv && (pv.isContentEditable || ((pv = pv.nodeName.toUpperCase()) && (pv[2] === "X" || pv === "INPUT")))) {
-                return;
-            }
-
-            if (PVI.state === 4 && PVI.isVideo() && !e.shiftKey &&
-                (key === runtime.cfg.current.keys.pause && !e.ctrlKey || key === "Space" && e.ctrlKey)
-            ) {
-                if (e.repeat) {
-                    if (PVI.pauseIsDown === 1) {
-                        PVI.pauseIsDown = 2;
-                        PVI.playerIsPaused = PVI.PLAYER.paused();
-                        PVI.PLAYER.play();
-                        PVI.PLAYER.playbackRate(2);
-                        PVI.PLAYER.options({ inactivityTimeout: 0 });
-                        PVI.PLAYER.controls(true);
-                        PVI.PLAYER.userActive(true);
-                    }
-                } else {
-                    PVI.pauseIsDown = 1;
-                    runtime.lifecycle.listen(win, "keyup", PVI.keyup_pause, true);
-                }
-
-            } else if (matchesSiteShortcut(keys.hz_preload)) {
-                PVI.preload();
-                pv = true;
-            } else if (matchesSiteShortcut(keys.hz_toggle)) {
-                runtime.messaging.send({ cmd: "site_toggle" });
-                pv = true;
-
-            } else if (!(e.altKey || e.metaKey) && (PVI.state > 2 || PVI.LDR_msg)) {
-                pv = !e.ctrlKey;
-                if (matches("Ctrl+S") || matches(keys.hz_save)) {
-                    if (!e.repeat) {
-                        runtime.download.download(null, e);
-                    }
-                    pv = true;
-
-                } else if (PVI.state === 4 && matches(keys.copyImg)) {
-                    pv = true;
-                    runtime.clipboard.copyImg();
-                } else if (PVI.state === 4 && (matches("Ctrl+C") || matches(keys.hz_copy))
-                ) {
-                    pv = true;
-                    runtime.clipboard.copyUrls(e);
-                } else if (e.ctrlKey) {
-                    if (PVI.state === 4) {
-                        if (key === runtime.cfg.current.keys.openTab) {
-                            runtime.open.openTab(e);
-                            pv = true;
-                        } else if (PVI.isVideo()) {
-                            if (key === "Left" || key === "Right") {
-                                let delta = (key === "Left" ? -5 : 5) * (e.shiftKey ? 3 : 1);
-                                let time = PVI.PLAYER.currentTime() + delta;
-                                PVI.PLAYER.currentTime(Math.max(0, time));
-                                PVI.PLAYER.userActive(true);
-                                e.preventDefault?.();
-                            } else if (key === "Up" || key === "Down") {
-                                const delta = key === "Down" ? -0.05 : 0.05;
-                                PVI.PLAYER.volume(Math.max(0, Math.min(1, PVI.PLAYER.volume() + delta)));
-                                PVI.PLAYER.userActive(true);
-                                if (delta > 0) {
-                                    PVI.PLAYER.muted(false);
-                                }
-                            }
-                        }
-                    }
-
-                } else if (key === "-" || key === "+" || key === "=") {
-                    PVI.resize(key === "-" ? "-" : "+");
-
-                } else if (key === runtime.cfg.current.keys.gallery) {
-                    PVI.gallery();
-
-                } else if (key === runtime.cfg.current.keys.hiResToggle) {
-                    PVI.hiResToggle(e);
-
-                } else if (key === "Esc" || matches(keys.hz_reset)) {
-                    if (PVI.isVideo() && (win.fullScreen || doc.fullscreenElement || (runtime.state.topWinW === win.screen.width && runtime.state.topWinH === win.screen.height))) {
-                        pv = false;
-                    } else {
-                        PVI.reset(true);
-                    }
-
-                } else if (key === runtime.cfg.current.keys.hz_fullZm || key === "Enter") {
-                    if (PVI.fullZm && !e.shiftKey)
-                        PVI.reset(true);
-                    else {
-                        PVI.fzEnable(e);
-                    }
-                } else if (e.which > 31 && e.which < 41) {
-                    pv = null;
-                    if (PVI.isVideo()) {
-                        pv = true;
-                        if (key === "Space" && e.shiftKey) {
-                            PVI.PLAYER.controls(!PVI.PLAYER.controls());
-                        } else if (key === "Space" && e.ctrlKey) {
-                            PVI.PLAYER.controls(!PVI.PLAYER.controls());
-                        } else if (
-                            (key === "Right" || key === "Left") &&
-                            (!PVI.TRG.IMGS_album || PVI.TRG.IMGS_album && (e.ctrlKey || runtime.cfg.current.hz.singleArrowTimeJumpInAlbum))
-                        ) {
-                            let delta = (key === "Left" ? -5 : 5) * (e.shiftKey ? 3 : 1);
-                            let time = PVI.PLAYER.currentTime() + delta;
-                            PVI.PLAYER.currentTime(Math.max(0, time));
-                            PVI.PLAYER.userActive(true);
-                            e.preventDefault?.();
-
-                        } else if (key === "Up" || key === "Down") {
-                            if (e.shiftKey) {
-                                let rate = PVI.PLAYER.playbackRate() + (key === "Up" ? 0.05 : -0.05);
-                                rate = Math.round(rate * 100) / 100;
-                                PVI.PLAYER.playbackRate(rate);
-                            } else {
-                                const delta = key === "Down" ? -0.05 : 0.05;
-                                PVI.PLAYER.volume(Math.max(0, Math.min(1, PVI.PLAYER.volume() + delta)));
-                                PVI.PLAYER.userActive(true);
-                                if (delta > 0) {
-                                    PVI.PLAYER.muted(false);
-                                }
-                            }
-
-                        } else pv = null;
-                    }
-                    if (!pv && PVI.TRG.IMGS_album) {
-                        switch (key) {
-                            case "End":
-                                if (e.shiftKey && (pv = prompt("#", PVI.stack[PVI.TRG.IMGS_album].search || "") || null))
-                                    PVI.stack[PVI.TRG.IMGS_album].search = pv;
-                                else pv = false;
-                                break;
-                            case "Home":
-                                pv = true;
-                                break;
-                            case "Up":
-                            case "Down":
-                                pv = null;
-                                break;
-                            default:
-                                pv = ((key === "Space" && !e.shiftKey) || key === "Right" || key === "PgDn" ? 1 : -1) * (e.shiftKey && key !== "Space" ? 5 : 1);
-                        }
-                        if (pv !== null) {
-                            PVI.album(pv, true);
-                            pv = true;
-                        }
-                    }
-
-                } else if (key === runtime.cfg.current.keys.frameNext || key === runtime.cfg.current.keys.framePrev) {
-                    if (PVI.isVideo()) {
-                        if (PVI.isAudio) {
-                            PVI.PLAYER.currentTime(PVI.PLAYER.currentTime() + (key === runtime.cfg.current.keys.frameNext ? 4 : -4));
-                        } else {
-                            PVI.PLAYER.pause();
-                            PVI.PLAYER.currentTime(PVI.PLAYER.currentTime() + (key === runtime.cfg.current.keys.frameNext ? 1 : -1) / 30);
-                        }
-                        pv = true;
-                    }
-
-                // Shift + 0-9
-                } else if (e.shiftKey && e.keyCode >= 48 && e.keyCode <= 57 && PVI.isVideo()) {
-                    PVI.PLAYER.currentTime(PVI.PLAYER.duration() * ((e.keyCode - 48) / 10));
-                    PVI.PLAYER.userActive(true);
-
-                } else if (runtime.zoom.keyToResizeMode(key)) {
-                    PVI.resizeMode = runtime.cfg.current.hz.resizeMode = runtime.zoom.keyToResizeMode(key);
-                    if (runtime.cfg.current.hz.resizeModeType === "memory") {
-                        runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { resizeMode: PVI.resizeMode } } });
-                    }
-
-                    if (PVI.fullZm) {
-                        runtime.show.transitionOnce();
-                        PVI.resize(PVI.resizeMode);
-                    } else {
-                        PVI.fzEnable(e, PVI.resizeMode);
-                    }
-                } else if (key === runtime.cfg.current.keys.toggleScaleUp) {
-                    if (!PVI.fullZm && PVI.state > 2) {
-                        runtime.cfg.current.hz.scaleUp = !runtime.cfg.current.hz.scaleUp;
-                        runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { scaleUp: runtime.cfg.current.hz.scaleUp } } });
-                        PVI.show();
-                    }
-                } else if (key === runtime.cfg.current.keys.hz_fullSpace) {
-                    runtime.cfg.current.hz.fullspace = !runtime.cfg.current.hz.fullspace;
-                    runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { fullspace: runtime.cfg.current.hz.fullspace } } });
-                    PVI.show();
-                } else if (key === runtime.cfg.current.keys.flipH) runtime.zoom.flip(PVI.CNT, 0);
-                else if (key === runtime.cfg.current.keys.flipV) runtime.zoom.flip(PVI.CNT, 1);
-                else if (key === runtime.cfg.current.keys.rotL || key === runtime.cfg.current.keys.rotR) {
-                    runtime.zoom.rotate(key === runtime.cfg.current.keys.rotR);
-                } else if (key === runtime.cfg.current.keys.hz_caption)
-                    if (e.shiftKey) {
-                        PVI.createCAP();
-                        switch (PVI.CAP.state) {
-                            case 0:
-                                key = runtime.cfg.current.hz.capWH || runtime.cfg.current.hz.capText ? 1 : 2;
-                                break;
-                            case 2:
-                                key = 0;
-                                break;
-                            default:
-                                key = runtime.cfg.current.hz.capWH && runtime.cfg.current.hz.capText ? 0 : 2;
-                        }
-                        PVI.CAP.state = key;
-                        PVI.CAP.style.display = "none";
-                        PVI.updateCaption();
-                        PVI.show();
-                    } else {
-                        if (PVI.CAP) PVI.CAP.style.whiteSpace = PVI.CAP.style.whiteSpace === "nowrap" ? "normal" : "nowrap";
-                        runtime.cfg.current.hz.capWrapByDef = !runtime.cfg.current.hz.capWrapByDef;
-                        runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { capWrapByDef: runtime.cfg.current.hz.capWrapByDef } } });
-                    }
-                else if (key === runtime.cfg.current.keys.hz_history) PVI.history(e.shiftKey);
-                else if (key === runtime.cfg.current.keys.send) {
-                    if (PVI.CNT === PVI.IMG) runtime.open.imageSendTo({ url: PVI.CNT.src, active: !e.shiftKey });
-                } else if (key === runtime.cfg.current.keys.openTab) {
-                    runtime.open.openTab(e);
-                } else if (key === runtime.cfg.current.keys.prefs) {
-                    runtime.messaging.send({ cmd: "options" });
-                    if (!PVI.fullZm) PVI.reset();
-
-                } else if (key === "M" && PVI.CNT === PVI.VIDEOJS) {
-                    PVI.PLAYER.muted(!PVI.PLAYER.muted());
-
-                } else pv = false;
-            } else pv = false;
-            if (pv) runtime.dom.pdsp(e);
+            if (cfg.hz.scOffInInput && editableTarget(event)) return;
+            const keyEvent = !event.key && !event.code && syntheticKeys[event.which]
+                ? { ...event, key: syntheticKeys[event.which] }
+                : event;
+            const combo = comboFrom(keyEvent, cfg.hz);
+            if (dispatch(combo, event, cfg.keys)) runtime.dom.pdsp(event);
         },
 
-        keyup_freeze: function (e) {
-            if (!e || runtime.keyboard.shortcut.key(e)[0] === runtime.cfg.current.hz.actTrigger) {
+        keyup_freeze(event) {
+            if (!event || modifier(event) === runtime.cfg.current.hz.actTrigger) {
                 PVI.freeze = !runtime.cfg.current.hz.deactivate;
                 PVI.keyup_freeze_on = false;
                 runtime.lifecycle.unlisten(win, "keyup", PVI.keyup_freeze, true);
             }
         },
 
-        keyup_pause: function (e) {
-            if (!PVI.pauseIsDown) return;
-            const k = runtime.keyboard.shortcut.key(e)[0];
-            if (k !== runtime.cfg.current.keys.pause && !(k === "Space" && e.ctrlKey)) return;
+        keyup_from_frame(event) {
+            if (!framePauseTrigger || physicalKey(event) !== framePauseTrigger) return;
+            framePauseTrigger = null;
+            runtime.messaging.send({
+                cmd: "from_frame",
+                action: "keyup_pause",
+                event: runtime.frames.serializeEvent(event),
+            });
+        },
 
-            PVI.PLAYER.options({ inactivityTimeout: PVI.PLAYER._isAudio ? 0 : runtime.cfg.current.hz.hideControlsDelay });
-            PVI.PLAYER.controls(runtime.cfg.current.hz.hideControlsDelay >= 0 || PVI.PLAYER._isAudio);
-            PVI.PLAYER.userActive(PVI.PLAYER._isAudio || runtime.cfg.current.hz.hideControlsDelay === 0);
-            if (PVI.pauseIsDown === 1) {
-                PVI.playerIsPaused = !PVI.PLAYER.paused();
-            } else if (PVI.pauseIsDown === 2) {
-                PVI.PLAYER.playbackRate(1);
-            }
-            if (PVI.playerIsPaused) {
-                PVI.PLAYER.pause();
-            } else {
-                PVI.PLAYER.play();
-            }
+        keyup_pause(event) {
+            if (!PVI.pauseIsDown || physicalKey(event) !== pauseTrigger) return;
+            const held = PVI.pauseIsDown === 2;
             PVI.pauseIsDown = 0;
             runtime.lifecycle.unlisten(win, "keyup", PVI.keyup_pause, true);
+            const player = pausedPlayer;
+            pausedPlayer = null;
+            pauseTrigger = null;
+            if (PVI.PLAYER !== player || !PVI.isVideo()) return;
+            const { hideControlsDelay } = runtime.cfg.current.hz;
+            player.options({ inactivityTimeout: player._isAudio ? 0 : hideControlsDelay });
+            player.controls(hideControlsDelay >= 0 || player._isAudio);
+            player.userActive(player._isAudio || hideControlsDelay === 0);
+            if (held) player.playbackRate(1);
+            if (held ? PVI.playerIsPaused : !player.paused()) {
+                player.pause();
+            } else {
+                player.play()?.catch(error => console.warn("[BAIM action] pause", error));
+            }
         },
     });
 })();

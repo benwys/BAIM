@@ -81,6 +81,7 @@
         const { x, y } = frameOffset(message);
         const event = {
             ...message.event,
+            fromFrame: true,
             preventDefault() {},
             stopPropagation() {},
             stopImmediatePropagation() {},
@@ -94,7 +95,8 @@
         } else {
             event.target = doc.activeElement;
         }
-        if (event.type === "keydown" || message.action === "key_action") PVI.key_action(event);
+        if (message.action === "keyup_pause") PVI.keyup_pause(event);
+        else if (event.type === "keydown" || message.action === "key_action") PVI.key_action(event);
         else if (event.type === "mousedown") runtime.mouse.onMouseDown(event);
         else if (event.type === "contextmenu") runtime.mouse.onContextMenu(event);
     }

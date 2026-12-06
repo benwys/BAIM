@@ -153,6 +153,7 @@
         runtime.geometry.viewportDimensions();
         observeAttributes();
         listen(win, "keydown", PVI.key_action, !PVI.iFrame);
+        if (PVI.iFrame) listen(win, "keyup", PVI.keyup_from_frame);
         listen(win, "pagehide", runtime.messaging.flushRuntimePrefs);
         listen(doc, "wheel", PVI.onPageScroll, { capture: true, passive: true });
         if (!PVI.iFrame) listen(doc.documentElement, "mouseleave", PVI.m_leave);

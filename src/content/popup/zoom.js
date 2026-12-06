@@ -4,16 +4,30 @@
     const PVI = BAIM.pvi;
     const { win, doc } = runtime.state;
 
-    function keyToResizeMode(key) {
-        if (!key) return runtime.state.RESIZE_MODE.ORIG;
-        switch(key) {
-            case runtime.cfg.current.keys.mOrig:     return runtime.state.RESIZE_MODE.ORIG;
-            case runtime.cfg.current.keys.mFit:      return runtime.state.RESIZE_MODE.FIT;
-            case runtime.cfg.current.keys.mFitW:     return runtime.state.RESIZE_MODE.FITW;
-            case runtime.cfg.current.keys.mFitH:     return runtime.state.RESIZE_MODE.FITH;
-            case runtime.cfg.current.keys.mFitBoth:  return runtime.state.RESIZE_MODE.FITBOTH;
-            case runtime.cfg.current.keys.mZoomLock: return runtime.state.RESIZE_MODE.ZOOMLOCK;
-        }
+    let hoverWidth;
+
+    function hoverSize(width, height) {
+        if (hoverWidth === undefined || !(width > 0) || !(height > 0)) return null;
+        return [hoverWidth, hoverWidth * height / width];
+    }
+
+    function clearHoverSize() {
+        hoverWidth = undefined;
+    }
+
+    function keyboardZoomFactor(direction) {
+        const step = 1 + runtime.cfg.current.hz.zoomStep / 100;
+        return direction === "+" ? step : 1 / step;
+    }
+
+    function resizeHover(direction) {
+        if (!runtime.cfg.current.hz.zoomInHover || (direction !== "+" && direction !== "-")) return false;
+        const width = parseFloat(PVI.DIV.style.width);
+        if (!(width > 0)) return false;
+        hoverWidth = Math.max(16, width * keyboardZoomFactor(direction));
+        runtime.show.transitionOnce();
+        PVI.show();
+        return true;
     }
 
     var flip = function (el, ori) {
@@ -61,7 +75,7 @@
         }
     }
 
-    Object.assign(runtime.zoom, { keyToResizeMode, flip, rotate, updatePixelated });
+    Object.assign(runtime.zoom, { flip, rotate, updatePixelated, hoverSize, clearHoverSize });
 
     Object.assign(PVI, {
         hiResToggle: function(e) {
@@ -123,6 +137,30 @@
             }
         },
 
+        exitFullZoom() {
+            if (!PVI.fullZm) return false;
+            const { listen, unlisten, fullZoomClick } = runtime.lifecycle;
+            PVI.fullZm = false;
+            runtime.state.mdownstart = null;
+            PVI.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
+            PVI.DIV.style.transition = PVI.anim.css;
+            unlisten(win, "click", fullZoomClick, true);
+            unlisten(PVI.DIV, "click", fullZoomClick, true);
+            unlisten(win, "mouseup", PVI.fzDragEnd, true);
+            listen(win, "mouseover", PVI.m_over, true);
+            listen(doc, "wheel", PVI.onPageScroll, { capture: true, passive: true });
+            if (!PVI.iFrame) listen(doc.documentElement, "mouseleave", PVI.m_leave);
+            PVI.setCursor();
+            if (PVI.frameId !== undefined) {
+                runtime.messaging.send({ cmd: "to_frame", frameId: PVI.frameId, fullZm: false });
+            }
+            if (!PVI.iFrame) {
+                if (PVI.galleryState === 2) PVI.gallery();
+                else PVI.show();
+            }
+            return true;
+        },
+
         fzDragEnd: function () {
             PVI.fullZm = PVI.fullZm > 1 ? 2 : 1;
             runtime.lifecycle.unlisten(win, "mouseup", PVI.fzDragEnd, true);
@@ -179,7 +217,8 @@
         },
 
         resize: function (x, xy_img) {
-            if (PVI.state !== 4 || !PVI.fullZm) return;
+            if (PVI.state !== 4) return false;
+            if (!PVI.fullZm) return resizeHover(x);
             var s = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src].slice() : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
             var rot = PVI.DIV.curdeg % 180;
             runtime.geometry.viewportDimensions();
@@ -230,10 +269,9 @@
                         xy_img[0] /= k[rot ? 1 : 0];
                         xy_img[1] /= k[rot ? 0 : 1];
                     }
-                    const zoomStep = 1 + (runtime.cfg.current.hz.zoomStep > 0 ? runtime.cfg.current.hz.zoomStep : 25) / 100;
                     x = typeof x === "number" ?
                         Math.max(0.25, Math.min(4, Math.exp(-x * 0.002877))) :
-                        x === "+" ? zoomStep : 1 / zoomStep;
+                        keyboardZoomFactor(x);
                     s[0] = x * Math.max(16, k[rot ? 1 : 0]);
                     s[1] = x * Math.max(16, k[rot ? 0 : 1]);
                     if (xy_img) {
