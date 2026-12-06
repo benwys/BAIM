@@ -1,0 +1,9 @@
+other/
+node_modules/
+build/
+dist/
+web-ext-artifacts/
+*.xpi
+.tswarm*/
+__pycache__/
+*.log
