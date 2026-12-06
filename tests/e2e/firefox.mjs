@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -52,6 +52,16 @@ async function loadPuppeteer() {
   return require(entry).default;
 }
 
+async function filesExist(paths) {
+  try {
+    await Promise.all(paths.map(path => access(path)));
+    return true;
+  } catch (error) {
+    if (error.code === 'ENOENT') return false;
+    throw error;
+  }
+}
+
 export async function readExtension(directory) {
   const manifestPath = join(directory, 'manifest.json');
   let manifest;
@@ -63,24 +73,43 @@ export async function readExtension(directory) {
     });
   }
 
+  const manifestVersion = Number(manifest.manifest_version);
+  assert(manifestVersion === 2 || manifestVersion === 3,
+    `The add-on manifest at ${manifestPath} must declare manifest_version 2 or 3.`);
+
   const id = manifest.browser_specific_settings?.gecko?.id ?? manifest.applications?.gecko?.id;
-  assert(id && basename(id) === id && !['.', '..'].includes(id),
-    `The add-on manifest at ${manifestPath} needs a Gecko ID to seed the test profile.`);
+  if (id !== undefined) {
+    assert(typeof id === 'string' && id.length > 0 && basename(id) === id && !['.', '..'].includes(id),
+      `The add-on manifest at ${manifestPath} declares an invalid Gecko ID.`);
+  }
+
   const options = manifest.options_ui?.page ?? manifest.options_page;
   assert(options, `The add-on manifest at ${manifestPath} needs an options page.`);
-  return { directory, id, manifest, options };
+
+  const usesUserScripts = manifestVersion >= 3 &&
+    Boolean(manifest.optional_permissions?.includes('userScripts'));
+  if (usesUserScripts) {
+    assert(id, `The add-on manifest at ${manifestPath} needs a Gecko ID to pre-grant userScripts.`);
+  }
+
+  const hasSeedData = await filesExist([
+    join(directory, 'data/defaults.json'),
+    join(directory, 'data/sieve.json'),
+  ]);
+
+  return { directory, id, manifest, manifestVersion, options, usesUserScripts, hasSeedData };
 }
 
-async function seedProfile(profile, extension, fixtures, seedStorage) {
-  const { directory, id, manifest } = extension;
-  if (manifest.optional_permissions?.includes('userScripts')) {
-    // Firefox 161 imports optional permissions from this file in a fresh profile.
+export async function seedProfile(profile, extension, fixtures, seedStorage) {
+  const { directory, id, usesUserScripts, hasSeedData } = extension;
+  if (usesUserScripts) {
+    // Firefox 161 imports MV3 optional permissions from this file in a fresh profile.
     await writeFile(join(profile, 'extension-preferences.json'), JSON.stringify({
       [id]: { permissions: ['userScripts'], origins: [], data_collection: [] },
     }));
   }
 
-  if (!seedStorage) return;
+  if (!seedStorage || !id || !hasSeedData) return { seededStorage: false };
 
   const defaults = JSON.parse(await readFile(join(directory, 'data/defaults.json'), 'utf8'));
   const bundledSieve = JSON.parse(await readFile(join(directory, 'data/sieve.json'), 'utf8'));
@@ -99,8 +128,8 @@ return Array.from(album.querySelectorAll('li a'), link =>
     },
   };
 
-  // Seed the Firefox storage.local file before first install so the options tab
-  // can open during background startup. Use the file backend for this test profile.
+  // Seed Firefox's file-backed storage.local in version-0 format before install
+  // so options can open during startup and MV2 migration 1 is exercised.
   const storageDir = join(profile, 'browser-extension-data', id);
   await mkdir(storageDir, { recursive: true });
   await writeFile(join(storageDir, 'storage.js'), JSON.stringify(
@@ -108,10 +137,11 @@ return Array.from(album.querySelectorAll('li a'), link =>
       key, JSON.stringify(value),
     ])),
   ));
+  return { seededStorage: true };
 }
 
 export async function launchFirefox(profile, extension, fixtures, { seedStorage = true } = {}) {
-  await seedProfile(profile, extension, fixtures, seedStorage);
+  const { seededStorage } = await seedProfile(profile, extension, fixtures, seedStorage);
   const executablePath = process.env.BAIM_FIREFOX || '/usr/bin/firefox';
   const puppeteer = await loadPuppeteer();
   return puppeteer.launch({
@@ -130,8 +160,10 @@ export async function launchFirefox(profile, extension, fixtures, { seedStorage 
     },
     extraPrefsFirefox: {
       'intl.locale.requested': 'en-US',
-      'extensions.webextensions.uuids': JSON.stringify({ [extension.id]: extension.uuid }),
-      ...(seedStorage && { 'extensions.webextensions.ExtensionStorageIDB.enabled': false }),
+      ...(extension.id && extension.uuid && {
+        'extensions.webextensions.uuids': JSON.stringify({ [extension.id]: extension.uuid }),
+      }),
+      ...(seededStorage && { 'extensions.webextensions.ExtensionStorageIDB.enabled': false }),
       'network.proxy.type': 1,
       'network.proxy.http': '127.0.0.1',
       'network.proxy.http_port': fixtures.port,
@@ -149,6 +181,28 @@ export async function launchFirefox(profile, extension, fixtures, { seedStorage 
   });
 }
 
+export async function getExtensionOrigin(browser, addonId) {
+  const { result: { contexts } } = await browser.connection.send(
+    'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
+  );
+  const { result } = await browser.connection.send('script.callFunction', {
+    target: { context: contexts[0].context },
+    functionDeclaration: (id => {
+      const policy = globalThis.WebExtensionPolicy?.getByID(id);
+      if (policy?.mozExtensionHostname) return `moz-extension://${policy.mozExtensionHostname}`;
+      const uuids = JSON.parse(Services.prefs.getStringPref('extensions.webextensions.uuids', '{}'));
+      return uuids[id] ? `moz-extension://${uuids[id]}` : '';
+    }).toString(),
+    arguments: [{ type: 'string', value: addonId }],
+    awaitPromise: false,
+  });
+  assert.equal(result.type, 'success', 'Firefox could not resolve the installed add-on origin.');
+  const origin = result.result.value;
+  assert(origin.startsWith('moz-extension://'),
+    `Firefox did not assign a moz-extension origin for add-on ${addonId}.`);
+  return origin;
+}
+
 export async function navigateOptions(page, browser, url) {
   // The options page changes its hash during startup. A nonblocking BiDi navigation
   // lets the caller wait for the initialized controls in the new document.
@@ -160,8 +214,8 @@ export async function navigateOptions(page, browser, url) {
 }
 
 export async function getScriptErrors(browser, origin) {
-  // The browser console includes the extension's hidden background page and USER_SCRIPT
-  // world, which are outside Puppeteer's normal pageerror coverage.
+  // The browser console includes the extension's hidden background page, content
+  // scripts, and MV3 USER_SCRIPT world, outside Puppeteer's pageerror coverage.
   const { result: { contexts } } = await browser.connection.send(
     'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
   );

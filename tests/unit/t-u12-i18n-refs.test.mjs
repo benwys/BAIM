@@ -1,0 +1,113 @@
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import { describe, test } from 'node:test';
+import { SRC_DIR } from './helpers/load-shared.mjs';
+
+function walkSource(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    const stat = statSync(full);
+    if (stat.isDirectory()) {
+      if (name === 'lib' || name === '_locales') continue;
+      walkSource(full, out);
+    } else {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function stripJsComments(source) {
+  let out = '';
+  let i = 0;
+  while (i < source.length) {
+    const ch = source[i];
+    const next = source[i + 1];
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      out += ch;
+      i++;
+      while (i < source.length) {
+        const c = source[i];
+        out += c;
+        i++;
+        if (c === '\\' && i < source.length) {
+          out += source[i];
+          i++;
+        } else if (c === quote) {
+          break;
+        }
+      }
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < source.length && source[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < source.length && !(source[i] === '*' && source[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+function collectReferencedKeys() {
+  const refs = [];
+  for (const file of walkSource(SRC_DIR)) {
+    const rel = relative(SRC_DIR, file);
+    const text = readFileSync(file, 'utf8');
+
+    if (file.endsWith('.html')) {
+      const noComments = text.replace(/<!--[\s\S]*?-->/g, '');
+      for (const m of noComments.matchAll(/\bdata-lng="([^"]*)"/g)) {
+        refs.push({ key: m[1], ref: `${rel}: data-lng="${m[1]}"` });
+      }
+      for (const m of noComments.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)) {
+        refs.push({ key: m[1], ref: `${rel}: __MSG_${m[1]}__` });
+      }
+    } else if (file.endsWith('.json') || file.endsWith('.css')) {
+      for (const m of text.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)) {
+        refs.push({ key: m[1], ref: `${rel}: __MSG_${m[1]}__` });
+      }
+    } else if (file.endsWith('.js') || file.endsWith('.mjs')) {
+      const clean = stripJsComments(text);
+      for (const m of clean.matchAll(/(?<![.\w$])_\(\s*(['"])([A-Za-z0-9_]+)\1\s*[,)]/g)) {
+        refs.push({ key: m[2], ref: `${rel}: _(${m[1]}${m[2]}${m[1]})` });
+      }
+      for (const m of clean.matchAll(/\bi18n\.getMessage\(\s*(['"])([A-Za-z0-9_]+)\1\s*[,)]/g)) {
+        refs.push({ key: m[2], ref: `${rel}: i18n.getMessage(${m[1]}${m[2]}${m[1]})` });
+      }
+      for (const m of clean.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)) {
+        refs.push({ key: m[1], ref: `${rel}: __MSG_${m[1]}__` });
+      }
+    }
+  }
+  return refs;
+}
+
+describe('T-U12: every i18n key referenced in src/** exists in en and pl (SPEC §9)', () => {
+  test('all _("KEY"), data-lng, and __MSG_KEY__ references exist in en and pl with non-empty messages', {
+    todo: 'M1-C',
+  }, () => {
+    const en = JSON.parse(readFileSync(join(SRC_DIR, '_locales/en/messages.json'), 'utf8'));
+    const pl = JSON.parse(readFileSync(join(SRC_DIR, '_locales/pl/messages.json'), 'utf8'));
+
+    const missing = [];
+    for (const { key, ref } of collectReferencedKeys()) {
+      if (!key) {
+        missing.push(`${ref} (empty key)`);
+        continue;
+      }
+      if (!en[key]?.message) missing.push(`${ref} (missing in en)`);
+      if (!pl[key]?.message) missing.push(`${ref} (missing in pl)`);
+    }
+
+    assert.deepEqual(missing, [], `Missing i18n keys:\n${missing.join('\n')}`);
+  });
+});

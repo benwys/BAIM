@@ -7,7 +7,9 @@ import { test } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { getScriptErrors, launchFirefox, navigateOptions, readExtension } from './firefox.mjs';
+import {
+  getExtensionOrigin, getScriptErrors, launchFirefox, navigateOptions, readExtension,
+} from './firefox.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
 const timeout = 6_000;
@@ -134,7 +136,7 @@ async function checkGallerySelection(t, page, origin, releaseRefresh) {
   if (firstChange !== -1 && changes.counts.slice(firstChange).every(count => count === '1 / 2') &&
       sources.every(source => source === firstUrl || source === secondUrl) &&
       state.albumCount === '1 / 2' && !state.galleryVisible && showsImage(state, firstUrl, firstImage)) {
-    t.todo('F2: Reborn applies a late resolver response and returns to the first gallery image');
+    t.todo('late-album-response revert: baseline Reborn applies a late resolver response and returns to the first gallery image');
   }
   assert(firstChange === -1 && sources.every(source => source === secondUrl) &&
       state.albumCount === '2 / 2' && !state.galleryVisible &&
@@ -176,16 +178,21 @@ async function openOptions(browser, url) {
 const { values } = parseArgs({
   options: { ext: { type: 'string' }, 'fresh-profile': { type: 'boolean' } },
 });
-const freshProfile = values['fresh-profile'];
-const directory = resolve(values.ext ?? process.env.BAIM_TEST_EXT ?? fileURLToPath(
+const freshProfile = Boolean(values['fresh-profile']);
+const explicitExt = values.ext ?? process.env.BAIM_TEST_EXT;
+const directory = resolve(explicitExt ?? fileURLToPath(
   new URL('../../src', import.meta.url),
 ));
 
 test(`Firefox add-on at ${directory}`, { timeout: 90_000 }, async t => {
   const extension = await readExtension(directory);
-  extension.uuid = randomUUID();
-  const extensionOrigin = `moz-extension://${extension.uuid}`;
-  const optionsUrl = new URL(extension.options, extensionOrigin).href;
+  if (!explicitExt && !freshProfile) {
+    assert(extension.id, 'src/manifest.json must declare browser_specific_settings.gecko.id.');
+    assert(extension.hasSeedData, 'src/ must contain data/defaults.json and data/sieve.json.');
+  }
+  if (extension.id) extension.uuid = randomUUID();
+  let extensionOrigin = extension.uuid ? `moz-extension://${extension.uuid}` : undefined;
+  let optionsUrl = extensionOrigin ? new URL(extension.options, extensionOrigin).href : undefined;
   const profile = await mkdtemp(join(tmpdir(), 'baim-e2e-'));
   let fixtures;
   let browser;
@@ -197,15 +204,27 @@ test(`Firefox add-on at ${directory}`, { timeout: 90_000 }, async t => {
     }
   });
   fixtures = await serveFixtures();
-  browser = await launchFirefox(profile, extension, fixtures, { seedStorage: !freshProfile });
-  t.diagnostic(await browser.version());
+  const seedStorage = !freshProfile;
+  browser = await launchFirefox(profile, extension, fixtures, { seedStorage });
+  t.diagnostic(`${await browser.version()} | manifest v${extension.manifestVersion} | id=${extension.id ?? '(temporary)'} | seedStorage=${Boolean(seedStorage && extension.id && extension.hasSeedData)}`);
 
   let initialized = false;
   await t.test('install the temporary add-on and open initialized options', async () => {
     const installed = await browser.installExtension(directory);
-    assert.equal(installed.id, extension.id, 'Firefox must install the requested add-on.');
+    if (extension.id) {
+      assert.equal(installed.id, extension.id, 'Firefox must install the requested add-on.');
+    } else {
+      assert(installed.id, 'Firefox must assign an ID to the installed add-on.');
+    }
+    const resolvedOrigin = await getExtensionOrigin(browser, installed.id);
+    if (extensionOrigin) {
+      assert.equal(resolvedOrigin, extensionOrigin, 'Firefox should use the seeded extension UUID.');
+    }
+    extensionOrigin = resolvedOrigin;
+    optionsUrl = new URL(extension.options, extensionOrigin).href;
+
     const options = await openOptions(browser, optionsUrl);
-    if (extension.manifest.optional_permissions?.includes('userScripts')) {
+    if (extension.usesUserScripts) {
       const granted = await options.evaluate(() => window.browser.permissions.contains({
         permissions: ['userScripts'],
       }));
@@ -323,7 +342,9 @@ test(`Firefox add-on at ${directory}`, { timeout: 90_000 }, async t => {
       'The popup should reflect the saved caption dimensions setting.');
   });
 
-  await t.test('no uncaught add-on script errors', async () => {
+  await t.test('no uncaught add-on script errors', {
+    skip: !extensionOrigin ? 'add-on did not install' : false,
+  }, async () => {
     const errors = await getScriptErrors(browser, extensionOrigin);
     assert.equal(errors.length, 0, `Firefox reported uncaught add-on errors:\n${errors.join('\n')}`);
   });
