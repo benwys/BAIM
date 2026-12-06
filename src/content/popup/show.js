@@ -543,6 +543,7 @@
             runtime.create.updateBackdrop(false);
             PVI.DIV.classList.remove("video1", "video2", "album");
             if (PVI.CNT === PVI.IMG) PVI.CNT.removeAttribute("src");
+            runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             PVI.TBAR.style.display = "";
             PVI.onVideojsReady = null;
             if (PVI.VIDEOJS) {

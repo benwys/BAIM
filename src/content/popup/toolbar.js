@@ -4,6 +4,13 @@
     const PVI = BAIM.pvi;
     const { win } = runtime.state;
 
+    const TOOLBAR_ACTIONS = new Set([
+        "toolbarHide", "zoomIn", "zoomOut", "fitCycle", "flipH", "flipV",
+        "rotL", "rotR", "infoToggle", "hz_save", "openTab", "hz_copy",
+        "copyCaption", "copyImg", "gallery", "albumGoto", "send", "prefs",
+        "hz_reset", "pip", "videoLoop",
+    ]);
+
     const LEGACY_ACTION_MAP = Object.freeze({
         hide: "toolbarHide",
         download: "hz_save",
@@ -16,6 +23,9 @@
         preferences: "prefs",
         close: "hz_reset",
     });
+
+    const buttonActions = new WeakMap();
+    const boundToolbars = new WeakSet();
 
     const EXT_TO_MIME = Object.freeze({
         png: "image/png",
@@ -59,8 +69,23 @@
         return LEGACY_ACTION_MAP[rawAction] || rawAction;
     }
 
+    function registerButton(button, rawAction) {
+        const action = resolveAction(rawAction);
+        if (!button || !TOOLBAR_ACTIONS.has(action)) return false;
+        buttonActions.set(button, action);
+        return true;
+    }
+
+    function bindToolbar(tbar) {
+        if (!tbar || boundToolbars.has(tbar)) return;
+        boundToolbars.add(tbar);
+        for (const btn of tbar.querySelectorAll("button")) {
+            registerButton(btn, btn.dataset.action);
+        }
+    }
+
     function dispatchAction(action, event) {
-        if (!action) return false;
+        if (!action || !TOOLBAR_ACTIONS.has(action)) return false;
         if (BAIM.actions?.run) {
             return BAIM.actions.run(action, { event });
         }
@@ -298,7 +323,7 @@
     }
 
     runtime.toolbar ||= {};
-    Object.assign(runtime.toolbar, { hideInfo, refreshInfo, formatBytes });
+    Object.assign(runtime.toolbar, { bindToolbar, registerButton, hideInfo, refreshInfo, formatBytes });
 
     Object.assign(PVI, {
         hideToolbar: function () {
@@ -341,8 +366,12 @@
         },
 
         tbarClick: function (e) {
-            const btn = e.target.closest("[data-action]");
-            const action = resolveAction(btn?.dataset?.action);
+            if (!e?.isTrusted) return;
+            const btn = e.target?.closest?.("button");
+            const action = btn && PVI.TBAR?.contains(btn) ? buttonActions.get(btn) : undefined;
+            if (!action || !TOOLBAR_ACTIONS.has(action)) {
+                return runtime.dom.pdsp(e);
+            }
             if (e.type === "mousedown") {
                 if (e.button === 1 && action === "openTab") {
                     dispatchAction("openTab", e);
