@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { request } from 'node:http';
+import { test } from 'node:test';
+import { serveFixtures } from '../e2e/fixtures.mjs';
+
+test('the loopback server serves local fixtures and rejects proxy traffic to other origins', async t => {
+  const fixtures = await serveFixtures();
+  t.after(() => fixtures.close());
+
+  const local = await fetch(fixtures.origin);
+  assert.equal(local.status, 200);
+  assert.match(await local.text(), /BAIM media fixtures/);
+  const video = await fetch(`${fixtures.origin}/clip.webm`, { headers: { Range: 'bytes=0-3' } });
+  assert.equal(video.status, 206);
+  assert.match(video.headers.get('content-range'), /^bytes 0-3\/\d+$/);
+  assert.deepEqual(new Uint8Array(await video.arrayBuffer()), new Uint8Array([0x1a, 0x45, 0xdf, 0xa3]));
+
+  const retry = await fetch(`${fixtures.origin}/clip.webm`, { headers: { Range: 'bytes=1000000-' } });
+  assert.equal(retry.status, 416);
+
+  const { port } = fixtures;
+  const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
+  const externalResponse = once(externalRequest, 'response');
+  externalRequest.end();
+  const [blocked] = await externalResponse;
+  blocked.resume();
+  assert.equal(blocked.statusCode, 403);
+
+  const tunnelRequest = request({
+    host: '127.0.0.1', port, method: 'CONNECT', path: 'example.invalid:443',
+  });
+  const tunnelResponse = once(tunnelRequest, 'connect');
+  tunnelRequest.end();
+  const [tunnelBlocked, socket] = await tunnelResponse;
+  socket.destroy();
+  assert.equal(tunnelBlocked.statusCode, 403);
+});

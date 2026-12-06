@@ -1,0 +1,80 @@
+import { once } from 'node:events';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+
+const routes = {
+  '/': ['index.html', 'text/html; charset=utf-8'],
+  '/album.html': ['album.html', 'text/html; charset=utf-8'],
+  '/thumb.png': ['thumb.png', 'image/png'],
+  '/large.png': ['large.png', 'image/png'],
+  '/album-one.png': ['album-one.png', 'image/png'],
+  '/album-two.png': ['album-two.png', 'image/png'],
+  '/clip.webm': ['clip.webm', 'video/webm'],
+  '/favicon.ico': ['thumb.png', 'image/png'],
+};
+
+export async function serveFixtures() {
+  const files = new Map(await Promise.all(Object.entries(routes).map(
+    async ([path, [filename, type]]) => [
+      path, { type, body: await readFile(new URL(`fixtures/${filename}`, import.meta.url)) },
+    ],
+  )));
+
+  const server = createServer((request, response) => {
+    const url = URL.parse(request.url, origin);
+    if (url?.origin !== origin) {
+      response.writeHead(403).end('BAIM fixtures allow loopback only.');
+      return;
+    }
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { Allow: 'GET, HEAD' }).end();
+      return;
+    }
+    const file = files.get(url.pathname);
+    if (!file) {
+      response.writeHead(404).end();
+      return;
+    }
+    const { type, body } = file;
+    response.setHeader('Content-Type', type);
+    response.setHeader('Cache-Control', 'no-store');
+    response.setHeader('Accept-Ranges', 'bytes');
+
+    // Firefox uses a single byte range when requesting the WebM resource.
+    if (request.headers.range) {
+      const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range);
+      const start = range ? Number(range[1]) : body.length;
+      const end = range?.[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+      if (start > end) {
+        response.writeHead(416, { 'Content-Range': `bytes */${body.length}` }).end();
+        return;
+      }
+      response.writeHead(206, {
+        'Content-Length': end - start + 1,
+        'Content-Range': `bytes ${start}-${end}/${body.length}`,
+      }).end(request.method === 'HEAD' ? undefined : body.subarray(start, end + 1));
+      return;
+    }
+
+    response.writeHead(200, { 'Content-Length': body.length })
+      .end(request.method === 'HEAD' ? undefined : body);
+  });
+
+  // This server doubles as Firefox's HTTP/HTTPS proxy and never opens an upstream connection.
+  server.on('connect', (_request, socket) => {
+    socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+  });
+  await once(server.listen(0, '127.0.0.1'), 'listening');
+  const { port } = server.address();
+  const origin = `http://127.0.0.1:${port}`;
+  return {
+    origin,
+    port,
+    async close() {
+      const closed = once(server, 'close');
+      server.close();
+      server.closeAllConnections();
+      await closed;
+    },
+  };
+}

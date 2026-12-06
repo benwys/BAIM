@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM media fixtures</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; gap: 32px; align-items: center; }
+  a { display: inline-block; }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<main>
+  <a href="/large.png"><img id="thumbnail" src="/thumb.png" width="64" height="48" alt="Image thumbnail"></a>
+  <a id="album" href="/album.html">Two-image album</a>
+  <a id="video" href="/clip.webm">WebM clip</a>
+</main>
+<button id="outside" type="button">Move away from the media</button>
+</html>
