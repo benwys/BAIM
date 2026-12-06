@@ -21,6 +21,7 @@
         "sieve_check",
         "sieve_preview",
         "sieve_apply",
+        "sieve_undo",
     ]));
 
     const NOTIFY = Object.freeze(new Set([
@@ -61,6 +62,7 @@
         SIEVE_CHECK: "sieve_check",
         SIEVE_PREVIEW: "sieve_preview",
         SIEVE_APPLY: "sieve_apply",
+        SIEVE_UNDO: "sieve_undo",
         REQUEST,
         NOTIFY,
     });

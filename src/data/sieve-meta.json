@@ -1,0 +1,23 @@
+{
+  "upstreamCommit": "aa7abe32099fe6e6475cefd76fd54153501e0b18",
+  "date": "2026-12-01",
+  "sha256": "47b657530b2f2c56a700077c059d849397b305e6a4c50198db85a419cda118e4",
+  "ruleCount": 681,
+  "profile": "sfw",
+  "patchesApplied": [
+    "homograph-twitch-clips",
+    "homograph-domclick",
+    "homograph-snapchat",
+    "redos-medium-link",
+    "redos-vk-img-crop-blur",
+    "redos-vk-img-as",
+    "redos-cloudinary-img",
+    "redos-cloudinary-video",
+    "bug-photo-sibnet-this-imgnum"
+  ],
+  "renames": {
+    "TWITCH_Сlips": "TWITCH_Clips",
+    "DomСlick.ru": "DomClick.ru",
+    "Snapсhat": "Snapchat"
+  }
+}

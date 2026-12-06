@@ -413,20 +413,40 @@
             const pick = choices[name];
             const ch = byName.get(name);
             if (!ch) continue;
+            if (pick !== "remote" && pick !== "local") continue;
 
+            let chosen = null;
             if (pick === "remote") {
                 if (ch.remote === null || ch.remote === undefined) {
                     delete out[name];
-                } else {
-                    out[name] = deepClone(ch.remote);
+                    continue;
                 }
-            } else if (pick === "local") {
+                chosen = deepClone(ch.remote);
+            } else {
                 if (ch.local === null || ch.local === undefined) {
                     delete out[name];
+                    continue;
+                }
+                chosen = deepClone(ch.local);
+            }
+
+            // Apply SPEC §6.8 off toggle rule after the body choice for rules present
+            // in both L and R (keeping "_" local rules untouched when keeping local).
+            const hasLocal = ch.local !== null && ch.local !== undefined;
+            const hasRemote = ch.remote !== null && ch.remote !== undefined;
+            if (hasLocal && hasRemote && !(name.startsWith("_") && pick === "local")) {
+                const hasBase = ch.base !== null && ch.base !== undefined;
+                const bOff = hasBase ? isOff(ch.base) : false;
+                const lOff = isOff(ch.local);
+                const rOff = isOff(ch.remote);
+                if (lOff !== bOff) {
+                    chosen = withOffState(chosen, lOff, ch.local);
                 } else {
-                    out[name] = deepClone(ch.local);
+                    chosen = withOffState(chosen, rOff, ch.remote);
                 }
             }
+
+            out[name] = chosen;
         }
 
         return out;

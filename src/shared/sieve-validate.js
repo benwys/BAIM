@@ -168,6 +168,15 @@
         return true;
     }
 
+    function extractGroupLeadingDelimiterChars(tok) {
+        if (!tok || tok.type !== "group" || !tok.innerBranches || tok.innerBranches.length !== 1) {
+            return null;
+        }
+        const visible = tok.innerBranches[0].filter((t) => !t.zeroWidth);
+        if (visible.length === 0) return null;
+        return extractDelimiterChars(visible[0]);
+    }
+
     function tokensMutuallyDisjoint(a, b) {
         if (!isMandatoryToken(a) || !isMandatoryToken(b)) return false;
         const aChars = extractDelimiterChars(a);
@@ -227,8 +236,15 @@
                         break;
                     }
                 }
-                if (!separated && nextIdx === curIdx + 1 && tokensMutuallyDisjoint(curTok, nextTok)) {
-                    separated = true;
+                if (!separated && nextIdx === curIdx + 1) {
+                    if (tokensMutuallyDisjoint(curTok, nextTok)) {
+                        separated = true;
+                    } else {
+                        const leadChars = extractGroupLeadingDelimiterChars(nextTok);
+                        if (leadChars && disjointFromChars(curTok, leadChars)) {
+                            separated = true;
+                        }
+                    }
                 }
             } else {
                 for (let j = curIdx + 1; j < tokens.length; j++) {
@@ -687,7 +703,7 @@
                 if (regexValid && stages.has(5)) {
                     const analysis = analyzeRegex(rule[field]);
                     if (analysis.severity !== "none") {
-                        addWarning(name, field, 5, analysis.reason, {
+                        addWarning(name, field, 5, `ReDoS (${analysis.severity}): ${analysis.reason}`, {
                             severity: analysis.severity,
                             pattern: rule[field],
                         });
@@ -716,7 +732,7 @@
                     if (regexValid && stages.has(5)) {
                         const analysis = analyzeRegex(line);
                         if (analysis.severity !== "none") {
-                            addWarning(name, "res", 5, analysis.reason, {
+                            addWarning(name, "res", 5, `ReDoS (${analysis.severity}): ${analysis.reason}`, {
                                 severity: analysis.severity,
                                 pattern: line,
                             });
@@ -727,6 +743,19 @@
 
             // --- Stage 6 (JS syntax with injected parse) & Stage 7 (async transform dry-run) ---
             if (parseFn && (stages.has(6) || stages.has(7))) {
+                const mapSyntaxError = (err, lineOffset, colOffsetOnLine1) => {
+                    const rawMsg = err && err.message ? err.message : String(err);
+                    if (!err || !err.loc || typeof err.loc.line !== "number" || typeof err.loc.column !== "number") {
+                        return { line: null, column: null, detail: rawMsg };
+                    }
+                    const line = err.loc.line + lineOffset;
+                    const column = err.loc.line === 1
+                        ? Math.max(0, err.loc.column + colOffsetOnLine1)
+                        : err.loc.column;
+                    const detail = rawMsg.replace(/\(\d+:\d+\)\s*$/, `(${line}:${column})`);
+                    return { line, column, detail };
+                };
+
                 if (isResJs) {
                     const resBody = rule.res.slice(2);
                     let resAst = null;
@@ -741,9 +770,10 @@
                             });
                         } catch (err) {
                             if (stages.has(6)) {
-                                addError(name, "res", 6, `JS syntax error in res: ${err && err.message ? err.message : String(err)}`, {
-                                    line: err && err.loc ? err.loc.line : null,
-                                    column: err && err.loc ? err.loc.column : null,
+                                const mapped = mapSyntaxError(err, 1, 0);
+                                addError(name, "res", 6, `JS syntax error in res: ${mapped.detail}`, {
+                                    line: mapped.line,
+                                    column: mapped.column,
                                 });
                             }
                         }
@@ -775,15 +805,17 @@
                             locations: true,
                         });
                     } catch (err) {
-                        addError(name, "to", 6, `JS syntax error in to: ${err && err.message ? err.message : String(err)}`, {
-                            line: err && err.loc ? err.loc.line : null,
-                            column: err && err.loc ? err.loc.column : null,
+                        const mapped = mapSyntaxError(err, 1, 0);
+                        addError(name, "to", 6, `JS syntax error in to: ${mapped.detail}`, {
+                            line: mapped.line,
+                            column: mapped.column,
                         });
                     }
                 }
 
                 if (stages.has(6) && typeof rule.url === "string" && /^:\s*\S/.test(rule.url)) {
-                    const urlExpr = "var $ = arguments; return " + rule.url.slice(1);
+                    const urlPrefix = "var $ = arguments; return ";
+                    const urlExpr = urlPrefix + rule.url.slice(1);
                     try {
                         parseFn(urlExpr, {
                             ecmaVersion: "latest",
@@ -793,9 +825,10 @@
                             locations: true,
                         });
                     } catch (err) {
-                        addError(name, "url", 6, `JS syntax error in url: ${err && err.message ? err.message : String(err)}`, {
-                            line: err && err.loc ? err.loc.line : null,
-                            column: err && err.loc ? err.loc.column : null,
+                        const mapped = mapSyntaxError(err, 0, 1 - urlPrefix.length);
+                        addError(name, "url", 6, `JS syntax error in url: ${mapped.detail}`, {
+                            line: mapped.line,
+                            column: mapped.column,
                         });
                     }
                 }

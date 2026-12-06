@@ -1,0 +1,87 @@
+[
+  {
+    "id": "homograph-twitch-clips",
+    "kind": "rename",
+    "from": "TWITCH_\u0421lips",
+    "to": "TWITCH_Clips",
+    "reason": "Normalize Cyrillic U+0421 (С) to ASCII Latin C so Latin search matches"
+  },
+  {
+    "id": "homograph-domclick",
+    "kind": "rename",
+    "from": "Dom\u0421lick.ru",
+    "to": "DomClick.ru",
+    "reason": "Normalize Cyrillic U+0421 (С) to ASCII Latin C so Latin search matches"
+  },
+  {
+    "id": "homograph-snapchat",
+    "kind": "rename",
+    "from": "Snap\u0441hat",
+    "to": "Snapchat",
+    "reason": "Normalize Cyrillic U+0441 (с) to ASCII Latin c so Latin search matches"
+  },
+  {
+    "id": "redos-medium-link",
+    "kind": "replace",
+    "rule": "Medium",
+    "field": "link",
+    "find": "(?:[\\w-]+-)+",
+    "replace": "(?:[A-Za-z0-9_]+-+)+",
+    "reason": "Fix catastrophic ReDoS from hyphen inside [\\w-] followed by hyphen"
+  },
+  {
+    "id": "redos-vk-img-crop-blur",
+    "kind": "replaceAll",
+    "rule": "VK",
+    "field": "img",
+    "find": "(?:\\d+,?)+",
+    "replace": "\\d+(?:,\\d+)*",
+    "reason": "Fix catastrophic ReDoS from optional comma inside repeated digit group"
+  },
+  {
+    "id": "redos-vk-img-as",
+    "kind": "replace",
+    "rule": "VK",
+    "field": "img",
+    "find": "(?:(\\d+x\\d+),?)+",
+    "replace": "(\\d+x\\d+)(?:,(\\d+x\\d+))*",
+    "reason": "Fix catastrophic ReDoS from optional comma inside repeated WxH group"
+  },
+  {
+    "id": "redos-cloudinary-img",
+    "kind": "replace",
+    "rule": "[Cloudinary]",
+    "field": "img",
+    "find": "(?:(?:[eghloqrtuwxyz]|\\$\\w+|ar?|bo?|c[os]?|d(?:l|n|pr)?|fl?|if|pg)_[^,/]+,?)+",
+    "replace": "(?:[eghloqrtuwxyz]|\\$[A-Za-z0-9]+|ar?|bo?|c[os]?|d(?:l|n|pr)?|fl?|if|pg)_[^,/]+(?:,(?:[eghloqrtuwxyz]|\\$[A-Za-z0-9]+|ar?|bo?|c[os]?|d(?:l|n|pr)?|fl?|if|pg)_[^,/]+)*",
+    "reason": "Fix catastrophic ReDoS from optional comma and \\w matching '_' inside Cloudinary image transforms"
+  },
+  {
+    "id": "redos-cloudinary-video",
+    "kind": "replace",
+    "rule": "[Cloudinary]",
+    "field": "img",
+    "find": "(?:(?:[ghloqwxyr]|a[cfr]?|b[or]?|co?|d[lu]|eo?|fl?|s[op]|v[cs])_[^,/]+,?)+",
+    "replace": "(?:[ghloqwxyr]|a[cfr]?|b[or]?|co?|d[lu]|eo?|fl?|s[op]|v[cs])_[^,/]+(?:,(?:[ghloqwxyr]|a[cfr]?|b[or]?|co?|d[lu]|eo?|fl?|s[op]|v[cs])_[^,/]+)*",
+    "reason": "Fix catastrophic ReDoS from optional comma inside Cloudinary video transforms"
+  },
+  {
+    "id": "redos-eyecandy-img",
+    "kind": "replace",
+    "rule": "EyeCandy",
+    "field": "img",
+    "find": "([^/.]+)+",
+    "replace": "([^/.]+)",
+    "optional": true,
+    "reason": "Fix nested quantifier ReDoS in EyeCandy (present in full profile)"
+  },
+  {
+    "id": "bug-photo-sibnet-this-imgnum",
+    "kind": "replace",
+    "rule": "Photo.Sibnet.ru",
+    "field": "res",
+    "find": "this.albumArray.length<imgNum",
+    "replace": "this.albumArray.length<this.imgNum",
+    "reason": "Fix ReferenceError typo: imgNum -> this.imgNum (SPEC §2.5 / F15)"
+  }
+]

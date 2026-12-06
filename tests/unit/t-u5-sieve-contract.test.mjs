@@ -52,9 +52,8 @@ const SPEC_TABLE_3_GLOBALS = new Set([
 ]);
 
 // Known pre-existing upstream sieve rule bugs (typos in bundled sieve.json, not missing BAIM APIs).
-const KNOWN_UPSTREAM_BUGS = new Map([
-  ['Photo.Sibnet.ru:res', new Set(['imgNum'])], // typo: should be this.imgNum (F15)
-]);
+// Empty: Photo.Sibnet.ru:res -> imgNum was fixed by the §6.10 bundled-sieve hygiene patch (F15).
+const KNOWN_UPSTREAM_BUGS = new Map();
 
 const KNOWN_UPSTREAM_THIS_BUGS = new Map([
   ['1.org:url', new Set(['_1_org_'])], // res writes computed this['_1_org_'+id]
