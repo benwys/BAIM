@@ -60,7 +60,7 @@ Mozilla has stated that Firefox has no plan to remove MV2. A change would be ann
     "data_collection_permissions": { "required": ["none"] } } },
   "icons": { "48": "common/img/icon-48.png", "96": "common/img/icon-96.png", "128": "common/img/icon.png" },
   "browser_action": { "default_icon": "common/img/icon-18.png", "default_title": "__MSG_ACTION_TITLE__" },
-  "permissions": ["<all_urls>", "storage", "downloads", "menus", "alarms", "clipboardWrite"],
+  "permissions": ["<all_urls>", "storage", "downloads", "menus", "alarms", "clipboardWrite", "cookies"],
   "optional_permissions": ["history"],
   "incognito": "spanning",
   "background": { "page": "background/background.html", "persistent": true },
@@ -75,6 +75,13 @@ Permission rationale: `downloads` covers save, the core feature. `history` is op
 (port from the mod, P7). `notifications` is dropped because errors show as in-page toasts. `menus` covers the
 "ignore element", "Options" and site toggle items. `alarms` drives sieve update checks.
 `clipboardWrite` lets copy image and copy URL work outside the transient user activation window (`D29`).
+`cookies` is required by `downloads.download({ cookieStoreId })` (MDN). BAIM passes the tab's `cookieStoreId` so
+saving from a container tab uses that container's cookies (§6.4, N5, MD3). BAIM never reads or writes cookies itself. With
+`<all_urls>` already requested, it adds no new site access.
+
+**M1 staging:** the manifest above is the M1 *exit* state. Until M1-C (locale keys) and M1-D (icons) land, M1-A keeps
+the existing `common/img/icon.png` and `icon-18.png`, a literal `"name": "BAIM"` and the existing `__MSG_APP_DESCRIPTION__`, so
+`scripts/check.mjs` (manifest file references) stays green. Package M1-F switches to the final values (ROADMAP).
 
 ## 2. Target architecture
 
@@ -118,7 +125,7 @@ src/
   content/           classic scripts sharing one sandbox global; order matters (section 2.3)
     core/state.js core/cfg.js core/messaging.js core/i18n.js
     util/dom.js util/geometry.js util/clipboard.js
-    sieve/runtime.js sieve/find.js sieve/resolve.js
+    sieve/compat.js sieve/runtime.js sieve/find.js sieve/resolve.js   (compat.js = sieve globals, §2.5)
     popup/create.js popup/show.js popup/caption.js popup/toolbar.js popup/zoom.js popup/gallery.js popup/toast.js
     media/video.js
     actions/download.js actions/open.js actions/history.js
@@ -134,17 +141,16 @@ src/
 
 - **Load order** (manifest `js` array): `shared/ns.js`, `shared/url.js`, `shared/grants.js`, `shared/shortcuts.js`,
   `shared/filename.js`, `shared/sieve-index.js`, `shared/messages.js`, then `content/core/*` (state, cfg, i18n, messaging),
-  `content/util/*`, `content/sieve/*`, `content/popup/*` (create, show, caption, toolbar, zoom, gallery, toast),
+  `content/util/*`, `content/sieve/*` (compat, runtime, find, resolve), `content/popup/*` (create, show, caption, toolbar, zoom, gallery, toast),
   `content/media/video.js`, `content/actions/*`, `content/input/*`, `content/frames.js`, `content/preload.js`,
   `content/bridge.js`, and **`content/main.js` last**. Only `main.js` has side effects at load time (listeners, `hello`).
 - **One state object.** `content/core/state.js` creates `BAIM.pvi`, the Reborn `PVI` object, with every state field
   Reborn declares. Each later file *adds methods* with `Object.assign(BAIM.pvi, { … })`, and no file replaces another file's
   methods. Helpers that are not methods go into `BAIM.content.<area>`. All files start with `"use strict"` and an IIFE.
-- **Sieve compatibility (frozen):** rule JS runs with `this === BAIM.pvi`. Rules rely on these members:
-  `node`, `TRG`, `find`, `stack`, `DIV`, `CNT`, `HLP`, `resolve`, `x`, `y`, `state`, and ad-hoc caches set on `this`.
-  `$` keeps Reborn's semantics. **These names keep their Reborn semantics.** A unit test lists them (T-U5).
-- **The `cfg` object** stays a module-level reference that sieve code can read (`cfg.hz`, `cfg.keys`). It is
-  replaced as a whole when settings change.
+- **Sieve execution environment (frozen; §2.5).** Rule code is compiled with `Function`/`AsyncFunction`, so it sees
+  only the content sandbox's *global* scope, not IIFE locals. BAIM therefore defines a fixed set of sandbox globals in
+  `content/sieve/compat.js` and keeps the `this` object compatible. Everything else BAIM defines lives under `BAIM`.
+
 - **Lifecycle:** `main.js` exposes `init()`, `deinit()` and `reinit()`. `deinit` **removes every listener, observer,
   timer and Video.js player it created** (`D09`, `D13`, §g leaks). Lifecycle tests count listeners through a debug counter
   (`BAIM.debug.listenerCount()`, compiled in always; read-only).
@@ -168,6 +174,39 @@ src/
   Patches compare per key, and only `sieve` changes trigger a recompile (`D23`).
 - **Change fan-out:** after a `patch`, the background sends `{cmd:"prefs_changed", changed:[keys]}` to all tabs.
   Content applies runtime-only keys (`hz.lockedZoom`, `hz.galleryGridSize`) without `reinit`. Other keys trigger `reinit`.
+
+### 2.5 Sieve compatibility contract
+
+Evidence: a static scan of the bundled `src/data/sieve.json` (675 rules; acorn, free identifiers and `this.`/`that.` members, 2026-12-06).
+
+1. **`this`** is `BAIM.pvi`, which keeps every Reborn `PVI` field and method name. Members read by bundled rules include `node` (100 rules),
+   `TRG` (73), `find` (23), `CNT` (11), `stack` (7), `album` (5), `show`, `set`, `DIV`, `timers`, `CAP`, `fullZm`, `KEYS_TARGET`,
+   `styleAdded` and `prepareCaption`. More than 60 rules also store their own caches on `this` (`_flickr`, `_vkvideo_token_`, …).
+2. **Methods are patched at runtime by rules.** `[EXT]` wraps `show`, `set`, `reset`, `resetNode`, `wheeler`, `fzClickAct`,
+   `prepareCaption` and `switchToHiResInFZ`, and `REDDIT_media` wraps `find`. **BAIM's own code must call these methods through the object
+   (`BAIM.pvi.show(…)`) on every call, never through a captured local reference**, so the patches take effect.
+3. **Sandbox globals that rules read** (in Reborn they came from `common/app.js`):
+
+   | Global | Value in BAIM | Used by (bundled) |
+   |---|---|---|
+   | `cfg` | getter for the current settings in the Reborn shape (`cfg.hz.*`, `cfg.keys.*`, `cfg.app`). **Existing `hz`/`keys` key names are never renamed** | PIXIV, X.COM, INSTAGRAM_html, iNaturalist, [EXT] (`capWH`, `mediaVolume`, `keys.hz_open`) |
+   | `app` | `{ name: "BAIM", version }` (rules compare it with `"Imagus mod"`, so mod-only branches stay off, as in Reborn) | Postimages |
+   | `platform` | the string `"firefox"`, exactly as in Reborn (`platform.firefox` stays `undefined`, as in Reborn) | Postimages, Displate, BHPhotoVideo, [EXT] |
+   | `Port` | compatibility object: `send(msg)` forwards `{cmd:"open", url, nf}` to `open`. Any other `cmd` logs `[BAIM sieve] unsupported Port command` and returns `Promise<{error:"unsupported"}>`. `listen()` is a logged no-op | [EXT], Postimages (mod branch) |
+   | `catchEvent` | a plain object | [EXT] |
+   | `videojs` | defined by the injected Video.js (`tabs.executeScript` runs in the same sandbox) | [EXT] |
+   | `content` | Firefox-native page window (`content.XMLHttpRequest`). **Never shadowed** | Displate, BHPhotoVideo |
+   | `loadVideoJS` | **not defined** (Reborn did not define it, and [EXT] tests `typeof`) | [EXT] |
+
+4. **Sloppy mode.** Rule code is compiled without a `"use strict"` prefix. Bundled rules create implicit globals (`x`, `img`, `i`, `arr`,
+   `data`, `$data`, …; 18 rules), which land on the shared sandbox global. BAIM's own code must not read any global besides
+   `BAIM`, the table above and standard web/JS globals.
+5. **Arguments:** `to`/`url` functions get `$ = arguments` (match groups). `res` gets `$` with `$._` (page body), `$[0]` (URL), and so on,
+   as in Reborn. Throwing or returning invalid values follows §6.1.
+6. **Tests:** T-U5 checks (a) every `this.X`/`that.X` *read but not assigned* by a bundled rule is a declared `BAIM.pvi` member,
+   and (b) every free identifier *read but never assigned* in a bundled rule is a standard global or listed in table 3.
+   E2E: one fixture rule per global in table 3 (`cfg.hz.capWH`, `Port.send` open, `platform`, `app.name`) runs without errors, and one
+   fixture rule wraps `this.show` and observes the call.
 
 ## 3. Shared pure-module interfaces
 
@@ -268,7 +307,7 @@ Rules:
 
 ## 7. Feature catalogue and acceptance criteria
 
-IDs are referenced by the roadmap. "E2E" means testable with the Firefox harness and local fixtures. "Unit" means testable with Node on `src/shared/**`.
+IDs are referenced by the roadmap. Milestone names (M1, W1…W4) are never feature IDs; Mass Download rows are MD1–MD4. "E2E" means testable with the Firefox harness and local fixtures. "Unit" means testable with Node on `src/shared/**`.
 
 ### 7.1 Keep from Reborn (K) — must not regress
 
@@ -276,7 +315,7 @@ IDs are referenced by the roadmap. "E2E" means testable with the Firefox harness
 |---|---|---|
 | K1 | Hover a thumbnail or link to show the full image (img, `srcset`, CSS background, link to an image) | E2E: the existing harness scenarios pass, plus a CSS-background fixture |
 | K2 | Video and audio popups, with Video.js for HLS/DASH loaded on demand | E2E: WebM plays. A local HLS fixture (`.m3u8` + `.ts`) plays on a page without a strict CSP. `videojs` is injected once per frame, including after `reinit` |
-| K3 | Albums: next/previous, gallery grid (`A`), counter | E2E: existing album test. Wheel outside the open grid scrolls the page (MD fix) |
+| K3 | Albums: next/previous, gallery grid (`A`), counter | E2E: existing album test. After picking gallery item 2 on a sieve-resolved album, the popup still shows item 2 and the counter `2/3` 1 s later (verifier finding F2: a late `resolved` message at Reborn `content.js:3931` reset it to item 1). Wheel outside the open grid scrolls the page (MD fix) |
 | K4 | Full zoom with toolbar, pan, rotate, flip, fit modes | E2E: `Enter`/`Z` enters FZ, rotate `E` four times returns to `data-rotate="0"` (`D26`), and clicking outside closes FZ without following a link under the cursor |
 | K5 | Captions, toasts, copy URL, copy caption, copy image | E2E: copy URL puts the exact URL on the clipboard. Copy image of a cross-origin fixture without CORS headers succeeds (`D30`, MV2 content fetch). A toast appears only when the copy succeeded |
 | K6 | Save with folder tokens and sieve filename | E2E: `Ctrl+S` on the popup creates a download with the expected path. A missing parent link does not throw (`D12`) |
@@ -300,7 +339,7 @@ IDs are referenced by the roadmap. "E2E" means testable with the Firefox harness
 | P10 | Pixelated rendering above 100 % (`hz.pixelated`), from mod `#71` | E2E: at zoom >1 the image style has `image-rendering: pixelated`, and at ≤1 it does not |
 | P11 | Album jump step `hz.albumStep` (mod `#75`) | E2E: with step 2 on a 3-item album, the jump key goes from item 1 to item 3 |
 
-### 7.3 Mass Download (M), an optional isolated module (off by default)
+### 7.3 Mass Download (MD), an optional isolated module (off by default)
 
 Files: `src/mass-download/{content-scan.js, content-gallery.js, engine.mjs, filters.js, keys.js}`,
 `src/options/mass-download.{html,css,js}`. When `md.enabled` is false, nothing is injected and `md:*` requests return
@@ -312,19 +351,22 @@ cookieStoreId, incognito})`. No DNR and no `webRequest`.
 
 | ID | Feature | Acceptance |
 |---|---|---|
-| M1 | Module gate and bridge | E2E: with md off, `BAIM.bridge` exists but no `md` content globals do, and `md:start` returns `md_disabled` |
-| M2 | Gallery Save: checkboxes and "Select all / Save selected (N) / Save all" in grid `A`, localized | E2E: on the album fixture, selecting 2 of 3 and saving creates exactly 2 downloads in `md.saveDir` order. The buttons re-enable after a failure (MD-16) |
-| M3 | Download all media on the page (hotkey unbound by default and never `Ctrl+Q`; menu item) with filters (min size, excluded extensions and keywords, album mode `visible|current|all`) | E2E: a fixture with 3 images, 1 icon and 1 HTML link downloads 3 files. Unit: filters, `fileKey`, `mergeIntersectingGroups` |
-| M4 | Progress page with incremental DOM updates and cancel/retry; no polling when idle | E2E: the progress page shows counts that match the downloads and makes no network requests to media while idle |
+| MD1 | Module gate and bridge | E2E: with md off, `BAIM.bridge` exists but no `md` content globals do, and `md:start` returns `md_disabled` |
+| MD2 | Gallery Save: checkboxes and "Select all / Save selected (N) / Save all" in grid `A`, localized | E2E: on the album fixture, selecting 2 of 3 and saving creates exactly 2 downloads in `md.saveDir` order. The buttons re-enable after a failure (MD-16) |
+| MD3 | Download all media on the page (hotkey unbound by default and never `Ctrl+Q`; menu item) with filters (min size, excluded extensions and keywords, album mode `visible|current|all`) | E2E: a fixture with 3 images, 1 icon and 1 HTML link downloads 3 files. Unit: filters, `fileKey`, `mergeIntersectingGroups` |
+| MD4 | Progress page with incremental DOM updates and cancel/retry; no polling when idle | E2E: the progress page shows counts that match the downloads and makes no network requests to media while idle |
 
 ### 7.4 Fixes (F)
 
 The full list is the defect tables in `reborn.md` §5, `imagus-mod.md` §5 and `mass-download.md` §2.2. Disposition:
 
 - **M1 (platform and data safety):** `D01`, `D03`, `D05`, `D10`, `D18` (by design); `D02`, `D04`, `D06`, `D07`, `D08`, `D09`,
-  `D11`, `D12`, `D13`, `D16`, `D17`, `D19`, `D20`, `D21`, `D22`, `D25`, `D33`; mod scroll-delay `hideTime` guard and `fzClickAct`
+  `D11`, `D12`, `D13`, `D16`, `D17`, `D19`, `D20`, `D21` (by the `ready` gate), `D22`, `D25`, `D33`, `D37` (M1-C); verifier findings
+  **F2** (gallery pick reverts: a stale `resolved` reply for the same `TRG` must not call `album()` once the user has navigated; M1-A) and
+  **F3** (options first run with missing `grants`/`grantUrls` throws at Reborn `options.js:313`: the background guarantees arrays via
+  migration/defaults (M1-F), and options guards with `Array.isArray` (M1-C)); mod scroll-delay `hideTime` guard and `fzClickAct`
   `pdsp(e)`; MD core: `updatePrefs` mutex, `PVI.replace()` guard, album-chain isolation BT-01, grid-wheel fix, copy `copied` guard.
-- **W1:** `D23`, `D24`, `D26`, `D27`, `D28`, `D29`, `D30`, `D32`, `D34`, `D35` (remove), `D36`, `D37`, `D38`; MD-15 does not apply.
+- **W1:** `D23`, `D24`, `D26`, `D27`, `D28`, `D29`, `D30`, `D32`, `D34`, `D35` (remove), `D36`, `D38`; MD-15 does not apply.
 - **W2:** `D14` (through N8), `D31`.
 - **W4:** `D15` (spike S1).
 Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>` in the test title.
@@ -338,8 +380,8 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
 | N3 | Configurable shortcuts with modifiers, layout-safe matching, conflict warnings, reserved combo guard, numpad toggle, every action rebindable (album, media, zoom) | **Keep (W2)** | Unit: `shortcuts` cases including AZERTY `key="z"` → `Z`, Cyrillic `key="я" code="KeyZ"` → `Z`, `Ctrl+Q` reserved. E2E: rebinding flipH to `Shift+H` works, and the old key no longer acts |
 | N4 | Richer toolbar: zoom ±, flip H/V, fit cycle, info panel (type, dimensions, size from `Content-Length`, URL), plus existing close/save/open/copy/search/rotate | **Keep (W2)** | E2E: every button has a localized `title` and `aria-label` and performs the same action as its key. The info panel shows `640 × 360` and `image/png` for the fixture |
 | N5 | Filename templates (`hz.saveFilename`) and per-site folders (`saveRules`) | **Keep (W2)** | Unit: `expand` and sanitize cases. E2E: a rule `{host:"127.0.0.1", dir:"baim/{page_host}"}` saves into that folder |
-| N6 | Video: remembered volume, speed keys (`[`/`]`, reset `\`), loop toggle, wheel-to-volume option (Reborn `#161`) | **Keep (W3)**; **PiP dropped**, because Firefox has no `requestPictureInPicture()` API | E2E: set volume 0.3, close, open another video → 0.3. Speed key gives `playbackRate` 1.25 |
-| N7 | Slideshow in albums (key `S`, `hz.slideshowSec`) and preloading of ±N neighbours (`hz.preloadAlbum`) | **Keep (W3)**; the thumbnail strip is **deferred** because grid `A` covers it | E2E: slideshow at 1 s moves through 3 items in ≤3.5 s, and any key stops it. The neighbour image request is seen by the fixture server before navigation |
+| N6 | Video: remembered volume, speed keys (`[`/`]`, reset `\`), loop toggle, wheel-to-volume option (Reborn `#161`), **Picture-in-Picture** (toolbar button + `keys.pip`, unbound by default). The Picture-in-Picture web API shipped in Firefox 153 and is exposed to MV2 content scripts in 161 (verifier F10). Feature-detect with `document.pictureInPictureEnabled`, and hide the button below 153 (min version is 140). While PiP is active, hiding the popup must not pause, remove or dispose the video until `leavepictureinpicture` | **Keep (W3)** | E2E: set volume 0.3, close, open another video → 0.3. Speed key gives `playbackRate` 1.25. PiP action on the WebM fixture: either `enterpictureinpicture` fires on the popup video and the video keeps playing after mouse-out, or (if headless refuses) a localized error toast appears. Never an uncaught error |
+| N7 | Slideshow in albums (`keys.slideshow`, default `Shift+S`, because `S` is already `send`; `hz.slideshowSec`) and preloading of ±N neighbours (`hz.preloadAlbum`) | **Keep (W3)**; the thumbnail strip is **deferred** because grid `A` covers it | E2E: slideshow at 1 s moves through 3 items in ≤3.5 s, and any key stops it. Unit: `shortcuts.conflicts(defaults.keys)` is empty. The neighbour image request is seen by the fixture server before navigation |
 | N8 | Sieve update with diff preview that keeps local edits and local-only rules | **Keep (W2)**, needed for AMO compliance | Unit: `sieveMerge` matrix (unchanged→take remote; local edit→keep; both→conflict; local-only→kept; upstream removal of an unedited rule→removed). E2E: preview lists the changes, and Apply writes them |
 | N9 | Sieve tester (lite): enter a URL to see the matching rule(s), the `to`/`url` result for regex rules, and "needs page context" for JS rules | **Keep (W3)**; full JS execution is deferred because the options page CSP forbids eval | Unit: tester core on the bundled sieve. E2E: entering the fixture album URL shows `_BAIM_E2E` |
 | N10 | Themes: System/Light/Dark for options, popup chrome and Ace (CSS variables) | **Keep (W1)** | E2E: with `ui.theme="dark"`, the options body has `color-scheme: dark`. With `system`, it follows `prefers-color-scheme` |
@@ -361,20 +403,33 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
 
 ## 9. Test strategy
 
-- **Gates for every package:** `npm run -s check`, `npm run -s lint` (0 errors; warnings must not grow beyond the allow-list
-  `DANGEROUS_EVAL` ×N in `content/sieve/runtime.js`, `UNSAFE_VAR_ASSIGNMENT` in vendored libs, and the Android min-version warning),
+- **Gates for every package:** `npm run -s check`, `npm run -s lint` (0 errors, and warnings only from the allow-list below),
   `npm run -s test:unit`, `npm run -s test:e2e`.
+- **Lint warning allow-list.** The baseline has 24 warnings (web-ext 10.9, 2026-12-06), grouped by code and file:
+
+  | Warning (count in baseline) | Status |
+  |---|---|
+  | `UNSAFE_VAR_ASSIGNMENT` in `lib/**` (8: ace ×5, videojs_mod ×3) | permanent (vendored, untouched) |
+  | `DANGEROUS_EVAL` in `content/content.js` (2) | moves to `content/sieve/runtime.js` (max 2: `Function` and `AsyncFunction`). The Video.js `Function(code)()` warning disappears in M1-A |
+  | `KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION` (1), `ANDROID_INCOMPATIBLE_API` (any file) | permanent (Firefox desktop only) |
+  | `KEY_FIREFOX_UNSUPPORTED_BY_MIN_VERSION` (1) | removed by M1-A (`strict_min_version` 140) |
+  | `UNSUPPORTED_API` in `background/service.js` (3: `userScripts`, Chrome-only `downloads.onDeterminingFilename`) | removed by M1-A |
+  | `UNSAFE_VAR_ASSIGNMENT` in `options/options.js` (6) | tolerated until W1-C, which removes them (DOM building instead of `innerHTML`) |
+
+  Any other warning fails review. The Test package automates this as T-U13 (it runs `web-ext lint --output json` and compares with the table).
 - **Unit (Node `--test`, `tests/unit/**`):** a `loadShared(name)` helper evaluates `src/shared/*.js` in `node:vm` with an empty
   `globalThis` and returns `BAIM.lib.<name>`. Targets T-U1 grants, T-U2 url, T-U3 filename, T-U4 shortcuts, T-U5 the sieve `this`
-  contract (static scan of the bundled sieve for `this.<member>` ⊆ the documented list), T-U6 schema and migrations (fixtures: a Reborn
+  contract (§2.5 item 6: `this`/`that` members and free globals of the bundled sieve), T-U6 schema and migrations (fixtures: a Reborn
   v0 storage dump, a Reborn export, a mod export), T-U7 sieve index equivalence across the bundled sieve and 200 sample URLs,
   T-U8 sieve merge matrix, T-U9 locale parity, T-U10 async transform cases (`D31`), T-U11 manifest invariants (MV2, no
   `userScripts`, the content script order list is exactly §2.3), T-U12 every i18n key referenced in `src/**` (`_("KEY")`, `data-lng`, `__MSG_KEY__`) exists in `en` and `pl`.
 - **E2E (Firefox 161 harness, `tests/e2e/**`):** one subtest per acceptance row marked E2E, named with its ID (`K4`, `P5`, `D11` …).
   New fixtures: CSS-background, iframe (same-origin and cross-origin through a second loopback origin), strict-CSP page,
-  HLS, cross-origin image without CORS, a page with icons and HTML links (M3). Global assertions in every run: no uncaught
+  HLS, cross-origin image without CORS, a page with icons and HTML links (MD3). Global assertions in every run: no uncaught
   add-on errors in the console (existing smoke check), and no Options tab opened unless onboarding.
-- **Fresh-install test:** a profile without seeded storage. The bundled sieve must load, hover must work immediately, and onboarding must open once.
+- **Fresh-install test:** a profile with **no seeded `storage.local` and Firefox's default IndexedDB storage backend** (the
+  `extensions.webextensions.ExtensionStorageIDB.enabled=false` pref is *not* set). The bundled sieve must load, hover must work
+  immediately, onboarding must open once, and the options page must initialize with Save visible within 6 s (F3).
 - **Manual checklist** (`docs/MANUAL-TEST.md`, W1): real sites (Reddit, X, Pixiv, YouTube), private window, containers.
 
 ## 10. Risks
