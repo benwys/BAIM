@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-lng="ONBOARD_TITLE">Welcome to BAIM</title>
+	<link rel="icon" href="../common/img/icon-18.png">
+	<link rel="stylesheet" href="./onboarding.css">
+	<script src="./onboarding.js" defer></script>
+</head>
+<body>
+	<main class="container">
+		<header class="hero">
+			<img class="hero-icon" src="../common/img/icon-96.png" width="64" height="64" alt="" aria-hidden="true">
+			<div class="hero-text">
+				<h1 data-lng="ONBOARD_HEADING">Welcome to Born Again Imagus (BAIM)</h1>
+				<p class="subtitle" data-lng="ONBOARD_SUBTITLE">Hover over thumbnails and links to view full-size images and videos right away.</p>
+			</div>
+		</header>
+
+		<section class="card" aria-labelledby="activation-heading">
+			<h2 id="activation-heading" data-lng="ONBOARD_ACTIVATION_HEADING">Ready to use</h2>
+			<p data-lng="ONBOARD_ACTIVATION_DESC">BAIM works immediately after installation with no extra permissions required. Move your pointer over any thumbnail, image, or media link to enlarge it.</p>
+			<p class="tip" data-lng="ONBOARD_ACTIVATION_TIP">Hold Ctrl while hovering to temporarily pause popups, or click the BAIM toolbar icon to toggle it on or off for the current site.</p>
+		</section>
+
+		<section class="card" aria-labelledby="shortcuts-heading">
+			<h2 id="shortcuts-heading" data-lng="ONBOARD_SHORTCUTS_HEADING">Five essential shortcuts</h2>
+			<p class="section-intro" data-lng="ONBOARD_SHORTCUTS_INTRO">Press these keys while a popup is open:</p>
+			<ul class="shortcuts-list">
+				<li class="shortcut-item">
+					<span class="shortcut-keys"><kbd>Z</kbd> / <kbd>Enter</kbd></span>
+					<span class="shortcut-desc" data-lng="ONBOARD_SC_FULLZOOM">Toggle Full Zoom mode (pan, zoom, rotate, toolbar)</span>
+				</li>
+				<li class="shortcut-item">
+					<span class="shortcut-keys"><kbd>A</kbd></span>
+					<span class="shortcut-desc" data-lng="ONBOARD_SC_GALLERY">Open the album gallery grid</span>
+				</li>
+				<li class="shortcut-item">
+					<span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>S</kbd></span>
+					<span class="shortcut-desc" data-lng="ONBOARD_SC_SAVE">Save the current image or video</span>
+				</li>
+				<li class="shortcut-item">
+					<span class="shortcut-keys"><kbd>O</kbd></span>
+					<span class="shortcut-desc" data-lng="ONBOARD_SC_OPEN">Open media in a new tab</span>
+				</li>
+				<li class="shortcut-item">
+					<span class="shortcut-keys"><kbd>I</kbd></span>
+					<span class="shortcut-desc" data-lng="ONBOARD_SC_COPY">Copy image to clipboard</span>
+				</li>
+			</ul>
+		</section>
+
+		<section class="card" aria-labelledby="consent-heading">
+			<h2 id="consent-heading" data-lng="ONBOARD_CONSENT_HEADING">Sieve rule updates</h2>
+			<p id="consent-desc" data-lng="ONBOARD_CONSENT_DESC">BAIM includes a bundled set of site rules (sieve) that works completely offline. If you opt in below, BAIM can check the configured repository for rule updates and notify you. Remote rules are never applied without your confirmation in a diff preview.</p>
+			<div class="consent-control">
+				<input type="checkbox" id="tls_sieveConsent" name="tls_sieveConsent" aria-describedby="consent-desc">
+				<label for="tls_sieveConsent" data-lng="ONBOARD_CONSENT_LABEL">Allow BAIM to check for remote sieve rule updates</label>
+			</div>
+			<p id="consent-status" class="status" role="status" aria-live="polite"></p>
+		</section>
+
+		<footer class="actions">
+			<a id="open_options" class="btn-primary" href="./options.html" data-lng="ONBOARD_OPEN_OPTIONS">Open Options</a>
+			<p class="options-hint" data-lng="ONBOARD_OPTIONS_HINT">Customize activation, shortcuts, themes, and site rules at any time.</p>
+		</footer>
+	</main>
+</body>
+</html>

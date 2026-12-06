@@ -1,0 +1,63 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="BAIM icon">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#222e59"/>
+      <stop offset="100%" stop-color="#11172e"/>
+    </linearGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7c93d6"/>
+      <stop offset="100%" stop-color="#455894"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#1d4ed8"/>
+      <stop offset="55%" stop-color="#0ea5e9"/>
+      <stop offset="100%" stop-color="#38bdf8"/>
+    </linearGradient>
+    <linearGradient id="flame" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#f97316"/>
+      <stop offset="100%" stop-color="#fbbf24"/>
+    </linearGradient>
+    <linearGradient id="peakFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dbeafe"/>
+    </linearGradient>
+    <linearGradient id="peakBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="100%" stop-color="#7dd3fc"/>
+    </linearGradient>
+    <clipPath id="cardClip">
+      <rect x="44" y="21" width="62" height="54" rx="7"/>
+    </clipPath>
+  </defs>
+
+  <!-- Outer rounded-square badge with visible rim for light and dark surfaces -->
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#bg)" stroke="url(#rim)" stroke-width="4"/>
+
+  <!-- Subtle diagonal hover-zoom guide rays connecting thumbnail to expanded popup -->
+  <path d="M22 76 L41 26" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 5" opacity="0.55"/>
+  <path d="M51 106 L104 78" stroke="#fb923c" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="5 5" opacity="0.7"/>
+
+  <!-- Small source thumbnail at bottom-left -->
+  <rect x="19" y="75" width="33" height="33" rx="7" fill="#1e3a6d" stroke="#38bdf8" stroke-width="3.5"/>
+  <path d="M24 102 L32 91 L38 97 L43 92 L48 102 Z" fill="#7dd3fc" opacity="0.85"/>
+  <circle cx="42" cy="84" r="3" fill="#fbbf24"/>
+
+  <!-- Soft shadow beneath expanded image card -->
+  <rect x="41" y="22" width="68" height="60" rx="11" fill="#090d1f" opacity="0.55"/>
+
+  <!-- Enlarged image frame (popped out up-right) -->
+  <rect x="40" y="17" width="70" height="62" rx="11" fill="#ffffff"/>
+  <g clip-path="url(#cardClip)">
+    <rect x="44" y="21" width="62" height="54" fill="url(#sky)"/>
+    <!-- Warm rising sun -->
+    <circle cx="89" cy="37" r="9.5" fill="url(#flame)"/>
+    <!-- Back mountain peak -->
+    <path d="M70 76 L88 49 L109 76 Z" fill="url(#peakBack)"/>
+    <!-- Front mountain peak -->
+    <path d="M41 76 L64 41 L89 76 Z" fill="url(#peakFront)"/>
+  </g>
+
+  <!-- Vibrant phoenix-orange expand badge (diagonal arrow) at bottom-right -->
+  <circle cx="94" cy="95" r="15" fill="url(#flame)" stroke="#131933" stroke-width="3.5"/>
+  <path d="M88 101 L99 90 M91 90 L99 90 L99 98" fill="none" stroke="#11172e" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
