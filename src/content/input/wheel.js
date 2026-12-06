@@ -32,7 +32,7 @@
                 runtime.mouse.savePointerPos(e);
             }
             PVI.freeze = true;
-            win.addEventListener("mousemove", PVI.mover, true);
+            runtime.lifecycle.listen(win, "mousemove", PVI.mover, true);
         },
 
         shouldScroll: function (e, target) {
@@ -109,8 +109,8 @@
                 PVI.gallery(2);
                 return;
 
-            } else if (PVI.galleryState === 2 && PVI.GLR.contains(target) && !e.altKey) {
-                // scroll over gallery
+            } else if (PVI.galleryState === 2) {
+                // The grid and the page keep their normal scrolling while the grid is open.
                 return;
 
             } else if (isScroll && PVI.TRG.IMGS_album) {
@@ -128,8 +128,8 @@
                             rawDelta = e.deltaY || -e.wheelDelta || 0;
                         }
                         runtime.state.albumDeltaAccum += rawDelta;
-                        clearTimeout(runtime.state.albumDeltaTimer);
-                        runtime.state.albumDeltaTimer = setTimeout(() => runtime.state.albumDeltaAccum = 0, 200);
+                        runtime.lifecycle.cancelTimer(runtime.state.albumDeltaTimer);
+                        runtime.state.albumDeltaTimer = runtime.lifecycle.timeout(() => runtime.state.albumDeltaAccum = 0, 200);
                         if (Math.abs(runtime.state.albumDeltaAccum) >= 80) {
                             PVI.album(runtime.state.albumDeltaAccum > 0 ? 1 : -1, true);
                             runtime.state.albumDeltaAccum = 0;
@@ -154,7 +154,7 @@
                     if (runtime.cfg.current.hz.smoothScroll) {
                         runtime.state.wheelDeltaAccum += (e.deltaY || -e.wheelDelta || 0);
                         if (!runtime.state.wheelRAF) {
-                            runtime.state.wheelRAF = requestAnimationFrame(runtime.wheel.applyAccumulatedZoom);
+                            runtime.state.wheelRAF = runtime.lifecycle.animationFrame(runtime.wheel.applyAccumulatedZoom);
                         }
                     } else {
                         PVI.resize((e.deltaY || -e.wheelDelta) > 0 ? "-" : "+", xy_img);

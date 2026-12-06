@@ -1,35 +1,35 @@
 import { sendTabMessage } from "./tabs.mjs";
 
+function createMenu(details) {
+    return new Promise((resolve, reject) => {
+        browser.menus.create(details, () => {
+            const error = browser.runtime.lastError;
+            if (error) reject(new Error(error.message));
+            else resolve();
+        });
+    });
+}
+
 let ignoreEnabled;
 export async function updateMenus(enabled) {
     if (ignoreEnabled === enabled) return;
+    await browser.menus.remove("ignore-element").catch(() => {});
     if (enabled) {
-        await browser.menus.remove("ignore-element").catch(() => {});
-        await new Promise((resolve, reject) => {
-            browser.menus.create({
-                id: "ignore-element",
-                title: browser.i18n.getMessage("IGNORE_ELEMENT"),
-                contexts: ["page", "link", "image", "video", "audio", "editable"],
-            }, () => {
-                const error = browser.runtime.lastError;
-                if (error) reject(new Error(error.message));
-                else resolve();
-            });
+        await createMenu({
+            id: "ignore-element",
+            title: browser.i18n.getMessage("IGNORE_ELEMENT"),
+            contexts: ["page", "link", "image", "video", "audio", "editable"],
         });
-    } else {
-        await browser.menus.remove("ignore-element").catch(() => {});
     }
     ignoreEnabled = enabled;
 }
 
-export function installMenus() {
-    chrome.menus.create({
+export async function installMenus() {
+    await browser.menus.remove("open-options").catch(() => {});
+    await createMenu({
         id: "open-options",
         title: browser.i18n.getMessage("OPTIONS"),
         contexts: ["browser_action"],
-    }, () => {
-        const error = chrome.runtime.lastError;
-        if (error && !/duplicate/i.test(error.message)) console.error("[BAIM] Could not create options menu", error);
     });
 }
 

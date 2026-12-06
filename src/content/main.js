@@ -3,133 +3,215 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
     const { win, doc } = runtime.state;
+    const listeners = new Map();
+    const timers = new Set();
+    const frames = new Set();
+
+    function captureOf(options) {
+        return typeof options === "boolean" ? options : !!options?.capture;
+    }
+
+    function listen(target, type, handler, options) {
+        const capture = captureOf(options);
+        let entries = listeners.get(target);
+        if (!entries) listeners.set(target, entries = []);
+        if (!entries.some(entry => entry.type === type && entry.handler === handler && entry.capture === capture)) {
+            target.addEventListener(type, handler, options);
+            entries.push({ type, handler, capture });
+        }
+    }
+
+    function unlisten(target, type, handler, options) {
+        const capture = captureOf(options);
+        target?.removeEventListener(type, handler, capture);
+        const entries = listeners.get(target);
+        const index = entries?.findIndex(entry => entry.type === type && entry.handler === handler && entry.capture === capture);
+        if (index >= 0) entries.splice(index, 1);
+        if (!entries?.length) listeners.delete(target);
+    }
+
+    function timeout(callback, delay, ...args) {
+        const id = win.setTimeout(() => {
+            timers.delete(id);
+            callback(...args);
+        }, delay);
+        timers.add(id);
+        return id;
+    }
+
+    function interval(callback, delay) {
+        const id = win.setInterval(callback, delay);
+        timers.add(id);
+        return id;
+    }
+
+    function cancelTimer(id) {
+        win.clearTimeout(id);
+        timers.delete(id);
+    }
+
+    function animationFrame(callback) {
+        const id = win.requestAnimationFrame(time => {
+            frames.delete(id);
+            callback(time);
+        });
+        frames.add(id);
+        return id;
+    }
+
+    function cancelFrame(id) {
+        win.cancelAnimationFrame(id);
+        frames.delete(id);
+    }
+
+    const fullZoomClick = event => PVI.fzClickAct(event);
+
+    function observeAttributes() {
+        PVI.mutObserver = new MutationObserver(mutations => {
+            for (const mutation of mutations) {
+                const { target, attributeName, oldValue } = mutation;
+                if (target !== PVI.TRG) {
+                    if (!PVI.TRG || !target.contains(PVI.TRG) && !PVI.TRG.contains(target)) {
+                        PVI.attrObserver(target, attributeName === "style", oldValue || "");
+                    }
+                    continue;
+                }
+                if (attributeName === "style") {
+                    const image = target.style.backgroundImage;
+                    if (!image || oldValue?.includes(image)) continue;
+                } else if (!target.getAttribute(attributeName)) {
+                    continue;
+                }
+                PVI.nodeToReset = target;
+            }
+        });
+        PVI.mutObserverConf = { attributes: true, attributeOldValue: true, attributeFilter: ["href", "src", "style", "alt", "title"] };
+    }
+
+    function init(settings) {
+        if (!settings) return;
+        const cfg = runtime.cfg.current = { ...settings.prefs, app: settings.app, messages: settings.messages };
+        Object.assign(runtime.cfg.app, settings.app);
+        runtime.cfg.elementGrants = BAIM.lib.grants.compile(cfg.grantUrls);
+        for (const error of runtime.cfg.elementGrants.errors) console.warn("[BAIM] Ignoring invalid media grant", error);
+        PVI.iFrame = !settings.isTop;
+        PVI.setState(settings.enabled ? 0 : -1, true);
+        PVI.freeze = !cfg.hz.deactivate;
+        cfg._freezeTriggerEventKey = cfg.hz.actTrigger.toLowerCase() + "Key";
+        PVI.convertSieveRegexes();
+        runtime.bridge.prefsChanged();
+
+        if (!cfg.hz.deactivate && cfg.hz.actTrigger === "0") {
+            PVI.initOnMouseMoveEnd();
+            return;
+        }
+        runtime.geometry.viewportDimensions();
+        observeAttributes();
+        listen(win, "keydown", PVI.key_action, !PVI.iFrame);
+        listen(doc, "wheel", PVI.onPageScroll, { capture: true, passive: true });
+        if (!PVI.iFrame) listen(doc.documentElement, "mouseleave", PVI.m_leave);
+        listen(doc, "visibilitychange", PVI.onVisibilityChange, true);
+        listen(win, "contextmenu", runtime.mouse.onContextMenu, true);
+        listen(win, "mouseover", PVI.m_over, true);
+        listen(win, "mousedown", runtime.mouse.onMouseDown, true);
+        listen(win, "mouseup", runtime.mouse.releaseFreeze, true);
+        listen(win, "dragend", runtime.mouse.releaseFreeze, true);
+        if (!PVI.iFrame) listen(win, "resize", PVI.onWinResize);
+        if (doc.body) doc.body.IMGS_c = true;
+        if (PVI.state >= 0) {
+            PVI.create();
+            if (cfg.hz.preload === 3) PVI.preload();
+        }
+        PVI.initOnMouseMoveEnd(PVI.state >= 0 && !!PVI.capturedMoveEvent);
+    }
+
+    function deinit() {
+        try {
+            PVI.reset(undefined, undefined, false);
+            PVI.resetAllNodes();
+        } catch (error) {
+            console.warn("[BAIM] Could not reset hover state", error);
+        }
+        runtime.mouse.restoreCursor();
+        if (PVI.TRG && PVI.lastTRGStyle.outline !== null) PVI.TRG.style.outline = PVI.lastTRGStyle.outline;
+        PVI.lastTRGStyle = { cursor: null, outline: null };
+        PVI.preload(false);
+        PVI.mutObserver?.disconnect();
+        PVI.mutObserver = null;
+        for (const [target, entries] of listeners) {
+            for (const { type, handler, capture } of entries) target.removeEventListener(type, handler, capture);
+            if (target instanceof ShadowRoot) delete target.host.IMGS_m_over;
+        }
+        listeners.clear();
+        for (const id of timers) win.clearTimeout(id);
+        timers.clear();
+        for (const id of frames) win.cancelAnimationFrame(id);
+        frames.clear();
+
+        try {
+            PVI.PLAYER?.dispose();
+        } catch (error) {
+            console.warn("[BAIM] Could not dispose the video player", error);
+        }
+        PVI.ROOT?.remove();
+        PVI.resetExtension();
+        PVI.ROOT = PVI.BOX = PVI.DIV = PVI.HVR = PVI.CNT = PVI.VID = PVI.VIDEOJS = PVI.IMG = PVI.CAP =
+            PVI.CAP_TIME = PVI.TBAR = PVI.GLR = PVI.MSG = PVI.LDR = PVI.TRG = PVI.interlacer = null;
+        PVI.PLAYER = PVI.onVideojsReady = null;
+        PVI.videojsLoading = PVI.fullZm = PVI.fireHide = PVI.keyup_freeze_on = false;
+        PVI.lastScrollTRG = PVI.nodeToReset = PVI.node = PVI.contextEvent = null;
+        PVI.pauseIsDown = 0;
+        PVI.frameId = undefined;
+        PVI.state = null;
+        PVI.galleryState = 0;
+        PVI.timers = {};
+        PVI.stack = {};
+        PVI.resolving = [];
+        runtime.resolve.resetChains();
+        runtime.state.wheelRAF = runtime.state.albumDeltaTimer = runtime.state.mdownstart = null;
+        runtime.state.wheelDeltaAccum = runtime.state.albumDeltaAccum = 0;
+        runtime.cfg.current = undefined;
+        runtime.bridge.galleryChanged();
+    }
+
+    function reinit() {
+        return runtime.cfg.refresh();
+    }
+
+    runtime.lifecycle = { init, deinit, reinit, listen, unlisten, timeout, interval, cancelTimer, animationFrame, cancelFrame, fullZoomClick };
+    BAIM.debug ??= {};
+    Object.defineProperty(BAIM.debug, "listenerCount", {
+        value: () => [...listeners.values()].reduce((total, entries) => total + entries.length, 0),
+    });
 
     Object.assign(PVI, {
-        init: function (e, deinit) {
-            if (deinit) {
-                PVI.reset();
-                PVI.setState(0, true);
-                PVI.PLAYER?.dispose();
-                PVI.PLAYER = null;
-                PVI.videojsLoading = false;
-                if (PVI.ROOT) {
-                    PVI.ROOT.remove();
-                    PVI.ROOT = PVI.BOX = PVI.DIV = PVI.HVR = PVI.CNT = PVI.VID = PVI.VIDEOJS = PVI.IMG = PVI.CAP = PVI.TRG = PVI.interlacer = null;
-                }
-                PVI.lastScrollTRG = null;
-            } else {
-                if (e) PVI.iFrame = !e.isTop;
-
-                if (e !== undefined) {
-                    if (!e) {
-                        PVI.initOnMouseMoveEnd();
-                        return;
-                    }
-                    runtime.cfg.current = { ...e.prefs, app: e.app, messages: e.messages };
-                    Object.assign(runtime.cfg.app, e.app);
-                    if (!runtime.cfg.current.hz.deactivate && runtime.cfg.current.hz.actTrigger === "0") {
-                        PVI.initOnMouseMoveEnd();
-                        return;
-                    }
-                    if (!e.enabled) PVI.setState(-1, true);
-                    PVI.freeze = !runtime.cfg.current.hz.deactivate;
-                    runtime.cfg.current._freezeTriggerEventKey = runtime.cfg.current.hz.actTrigger.toLowerCase() + "Key";
-                    PVI.convertSieveRegexes();
-                    var pageLoaded = function () {
-                        doc.removeEventListener("DOMContentLoaded", pageLoaded);
-                        if (doc.body) doc.body.IMGS_c = true;
-                        if (runtime.cfg.current.hz.preload === 3) PVI.preload();
-                        PVI.create();
-                    };
-                    if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", pageLoaded);
-                    else pageLoaded();
-                } else if (!runtime.cfg.current?.sieve) {
-                    PVI.initOnMouseMoveEnd();
-                    return;
-                }
-                runtime.geometry.viewportDimensions();
-            }
-            e = (deinit ? "remove" : "add") + "EventListener";
-            win[e]("keydown", PVI.key_action, { capture: !PVI.iFrame });
-            doc[e]("wheel", PVI.onPageScroll, { capture: true, passive: true });
-            if (!PVI.iFrame) doc.documentElement[e]("mouseleave", PVI.m_leave, false);
-            doc[e]("visibilitychange", PVI.onVisibilityChange, true);
-            win[e]("contextmenu", runtime.mouse.onContextMenu, true);
-            win[e]("mouseover", PVI.m_over, true);
-            win[e]("mousedown", runtime.mouse.onMouseDown, true);
-            win[e]("mouseup", runtime.mouse.releaseFreeze, true);
-            win[e]("dragend", runtime.mouse.releaseFreeze, true);
-            if (!PVI.iFrame) win[e]("resize", PVI.onWinResize);
-            PVI.initOnMouseMoveEnd(!!PVI.capturedMoveEvent);
-            if (!win.MutationObserver) {
-                PVI.attrObserver = null;
-                return;
-            }
-            PVI.onAttrChange = null;
-            if (PVI.mutObserver) {
-                PVI.mutObserver.disconnect();
-                PVI.mutObserver = null;
-            }
-            if (deinit) return;
-
-            PVI.mutObserver = new win.MutationObserver(function (muts) {
-                var i = muts.length;
-                while (i--) {
-                    var m = muts[i];
-                    var trg = m.target;
-                    var attr = m.attributeName;
-                    notTRG: if (trg !== PVI.TRG) {
-                        if (PVI.TRG) if (trg.contains(PVI.TRG) || PVI.TRG.contains(trg)) break notTRG;
-                        PVI.attrObserver(trg, attr === "style", m.oldValue);
-                        continue;
-                    }
-                    if (attr === "title" || attr === "alt") {
-                        if (trg[attr] === "") continue;
-                    } else if (attr === "style") {
-                        var bgImg = trg.style.backgroundImage;
-                        if (!bgImg) continue;
-                        if (m.oldValue.indexOf(bgImg) !== -1) continue;
-                    }
-                    PVI.nodeToReset = trg;
-                }
-            });
-            PVI.mutObserverConf = { attributes: true, attributeOldValue: true, attributeFilter: ["href", "src", "style", "alt", "title"] };
+        init(settings, remove) {
+            if (remove) deinit();
+            else init(settings);
         },
-
-        onInitMouseMove: function (e) {
-            if (PVI.state < 0) return;
-            if (PVI.capturedMoveEvent) {
-                PVI.capturedMoveEvent = e;
-                return;
-            }
-            PVI.capturedMoveEvent = e;
-            Port.listen(PVI.onMessage);
-            runtime.messaging.send({ cmd: "hello" }, PVI.onMessage);
+        onInitMouseMove(event) {
+            PVI.capturedMoveEvent = event;
         },
-
-        initOnMouseMoveEnd: function (triggerMouseover) {
-            window.removeEventListener("mousemove", PVI.onInitMouseMove, true);
-            if (runtime.cfg.current && triggerMouseover && (!PVI.x || PVI.state !== null)) PVI.m_over(PVI.capturedMoveEvent);
-            delete PVI.capturedMoveEvent;
+        initOnMouseMoveEnd(triggerMouseover) {
+            unlisten(win, "mousemove", PVI.onInitMouseMove, true);
+            const event = PVI.capturedMoveEvent;
+            PVI.capturedMoveEvent = null;
+            if (triggerMouseover && event) PVI.m_over(event);
         },
     });
 
-    if (!doc || doc instanceof win.HTMLDocument === false) return;
-    var imgDoc = doc.images && doc.images.length === 1 && doc.images[0];
-    if (imgDoc && imgDoc.parentNode === doc.body && imgDoc.src === win.location.href) return;
+    if (!(doc instanceof win.HTMLDocument)) return;
+    const image = doc.images.length === 1 && doc.images[0];
+    if (image && image.parentNode === doc.body && image.src === win.location.href) return;
 
-    // handle direct video links
-    if (doc.body?.children?.length < 5 && doc.body?.children[0]?.localName === 'video' && doc.body.children[0].currentSrc === win.location.href) {
-        // get time position from hash in case the video is opened from Imagus
+    const video = doc.body?.firstElementChild;
+    if (doc.body?.children.length < 5 && video?.localName === "video" && video.currentSrc === win.location.href) {
         const time = /imagus_time=(\d+)/.exec(win.location.hash);
-        if (time) {
-            const video = doc.body.children[0];
-            video.currentTime = parseInt(time[1], 10);
-        }
+        if (time) video.currentTime = Number(time[1]);
         return;
     }
 
     browser.runtime.onMessage.addListener(runtime.messaging.receive);
-    window.addEventListener("mousemove", PVI.onInitMouseMove, true);
-    runtime.cfg.refresh().catch(error => console.error("[BAIM] Content initialization failed", error));
+    listen(win, "mousemove", PVI.onInitMouseMove, true);
+    reinit().catch(error => console.error("[BAIM] Content initialization failed", error));
 })();

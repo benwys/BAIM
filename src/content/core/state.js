@@ -41,7 +41,6 @@
         rgxHash: /#(?![?!].).*/,
         rgxIsSVG: /\.svgz?$/i,
         frameToken: crypto.getRandomValues(new Uint32Array(2)).join("."),
-        settingsRequest: undefined,
         RESIZE_MODE: {
             FIT:      "fit",
             ORIG:     "orig",
@@ -62,6 +61,7 @@
         stack: {},
         timers: {},
         resolving: [],
+        res: undefined,
         lastTRGStyle: { cursor: null, outline: null },
         iFrame: undefined,
         state: null,

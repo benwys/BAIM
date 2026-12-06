@@ -63,13 +63,13 @@
 
         flash_caption: function () {
             PVI.timers.pileflicker = 0;
-            PVI.timers.pile_flash = setInterval(PVI.flick_caption, 150);
+            PVI.timers.pile_flash = runtime.lifecycle.interval(PVI.flick_caption, 150);
         },
 
         flick_caption: function () {
             if (PVI.timers.pileflicker++ >= runtime.cfg.current.hz.capFlashCount * 2) {
                 PVI.timers.pileflicker = null;
-                clearInterval(PVI.timers.pile_flash);
+                runtime.lifecycle.cancelTimer(PVI.timers.pile_flash);
                 return;
             }
             var s = PVI.CAP.firstChild.style;
@@ -103,8 +103,8 @@
                     h.display = "inline-block";
                     if (runtime.cfg.current.hz.capFlashCount) {
                         if (runtime.cfg.current.hz.capFlashCount > 5) runtime.cfg.current.hz.capFlashCount = 5;
-                        clearTimeout(PVI.timers.pile_flash);
-                        PVI.timers.pile_flash = setTimeout(PVI.flash_caption, PVI.anim.maxDelay);
+                        runtime.lifecycle.cancelTimer(PVI.timers.pile_flash);
+                        PVI.timers.pile_flash = runtime.lifecycle.timeout(PVI.flash_caption, PVI.anim.maxDelay);
                     }
                 }
             if (PVI.CNT !== PVI.IFR) {

@@ -6,9 +6,9 @@
 
     function transitionOnce() {
         if (!PVI.DIV) return;
-        clearTimeout(PVI.timers.transitionOnce);
+        runtime.lifecycle.cancelTimer(PVI.timers.transitionOnce);
         PVI.DIV.classList.add("transition-all");
-        PVI.timers.transitionOnce = setTimeout(() => PVI.DIV.classList.remove("transition-all"), 100);
+        PVI.timers.transitionOnce = runtime.lifecycle.timeout(() => PVI.DIV.classList.remove("transition-all"), 100);
     }
 
     Object.assign(runtime.show, { transitionOnce });
@@ -42,7 +42,7 @@
                 runtime.geometry.viewportDimensions();
                 if (PVI.state < 3 || PVI.LDR_msg) {
                     PVI.LDR_msg = null;
-                    win.addEventListener("wheel", PVI.onWheel, { capture: true, passive: false });
+                    runtime.lifecycle.listen(win, "wheel", PVI.onWheel, { capture: true, passive: false });
                 }
                 if (msg === true) {
                     PVI.BOX = PVI.DIV;
@@ -69,7 +69,7 @@
                 PVI.setState(PVI.BOX === PVI.LDR ? 3 : 4);
 
                 if (runtime.cfg.current.hz.fzDefault && PVI.state === 4) {
-                    win.requestAnimationFrame(PVI.fzEnable);
+                    runtime.lifecycle.animationFrame(() => PVI.fzEnable());
                 }
                 PVI.DIV.classList.toggle("album", !!PVI.TRG.IMGS_album);
             }
@@ -255,7 +255,7 @@
                 });
                 return;
             }
-            clearInterval(PVI.timers.onReady);
+            runtime.lifecycle.cancelTimer(PVI.timers.onReady);
             PVI.create();
             PVI.DIV.classList.remove("video1", "video2");
             if (Array.isArray(src)) {
@@ -308,10 +308,10 @@
                 svg.onerror = PVI.content_onerror;
                 svg.src = src;
                 svg.counter = 0;
-                PVI.timers.onReady = setInterval(function () {
+                PVI.timers.onReady = runtime.lifecycle.interval(function () {
                     if (svg.width || svg.counter++ > 300) {
                         var ratio = svg.width / svg.height;
-                        clearInterval(PVI.timers.onReady);
+                        runtime.lifecycle.cancelTimer(PVI.timers.onReady);
                         doc.body.removeChild(svg);
                         if (ratio) {
                             // PVI.stack[src] = [win.screen.width, Math.round(win.screen.width / ratio)];
@@ -336,12 +336,12 @@
                 return;
             }
             if (showLoader) PVI.show("load");
-            PVI.timers.onReady = setInterval(PVI.content_onready, PVI.CNT === PVI.IMG ? 100 : 300);
+            PVI.timers.onReady = runtime.lifecycle.interval(PVI.content_onready, PVI.CNT === PVI.IMG ? 100 : 300);
         },
 
         content_onready: function () {
             if (!PVI.CNT || !PVI.fireHide) {
-                clearInterval(PVI.timers.onReady);
+                runtime.lifecycle.cancelTimer(PVI.timers.onReady);
                 if (!PVI.fireHide) PVI.reset();
                 return;
             }
@@ -351,12 +351,12 @@
                 PVI.DIV.classList.add(PVI.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1");
 
             } else if (!PVI.IMG.naturalWidth) return;
-            clearInterval(PVI.timers.onReady);
+            runtime.lifecycle.cancelTimer(PVI.timers.onReady);
             PVI.assign_src();
         },
 
         content_onerror: function (e) {
-            clearInterval(PVI.timers.onReady);
+            runtime.lifecycle.cancelTimer(PVI.timers.onReady);
             if (!PVI.TRG || (this !== PVI.CNT && this !== PVI.PLAYER)) return;
             var src_left;
             var t = PVI.TRG;
@@ -464,7 +464,7 @@
             PVI.HD_cursor(PVI.TRG.IMGS_HD !== false);
             if (runtime.cfg.current.hz.history) PVI.history();
             if (!PVI.fullZm && PVI.anim.maxDelay && PVI.TRG.IMGS_album)
-                PVI.timers.no_anim_in_album = setTimeout(function () {
+                PVI.timers.no_anim_in_album = runtime.lifecycle.timeout(function () {
                     PVI.DIV.style.transition = PVI.anim.css;
                 }, 100);
         },
@@ -475,7 +475,7 @@
             if (PVI.iFrame) {
                 runtime.messaging.send({ cmd: "from_frame", hide: true });
                 return;
-            } else win.removeEventListener("mousemove", PVI.m_move, true);
+            } else runtime.lifecycle.unlisten(win, "mousemove", PVI.m_move, true);
             if (PVI.state < 3 || PVI.LDR_msg || PVI.state === null) {
                 if (PVI.state >= 2) PVI.reset();
                 return;
@@ -488,32 +488,35 @@
             PVI.setState(2);
             PVI.LDR.classList.remove("show");
             PVI.DIV.classList.remove("show");
-            PVI.timers.anim_end = setTimeout(PVI.reset, PVI.anim.maxDelay, null, e.relatedTarget);
+            PVI.timers.anim_end = runtime.lifecycle.timeout(() => PVI.reset(null, e.relatedTarget), PVI.anim.maxDelay);
         },
 
         reset: function (preventImmediateHover, target, buble = true) {
             if (!PVI.DIV) return;
             if (PVI.iFrame && buble) runtime.messaging.send({ cmd: "from_frame", reset: true });
-            if (PVI.state > 0) win.removeEventListener("mousemove", PVI.m_move, true);
+            if (PVI.state > 0) runtime.lifecycle.unlisten(win, "mousemove", PVI.m_move, true);
             PVI.node = null;
             PVI.LDR_msg = null;
-            win.removeEventListener("wheel", PVI.onWheel, true);
+            runtime.lifecycle.unlisten(win, "wheel", PVI.onWheel, true);
 
             if (runtime.state.wheelRAF) {
-                cancelAnimationFrame(runtime.state.wheelRAF);
+                runtime.lifecycle.cancelFrame(runtime.state.wheelRAF);
                 runtime.state.wheelRAF = null;
             }
             runtime.state.wheelDeltaAccum = 0;
             runtime.state.albumDeltaAccum = 0;
-            clearTimeout(runtime.state.albumDeltaTimer);
+            runtime.lifecycle.cancelTimer(runtime.state.albumDeltaTimer);
 
             PVI.LDR.classList.remove("show");
             PVI.DIV.classList.remove("show");
             PVI.DIV.classList.remove("video1", "video2", "album");
             if (PVI.CNT === PVI.IMG) PVI.CNT.removeAttribute("src");
             PVI.TBAR.style.display = "";
-            PVI.PLAYER?.pause();
-            PVI.PLAYER?.poster("");
+            PVI.onVideojsReady = null;
+            if (PVI.VIDEOJS) {
+                PVI.PLAYER?.pause();
+                PVI.PLAYER?.poster("");
+            }
             if (PVI.VIDEOJS) PVI.VIDEOJS.IMGS_src = undefined;
             if (PVI.anim.left || PVI.anim.top) PVI.DIV.style.left = PVI.DIV.style.top = "auto";
             if (PVI.CAP) {
@@ -535,11 +538,11 @@
             if (PVI.fullZm) {
                 PVI.fullZm = false;
                 PVI.hideTime = null;
-                win.removeEventListener("click", PVI.fzClickAct, true);
-                PVI.DIV.removeEventListener("click", PVI.fzClickAct, true);
-                win.addEventListener("mouseover", PVI.m_over, true);
-                doc.addEventListener("wheel", PVI.onPageScroll, { capture: true, passive: true });
-                doc.documentElement.addEventListener("mouseleave", PVI.m_leave);
+                runtime.lifecycle.unlisten(win, "click", runtime.lifecycle.fullZoomClick, true);
+                runtime.lifecycle.unlisten(PVI.DIV, "click", runtime.lifecycle.fullZoomClick, true);
+                runtime.lifecycle.listen(win, "mouseover", PVI.m_over, true);
+                runtime.lifecycle.listen(doc, "wheel", PVI.onPageScroll, { capture: true, passive: true });
+                runtime.lifecycle.listen(doc.documentElement, "mouseleave", PVI.m_leave);
             }
             if (preventImmediateHover) {
                 PVI.lastScrollTRG = PVI.TRG;
@@ -558,7 +561,7 @@
         },
 
         load: function (src) {
-            if ((runtime.cfg.current.hz.waitHide || !runtime.cfg.current.hz.deactivate) && PVI.anim.maxDelay && !PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
+            if ((runtime.cfg.current.hz.waitHide || !runtime.cfg.current.hz.deactivate) && PVI.anim.maxDelay && !PVI.iFrame) runtime.lifecycle.listen(win, "mousemove", PVI.m_move, true);
             if (!PVI.TRG) return;
             if (src === undefined) src = (runtime.cfg.current.hz.delayOnIdle && PVI.TRG.IMGS_c_resolved) || PVI.SRC;
             if (PVI.SRC !== undefined) PVI.SRC = undefined;

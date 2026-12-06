@@ -1,6 +1,6 @@
 {
 	"manifest_version": 2,
-	"name": "BAIM",
+	"name": "__MSG_APP_NAME__",
 	"short_name": "BAIM",
 	"version": "0.1.0",
 	"description": "__MSG_APP_DESCRIPTION__",
@@ -15,11 +15,13 @@
 		}
 	},
 	"icons": {
+		"48": "common/img/icon-48.png",
+		"96": "common/img/icon-96.png",
 		"128": "common/img/icon.png"
 	},
 	"browser_action": {
 		"default_icon": "common/img/icon-18.png",
-		"default_title": "BAIM"
+		"default_title": "__MSG_ACTION_TITLE__"
 	},
 	"permissions": [
 		"<all_urls>",
@@ -42,6 +44,12 @@
 		"match_about_blank": true,
 		"run_at": "document_idle",
 		"js": [
+			"shared/ns.js",
+			"shared/url.js",
+			"shared/grants.js",
+			"shared/shortcuts.js",
+			"shared/filename.js",
+			"shared/messages.js",
 			"content/core/state.js",
 			"content/core/cfg.js",
 			"content/core/i18n.js",
@@ -69,6 +77,7 @@
 			"content/input/wheel.js",
 			"content/frames.js",
 			"content/preload.js",
+			"content/bridge.js",
 			"content/main.js"
 		]
 	}],

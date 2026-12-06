@@ -48,7 +48,7 @@
             offscreenVid.onseeked = resolve;
             offscreenVid.onerror = () => reject(new Error("CORS or load failure"));
         });
-        setTimeout(() => {
+        runtime.lifecycle.timeout(() => {
             offscreenVid.removeAttribute("src");
             offscreenVid.load();
         }, 100);
@@ -79,18 +79,23 @@
     var copyToClipboard = function (text, msg) {
         PVI.timers.copy = undefined;
         if (!text) return;
-        var oncopy = function (ev) {
-            this.removeEventListener(ev.type, oncopy);
-            ev.clipboardData.setData("text/plain", text);
-            ev.preventDefault();
+        let copied = false;
+        const oncopy = event => {
+            event.clipboardData.setData("text/plain", text);
+            event.preventDefault();
+            copied = true;
         };
-        doc.addEventListener("copy", oncopy);
-        doc.execCommand("copy");
-        PVI.showMsg(runtime.i18n._(msg));
+        runtime.lifecycle.listen(doc, "copy", oncopy);
+        try {
+            doc.execCommand("copy");
+        } finally {
+            runtime.lifecycle.unlisten(doc, "copy", oncopy);
+        }
+        if (copied) PVI.showMsg(runtime.i18n._(msg));
     }
 
     var copyUrls = function (e, caption) {
-        if (PVI.timers.copy) clearTimeout(PVI.timers.copy);
+        if (PVI.timers.copy) runtime.lifecycle.cancelTimer(PVI.timers.copy);
         let isDouble = !!PVI.timers.copy;
         let text = "";
         let msg = "COPY_URL_DONE";
@@ -107,7 +112,7 @@
             text = runtime.open.getSrc() || "";
         }
 
-        PVI.timers.copy = setTimeout(runtime.clipboard.copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
+        PVI.timers.copy = runtime.lifecycle.timeout(runtime.clipboard.copyToClipboard, isDouble || caption ? 0 : 500, text, msg);
     }
 
     Object.assign(runtime.clipboard, { canvasToPng, imgToPngBlob, vidToPngBlob, copyImg, copyToClipboard, copyUrls });

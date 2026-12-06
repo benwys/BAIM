@@ -72,15 +72,15 @@
 
         fzEnable: function (e, mode) {
             if (!e && PVI.fullZm) return;
-            win.removeEventListener("mouseover", PVI.m_over, true);
-            doc.removeEventListener("wheel", PVI.onPageScroll, true);
-            doc.documentElement.removeEventListener("mouseleave", PVI.m_leave, false);
+            runtime.lifecycle.unlisten(win, "mouseover", PVI.m_over, true);
+            runtime.lifecycle.unlisten(doc, "wheel", PVI.onPageScroll, true);
+            runtime.lifecycle.unlisten(doc.documentElement, "mouseleave", PVI.m_leave, false);
             if (!PVI.fullZm && !runtime.cfg.current.hz.fzDefault && (e || !PVI.galleryState)) runtime.show.transitionOnce();
             PVI.fullZm = PVI.fullZm || runtime.cfg.current.hz.fzMode;
             if (e?.shiftKey) PVI.fullZm = PVI.fullZm === 1 ? 2 : 1;
             PVI.switchToHiResInFZ();
             if (PVI.anim.maxDelay)
-                setTimeout(function () {
+                runtime.lifecycle.timeout(function () {
                     if (PVI.fullZm) PVI.DIV.style.transition = "all 0s";
                 }, PVI.anim.maxDelay);
             if (PVI.state > 2) {
@@ -94,9 +94,9 @@
                     PVI.resize(PVI.resizeMode || false, [0, 0]);
                 }
             }
-            if (!PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
-            win.addEventListener("click", PVI.fzClickAct, true);
-            PVI.DIV.addEventListener("click", PVI.fzClickAct, true);
+            if (!PVI.iFrame) runtime.lifecycle.listen(win, "mousemove", PVI.m_move, true);
+            runtime.lifecycle.listen(win, "click", runtime.lifecycle.fullZoomClick, true);
+            runtime.lifecycle.listen(PVI.DIV, "click", runtime.lifecycle.fullZoomClick, true);
             PVI.DIV.classList.remove(`fz${PVI.fullZm === 1 ? 2 : 1}`);
             PVI.DIV.classList.add("fz", `fz${PVI.fullZm}`);
             if (PVI.frameId) {
@@ -106,7 +106,7 @@
 
         fzDragEnd: function () {
             PVI.fullZm = PVI.fullZm > 1 ? 2 : 1;
-            win.removeEventListener("mouseup", PVI.fzDragEnd, true);
+            runtime.lifecycle.unlisten(win, "mouseup", PVI.fzDragEnd, true);
             PVI.setCursor();
             PVI.DIV.classList.remove("dragging");
         },
@@ -152,6 +152,7 @@
                 PVI.gallery();
 
             } else {
+                runtime.dom.pdsp(e);
                 PVI.reset(true);
             }
 

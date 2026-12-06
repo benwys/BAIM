@@ -38,6 +38,14 @@
         if (PVI.keyup_freeze_on) PVI.keyup_freeze();
     };
 
+    let cursorWait;
+    function restoreCursor() {
+        runtime.lifecycle.cancelTimer(PVI.timers.cursor_wait);
+        if (!cursorWait) return;
+        cursorWait.target.style.cursor = cursorWait.cursor;
+        cursorWait = null;
+    }
+
     var onMouseDown = function (e) {
         if (!runtime.cfg.current || !e.isTrusted || e.target === PVI.ROOT || PVI.state < 0) return;
         const root = doc.compatMode && doc.compatMode[0] === "B" ? doc.body : doc.documentElement;
@@ -61,7 +69,7 @@
                     PVI.fullZm = 3;
                     PVI.setCursor("grabbing");
                     PVI.DIV.classList.add("dragging");
-                    win.addEventListener("mouseup", PVI.fzDragEnd, true);
+                    runtime.lifecycle.listen(win, "mouseup", PVI.fzDragEnd, true);
                 }
                 return;
             }
@@ -119,13 +127,12 @@
         }
 
         if (PVI.state > 2 && (runtime.cfg.current.hz.fzOnPress === 1 || runtime.cfg.current.hz.fzOnPress === 2) && !PVI.fullZm) {
-            clearTimeout(PVI.timers.cursor_hide);
-            clearTimeout(PVI.timers.cursor_wait);
-            if (e.target) {
-                const oldCursor = e.target.style.cursor;
-                const oldTarget = e.target;
-                oldTarget.style.cursor = "progress";
-                PVI.timers.cursor_wait = setTimeout(() => oldTarget.style.cursor = oldCursor, 300);
+            runtime.lifecycle.cancelTimer(PVI.timers.cursor_hide);
+            restoreCursor();
+            if (e.target?.style) {
+                cursorWait = { target: e.target, cursor: e.target.style.cursor };
+                e.target.style.cursor = "progress";
+                PVI.timers.cursor_wait = runtime.lifecycle.timeout(restoreCursor, 300);
             }
         }
     };
@@ -197,7 +204,7 @@
         }
     };
 
-    Object.assign(runtime.mouse, { savePointerPos, releaseFreeze, onMouseDown, onContextMenu });
+    Object.assign(runtime.mouse, { savePointerPos, releaseFreeze, onMouseDown, onContextMenu, restoreCursor });
 
     Object.assign(PVI, {
         attrObserver: function (target, isStyle, oldValue) {
@@ -251,6 +258,7 @@
         },
 
         resetNode: function (node, keepAlbum) {
+            if (!node) return;
             delete node.IMGS_c;
             delete node.IMGS_c_resolved;
             delete node.IMGS_thumb;
@@ -260,7 +268,10 @@
             delete node.IMGS_HD_stack;
             delete node.IMGS_fallback_zoom;
             delete node.IMGS_ext;
-            if (!keepAlbum) delete node.IMGS_album;
+            if (!keepAlbum) {
+                delete node.IMGS_album;
+                runtime.resolve.forgetChain(node);
+            }
             if (node.localName !== "a") return;
             var childNodes = node.querySelectorAll('img[src], :not(img)[style*="background-image"], b, i, u, strong, em, span, div, button');
             if (childNodes.length)
@@ -292,14 +303,14 @@
 
         mover: function (e) {
             if (PVI.x === e.clientX && PVI.y === e.clientY) return;
-            win.removeEventListener("mousemove", PVI.mover, true);
+            runtime.lifecycle.unlisten(win, "mousemove", PVI.mover, true);
             if (PVI.keyup_freeze_on) {
                 PVI.lastScrollTRG = null;
                 return;
             }
             if (PVI.freeze === true) PVI.freeze = !runtime.cfg.current.hz.deactivate;
             if (PVI.lastScrollTRG !== e.target) {
-                PVI.hideTime -= 1e3;
+                if (PVI.hideTime) PVI.hideTime -= 1e3;
                 PVI.m_over(e);
             }
             PVI.lastScrollTRG = null;
@@ -312,6 +323,7 @@
         },
 
         m_over: function (e) {
+            if (runtime.bridge.hoverSuppressed || !runtime.cfg.current) return;
             if (runtime.cfg.current.hz.deactivate && (PVI.freeze || e[runtime.cfg.current._freezeTriggerEventKey]) || PVI.fullZm || doc.fullscreenElement || PVI.state < 0) return;
 
             var src, trg, cache;
@@ -330,10 +342,10 @@
                     PVI.CAP.children[0].style.display = "none";
                     PVI.CAP_TIME.style.display = "none";
                 }
-                clearTimeout(PVI.timers.preview);
-                clearInterval(PVI.timers.onReady);
+                runtime.lifecycle.cancelTimer(PVI.timers.preview);
+                runtime.lifecycle.cancelTimer(PVI.timers.onReady);
                 if (PVI.timers.resolver) {
-                    clearTimeout(PVI.timers.resolver);
+                    runtime.lifecycle.cancelTimer(PVI.timers.resolver);
                     PVI.timers.resolver = null;
                 }
                 if (e.relatedTarget) {
@@ -384,9 +396,9 @@
             if (cache || src || (src = PVI.find(trg, e.clientX, e.clientY)) || src === null) {
                 if (src === 1) src = false;
                 if (runtime.cfg.current.hz.capNoSBar) e.preventDefault();
-                clearTimeout(PVI.timers.preview);
-                if (!runtime.cfg.current.hz.waitHide) clearTimeout(PVI.timers.anim_end);
-                if (!PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
+                runtime.lifecycle.cancelTimer(PVI.timers.preview);
+                if (!runtime.cfg.current.hz.waitHide) runtime.lifecycle.cancelTimer(PVI.timers.anim_end);
+                if (!PVI.iFrame) runtime.lifecycle.listen(win, "mousemove", PVI.m_move, true);
                 if (!cache && src && !trg.IMGS_c_resolved) {
                     if (runtime.cfg.current.hz.preload === 2 && !PVI.stack[src]) PVI._preload(src);
                     trg.IMGS_c_resolved = src;
@@ -407,7 +419,7 @@
                 }
                 if (PVI.fireHide && PVI.state > 2 && (runtime.cfg.current.hz.waitHide || !runtime.cfg.current.hz.deactivate)) {
                     PVI.hide(e);
-                    if (!PVI.anim.maxDelay && !PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
+                    if (!PVI.anim.maxDelay && !PVI.iFrame) runtime.lifecycle.listen(win, "mousemove", PVI.m_move, true);
                     if (PVI.hideTime) PVI.hideTime = 0;
                 }
                 PVI.fireHide = true;
@@ -420,16 +432,16 @@
                         PVI.showHVR(true);
                     }
                 if (isFrozen) {
-                    clearTimeout(PVI.timers.resolver);
+                    runtime.lifecycle.cancelTimer(PVI.timers.resolver);
                     return;
                 }
                 var delay = (PVI.state === 2 || PVI.hideTime) && runtime.cfg.current.hz.waitHide ? Math.max(PVI.anim.maxDelay, runtime.cfg.current.hz.delay) : runtime.cfg.current.hz.delay;
-                if (delay) PVI.timers.preview = setTimeout(PVI.load, delay);
+                if (delay) PVI.timers.preview = runtime.lifecycle.timeout(PVI.load, delay);
                 else PVI.load(PVI.SRC);
 
             } else if (trg.shadowRoot) {
                 if (!trg.IMGS_m_over) {
-                    trg.shadowRoot.addEventListener("mouseover", PVI.m_over, true);
+                    runtime.lifecycle.listen(trg.shadowRoot, "mouseover", PVI.m_over, true);
                     trg.IMGS_m_over = true;
                 }
 
@@ -524,9 +536,9 @@
             if (PVI.freeze && !runtime.cfg.current.hz.deactivate && !e[runtime.cfg.current._freezeTriggerEventKey]) return;
             if (PVI.state < 3) {
                 if (runtime.cfg.current.hz.delayOnIdle && PVI.fireHide !== 1 && PVI.state < 2) {
-                    if (PVI.timers.resolver) clearTimeout(PVI.timers.resolver);
-                    clearTimeout(PVI.timers.preview);
-                    PVI.timers.preview = setTimeout(PVI.load, runtime.cfg.current.hz.delay);
+                    if (PVI.timers.resolver) runtime.lifecycle.cancelTimer(PVI.timers.resolver);
+                    runtime.lifecycle.cancelTimer(PVI.timers.preview);
+                    PVI.timers.preview = runtime.lifecycle.timeout(PVI.load, runtime.cfg.current.hz.delay);
                 }
             } else if (
                 ((trg?.IMGS_ || trg === PVI.ROOT || PVI.DIV.contains(trg)) && PVI.TBOX &&
@@ -536,7 +548,7 @@
             )
                 PVI.m_over({ relatedTarget: PVI.TRG, clientX: e.clientX, clientY: e.clientY });
             else if (runtime.cfg.current.hz.move && PVI.state > 2 && !PVI.timers.m_move && (PVI.state === 3 || runtime.cfg.current.hz.placement < 2 || runtime.cfg.current.hz.placement > 3))
-                PVI.timers.m_move = win.requestAnimationFrame(PVI.m_move_show);
+                PVI.timers.m_move = runtime.lifecycle.animationFrame(PVI.m_move_show);
         },
 
         m_move_show: function () {

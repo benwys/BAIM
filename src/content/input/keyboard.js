@@ -115,7 +115,7 @@
                     else PVI.load(PVI.SRC === null ? PVI.TRG.IMGS_c_resolved : PVI.SRC);
                 PVI.freeze = !!runtime.cfg.current.hz.deactivate;
                 PVI.keyup_freeze_on = true;
-                win.addEventListener("keyup", PVI.keyup_freeze, true);
+                runtime.lifecycle.listen(win, "keyup", PVI.keyup_freeze, true);
                 return;
             }
 
@@ -126,6 +126,13 @@
             }
 
             let [key, sc] = runtime.keyboard.shortcut.key(e);
+            const { hz, keys } = runtime.cfg.current;
+            const shortcuts = BAIM.lib.shortcuts;
+            const combo = shortcuts.fromEvent(e, { numpadAsNav: hz.numpadAsNav }) || sc;
+            const matches = binding => shortcuts.matches(combo, binding);
+            const matchesSiteShortcut = binding => matches(binding) || (
+                e.altKey && e.shiftKey && shortcuts.matches(combo, `Alt+Shift+${binding}`)
+            );
             if (PVI.state < 3 && PVI.fireHide && key === "Esc") {
                 PVI.m_over({ relatedTarget: PVI.TRG });
             }
@@ -150,32 +157,28 @@
                     }
                 } else {
                     PVI.pauseIsDown = 1;
-                    win.addEventListener("keyup", PVI.keyup_pause, true);
+                    runtime.lifecycle.listen(win, "keyup", PVI.keyup_pause, true);
                 }
 
-            } else if (e.altKey && e.shiftKey) {
+            } else if (matchesSiteShortcut(keys.hz_preload)) {
+                PVI.preload();
                 pv = true;
-                if (key === runtime.cfg.current.keys.hz_preload) {
-                    PVI.preload();
-                } else if (key === runtime.cfg.current.keys.hz_toggle) {
-                    runtime.messaging.send({ cmd: "site_toggle" });
-                } else {
-                    pv = false;
-                }
+            } else if (matchesSiteShortcut(keys.hz_toggle)) {
+                runtime.messaging.send({ cmd: "site_toggle" });
+                pv = true;
 
             } else if (!(e.altKey || e.metaKey) && (PVI.state > 2 || PVI.LDR_msg)) {
                 pv = !e.ctrlKey;
-                if (e.ctrlKey && !e.shiftKey && key === "S" || !e.ctrlKey && !e.shiftKey && key === runtime.cfg.current.keys.hz_save) {
+                if (matches("Ctrl+S") || matches(keys.hz_save)) {
                     if (!e.repeat) {
                         runtime.download.download(null, e);
                     }
                     pv = true;
 
-                } else if (PVI.state === 4 && sc === runtime.cfg.current.keys.copyImg) {
+                } else if (PVI.state === 4 && matches(keys.copyImg)) {
                     pv = true;
                     runtime.clipboard.copyImg();
-                } else if (PVI.state === 4 && !e.shiftKey &&
-                    (e.ctrlKey && key === "C" || !e.ctrlKey && key === runtime.cfg.current.keys.hz_copy)
+                } else if (PVI.state === 4 && (matches("Ctrl+C") || matches(keys.hz_copy))
                 ) {
                     pv = true;
                     runtime.clipboard.copyUrls(e);
@@ -211,7 +214,7 @@
                 } else if (key === runtime.cfg.current.keys.hiResToggle) {
                     PVI.hiResToggle(e);
 
-                } else if (key === "Esc" || key === runtime.cfg.current.keys.hz_reset) {
+                } else if (key === "Esc" || matches(keys.hz_reset)) {
                     if (PVI.isVideo() && (win.fullScreen || doc.fullscreenElement || (runtime.state.topWinW === win.screen.width && runtime.state.topWinH === win.screen.height))) {
                         pv = false;
                     } else {
@@ -366,7 +369,7 @@
             if (!e || runtime.keyboard.shortcut.key(e)[0] === runtime.cfg.current.hz.actTrigger) {
                 PVI.freeze = !runtime.cfg.current.hz.deactivate;
                 PVI.keyup_freeze_on = false;
-                win.removeEventListener("keyup", PVI.keyup_freeze, true);
+                runtime.lifecycle.unlisten(win, "keyup", PVI.keyup_freeze, true);
             }
         },
 
@@ -389,7 +392,7 @@
                 PVI.PLAYER.play();
             }
             PVI.pauseIsDown = 0;
-            win.removeEventListener("keyup", PVI.keyup_pause, true);
+            runtime.lifecycle.unlisten(win, "keyup", PVI.keyup_pause, true);
         },
     });
 })();

@@ -10,7 +10,7 @@
             var album = PVI.stack[PVI.TRG.IMGS_album];
             if (!album || album.length < 2) return;
             if (!PVI.fullZm && PVI.timers.no_anim_in_album) {
-                clearInterval(PVI.timers.no_anim_in_album);
+                runtime.lifecycle.cancelTimer(PVI.timers.no_anim_in_album);
                 PVI.timers.no_anim_in_album = null;
                 PVI.DIV.style.transition = "all 0s";
             }
@@ -45,7 +45,8 @@
                 idx = idx < 0 ? s + idx : idx;
             } else idx = Math.max(1, Math.min(idx, album.length - 1));
             s = album[0];
-            if (s === idx && manual && PVI.state > 3) return;
+            if (s === idx && manual && PVI.state > 3 && PVI.galleryState !== 2) return;
+            if (manual) runtime.resolve.gallerySelected(PVI.TRG);
             album[0] = idx;
             album[idx] = PVI.parseExtensionItem(album[idx]) || album[idx];
 
@@ -70,7 +71,6 @@
             if (album.length < 2) return;
 
             PVI.galleryState = state ?? (PVI.galleryState === 2 ? 1 : 2);
-
             PVI.GLR.style.display = PVI.galleryState === 2 ? "" : "none";
 
             if (PVI.galleryState === 0) {
@@ -113,10 +113,10 @@
                         });
                     }
                     runtime.dom.buildNodes(PVI.GLR, nodes);
-                    setTimeout(() => PVI.GLR.scrollTop = 0, 100);
+                    runtime.lifecycle.timeout(() => PVI.GLR.scrollTop = 0, 100);
 
                 } else if (state === undefined) {
-                    setTimeout(() => PVI.GLR.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({ block: "center" }), 100);
+                    runtime.lifecycle.timeout(() => PVI.GLR.querySelector(`[data-idx="${album[0]}"]`)?.scrollIntoView({ block: "center" }), 100);
                 }
 
                 // calculate gallery dimensions
@@ -130,6 +130,7 @@
                 // PVI.GLR._width = Math.floor(PVI.GLR._width / GRID_SIZE) * GRID_SIZE + 30;
                 PVI.set(`data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`);
             }
+            runtime.bridge.galleryChanged();
         },
 
         galleryClick: function (ev) {
@@ -139,7 +140,7 @@
                 return;
             }
             let idx = ev.target.dataset.idx;
-            PVI.album("" + idx);
+            PVI.album(String(idx), true);
         },
     });
 })();

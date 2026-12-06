@@ -44,25 +44,76 @@
         return result;
     }
 
-    async function resolveTarget(url, params, target) {
-        const id = PVI.resolving.push(target) - 1;
-        const activeRequests = PVI.resolving;
-        const result = await runtime.messaging.send({ cmd: "resolve", url, ruleId: params.rule.id, params });
-        if (activeRequests === PVI.resolving) await PVI.onMessage({ ...result, cmd: "resolved", id });
+    let chains = new WeakMap();
+    let continuation;
+    const selectionByTarget = new WeakMap();
+
+    function forgetChain(target) {
+        chains.delete(target);
     }
 
-    Object.assign(runtime.resolve, { fetchPage, resolveTarget });
+    function resetChains() {
+        chains = new WeakMap();
+    }
+
+    function selection(target) {
+        return selectionByTarget.get(target) ?? 0;
+    }
+
+    function gallerySelected(target) {
+        selectionByTarget.set(target, selection(target) + 1);
+    }
+
+    function follow(chain, url) {
+        continuation = chain;
+        try {
+            return PVI.find({ href: url, IMGS_TRG: chain.target });
+        } finally {
+            continuation = undefined;
+        }
+    }
+
+    function current(request) {
+        return PVI.state >= 0 && request.list === PVI.resolving && chains.get(request.target) === request.chain &&
+            request.gallerySelection === selection(request.target);
+    }
+
+    async function resolveTarget(url, params, request) {
+        if (!current(request)) return;
+        const id = PVI.resolving.push(request) - 1;
+        try {
+            const result = await runtime.messaging.send({ cmd: "resolve", url, ruleId: params.rule.id, params });
+            if (current(request)) await PVI.onMessage({ ...result, cmd: "resolved", id });
+        } catch (error) {
+            console.error("[BAIM] Could not apply a resolver reply", error);
+            if (current(request)) {
+                delete request.target.IMGS_c_resolved;
+                if (request.target === PVI.TRG) PVI.show("R_res");
+            }
+        } finally {
+            delete request.list[id];
+            while (request.list.length && !request.list.at(-1)) request.list.pop();
+        }
+    }
+
+    Object.assign(runtime.resolve, { fetchPage, forgetChain, resetChains, current, follow, gallerySelected });
 
     Object.assign(PVI, {
         resolve: function (URL, rule, trg, nowait) {
             if (!trg || trg.IMGS_c) return false;
             if (trg.IMGS_c_resolved && typeof trg.IMGS_c_resolved.URL !== "string") return false;
             URL = URL.replace(runtime.state.rgxHash, "");
-            if (PVI.stack[URL]) {
+            const cached = PVI.stack[URL];
+            if (Array.isArray(cached)) {
                 trg.IMGS_album = URL;
-                URL = PVI.stack[URL];
-                return URL[URL[0]][0];
+                return cached[cached[0]][0];
             }
+            const active = chains.get(trg);
+            const chain = continuation?.target === trg ? continuation
+                : active?.key === URL ? active
+                : { target: trg, key: URL, ruleId: undefined, accumulator: undefined };
+            chains.set(trg, chain);
+            const request = { target: trg, chain, gallerySelection: selection(trg), list: PVI.resolving };
             var params, i;
             if (rule.rule) {
                 params = rule;
@@ -79,11 +130,11 @@
                 delete rule.skip_resolve;
             }
             if (!runtime.cfg.current.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
-            if (!PVI.resolve_delay) clearTimeout(PVI.timers.resolver);
+            if (!PVI.resolve_delay) runtime.lifecycle.cancelTimer(PVI.timers.resolver);
             trg.IMGS_c_resolved = { URL: URL, params: params };
-            PVI.timers.resolver = setTimeout(function () {
+            PVI.timers.resolver = runtime.lifecycle.timeout(function () {
                 PVI.timers.resolver = null;
-                runtime.resolve.resolveTarget(URL, params, trg);
+                resolveTarget(URL, params, request);
             }, PVI.resolve_delay || (nowait ? 50 : Math.max(50, runtime.cfg.current.hz.delay)));
             return null;
         },

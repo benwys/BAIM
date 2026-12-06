@@ -1,4 +1,4 @@
-import { get, onChange, patch } from "./store.mjs";
+import { onChange, patch } from "./store.mjs";
 import { compileSieve } from "./sieve.mjs";
 import { resolvePage } from "./resolve.mjs";
 import { download, onDownloadChange } from "./downloads.mjs";
@@ -6,6 +6,8 @@ import { broadcast, forgetTab, injectVideojs, sendTabMessage, updateBadge } from
 import { installMenus, onMenuClick, updateMenus } from "./menus.mjs";
 import { loadTransform } from "./transform.mjs";
 
+const { grants, msg, schema, url } = BAIM.lib;
+const defaults = schema.defaults();
 const manifest = browser.runtime.getManifest();
 const app = { name: "BAIM", version: manifest.version };
 const messageKeys = [
@@ -20,8 +22,9 @@ const assets = new Map([
     ["videojs.css", "lib/videojs_mod.css"],
 ]);
 const assetTexts = new Map();
-let defaults;
+let bundledSieve;
 let prefs;
+let siteGrants;
 let sieve;
 let transformAsync;
 let historyAllowed;
@@ -33,41 +36,49 @@ async function asset(path, type = "json") {
 }
 
 function mergeSettings(before, partial) {
-    const updated = { ...before, ...partial };
+    const settings = {};
     for (const [key, fallback] of Object.entries(defaults)) {
-        if (fallback && typeof fallback === "object" && !Array.isArray(fallback)) {
-            const group = { ...fallback, ...before[key], ...partial[key] };
-            for (const [name, value] of Object.entries(fallback)) {
-                if (typeof group[name] !== typeof value) group[name] = value;
-            }
-            updated[key] = group;
-        } else if (Array.isArray(fallback)) {
-            updated[key] = Array.isArray(updated[key]) ? updated[key] : fallback;
-        } else if (typeof updated[key] !== typeof fallback) {
-            updated[key] = fallback;
+        if (["hz", "keys", "tls", "sieveUpdate", "ui", "onboarding", "md"].includes(key)) {
+            settings[key] = { ...fallback, ...before[key], ...partial[key] };
+        } else {
+            settings[key] = partial[key] ?? before[key] ?? fallback;
         }
     }
-    return updated;
+    return settings;
 }
 
-function parseSieve(value) {
-    const parsed = typeof value === "string" ? JSON.parse(value) : value;
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        throw new TypeError("The sieve must be an object");
-    }
-    return parsed;
+function selectPrefs(keys, legacy = false) {
+    const values = legacy ? {
+        ...prefs,
+        sieveRepository: prefs.tls.sieveRepository,
+        sieveUpdateLast: prefs.sieveUpdate.lastApplied || 0,
+    } : prefs;
+    if (keys == null) return values;
+    return Object.fromEntries([].concat(keys).filter(key => Object.hasOwn(values, key)).map(key => [key, values[key]]));
 }
 
-async function applyPrefs(partial, sender, replace = false) {
+async function applyPrefs(partial, sender, replace = false, legacy = false) {
     if (!partial || typeof partial !== "object" || Array.isArray(partial)) return { error: "invalid_prefs" };
-    if (Object.hasOwn(partial, "sieve")) {
-        try {
-            partial = { ...partial, sieve: parseSieve(partial.sieve) };
-        } catch (error) {
-            return { error: "invalid_sieve", message: error.message };
+    if (legacy) {
+        const { sieveRepository, sieveUpdateLast, ...rest } = partial;
+        partial = rest;
+        if (sieveRepository !== undefined) partial.tls = { ...partial.tls, sieveRepository };
+        if (sieveUpdateLast !== undefined) partial.sieveUpdate = { ...partial.sieveUpdate, lastApplied: sieveUpdateLast };
+        if (typeof partial.sieve === "string") {
+            try {
+                partial.sieve = JSON.parse(partial.sieve);
+            } catch (error) {
+                return { error: "invalid_sieve", message: error.message };
+            }
         }
     }
-    if (replace && !partial.sieve) partial = { ...partial, sieve: await asset("data/sieve.json") };
+    const validation = schema.validate(partial, { partial: true });
+    if (!validation.ok) {
+        return { error: "invalid_prefs", message: validation.errors.join("\n"), details: validation.errors };
+    }
+    if (replace) {
+        partial = { sieve: bundledSieve, sieveBase: bundledSieve, ...partial };
+    }
     await patch(before => mergeSettings(replace ? {} : before, partial), {
         origin: sender?.tab ? "content" : "options",
         replace,
@@ -79,9 +90,9 @@ const writeRuntimeKeys = new Set(["lockedZoom", "galleryGridSize", "resizeMode",
 
 function onPrefsChange({ changed, after, origin }) {
     const previous = prefs;
-    prefs = mergeSettings({}, after);
-    if (changed.includes("sieve")) sieve = compileSieve(prefs.sieve || {});
-    if (origin === "startup") return;
+    prefs = after;
+    if (changed.includes("sieve")) sieve = compileSieve(prefs.sieve);
+    if (changed.includes("grants")) siteGrants = compileGrants(prefs.grants);
 
     const keys = changed.flatMap(key => key === "hz"
         ? Object.keys({ ...previous.hz, ...prefs.hz })
@@ -91,30 +102,24 @@ function onPrefsChange({ changed, after, origin }) {
     if (!keys.length) return;
     if (keys.includes("hz.grantUrlsEnabled")) reportFailure(updateMenus(prefs.hz.grantUrlsEnabled));
     if (keys.includes("grants")) reportFailure(refreshTabStates());
-    if (origin !== "toggle") {
-        const runtimeOnly = origin === "content" && keys.every(key =>
+    const contentKeys = keys.filter(key => key.startsWith("hz.") || ["tls", "keys", "grants", "grantUrls", "sieve"].includes(key));
+    if (origin !== "toggle" && contentKeys.length) {
+        const runtimeOnly = origin === "content" && contentKeys.every(key =>
             key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3))
         );
-        reportFailure(broadcast({ cmd: "prefs_changed", changed: keys, runtimeOnly }));
+        reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly }));
     }
-    reportFailure(browser.runtime.sendMessage({ cmd: "prefs_changed", changed: keys }), true);
+    reportFailure(browser.runtime.sendMessage({ cmd: msg.PREFS_CHANGED, changed: keys }), true);
 }
 
-function isBlocked(url) {
-    if (!url) return false;
-    let blocked = false;
-    for (const grant of prefs.grants) {
-        if (!grant || !["!", "!!", "~", "~~"].includes(grant.op) || typeof grant.url !== "string") continue;
-        try {
-            if (grant.url === "*" || (grant.op.length === 2
-                ? new RegExp(grant.url, "i").test(url) : url.includes(grant.url))) {
-                blocked = grant.op[0] === "!";
-            }
-        } catch {
-            console.warn("[BAIM] Ignoring invalid grant regular expression", grant.url);
-        }
-    }
-    return blocked;
+function compileGrants(rules) {
+    const compiled = grants.compile(rules);
+    for (const error of compiled.errors) console.warn("[BAIM] Ignoring invalid site grant", error);
+    return compiled;
+}
+
+function isBlocked(tabUrl) {
+    return grants.evaluate(siteGrants, tabUrl) === "block";
 }
 
 async function refreshTabStates(tabs) {
@@ -122,22 +127,16 @@ async function refreshTabStates(tabs) {
     await Promise.all(tabs.map(async tab => {
         const blocked = isBlocked(tab.url);
         await Promise.all([
-            sendTabMessage(tab.id, { cmd: blocked ? "disable" : "enable" }),
+            sendTabMessage(tab.id, { cmd: blocked ? msg.DISABLE : msg.ENABLE }),
             updateBadge(tab.id, blocked),
         ]);
     }));
 }
 
 async function toggleSite(tab) {
-    const url = new URL(tab.url);
-    if (url.protocol !== "http:" && url.protocol !== "https:") return { error: "invalid_url" };
-    await patch(before => ({
-        grants: isBlocked(url.href)
-            ? before.grants.filter(grant => grant?.op !== "!" ||
-                (grant.url !== `${url.host}/` && grant.url !== `${url.origin}/`))
-            : [...before.grants, { op: "!", url: `${url.origin}/` }],
-    }), { origin: "toggle" });
-    return { enabled: !isBlocked(url.href) };
+    if (!url.isHttpUrl(tab?.url)) return { error: "invalid_url" };
+    await patch(before => ({ grants: grants.toggleOriginRule(before.grants, tab.url) }), { origin: "toggle" });
+    return { enabled: !isBlocked(tab.url) };
 }
 
 function hello(sender) {
@@ -193,9 +192,7 @@ async function ignoreUrl(rule) {
     if (!rule || !["!", "!!"].includes(rule.op) || typeof rule.url !== "string" || !rule.url) {
         return { error: "invalid_grant" };
     }
-    if (rule.op === "!!") {
-        try { new RegExp(rule.url, "i"); } catch { return { error: "invalid_grant" }; }
-    }
+    if (grants.compile([rule]).errors.length) return { error: "invalid_grant" };
     await patch(before => ({ grantUrls: [...before.grantUrls, rule] }), { origin: "content" });
     return { ok: true };
 }
@@ -218,14 +215,13 @@ async function openUrl(message, sender) {
 }
 
 async function restoreBundledSieve() {
-    const bundled = await asset("data/sieve.json");
     let updatedSieve;
     await patch(before => {
-        updatedSieve = {};
+        updatedSieve = Object.create(null);
         for (const [name, rule] of Object.entries(before.sieve || {})) {
             if (name.startsWith("_")) updatedSieve[name] = rule;
         }
-        for (const [name, rule] of Object.entries(bundled)) {
+        for (const [name, rule] of Object.entries(bundledSieve)) {
             const off = before.sieve?.[name]?.off;
             updatedSieve[name] ??= off === undefined ? rule : { ...rule, off };
         }
@@ -235,36 +231,39 @@ async function restoreBundledSieve() {
 }
 
 const REQUEST = new Map([
-    ["hello", (_, sender) => hello(sender)],
-    ["rule_code", ruleCode],
-    ["resolve", (msg, sender) => resolvePage(msg, sender, sieve)],
-    ["transform_async", msg => transformAsync(msg.code)],
-    ["inject_videojs", (msg, sender) => injectVideojs(sender, msg.frameToken)],
-    ["get_asset", msg => getAsset(msg.name)],
-    ["download", (msg, sender) => download(msg, sender, prefs)],
-    ["history_add", historyAdd],
-    ["site_toggle", (_, sender) => toggleSite(sender.tab)],
-    ["ignore_url", msg => ignoreUrl(msg.rule)],
-    ["prefs_get", msg => msg.keys ? Object.fromEntries(msg.keys.map(key => [key, prefs[key]])) : prefs],
-    ["prefs_patch", (msg, sender) => applyPrefs(msg.patch, sender, msg.replace)],
-    ["cfg_get", async msg => ({ cfg: await get(msg.keys ?? null) })],
-    ["cfg_del", async msg => {
-        await patch({}, { remove: [].concat(msg.keys || []), origin: "options" });
+    [msg.HELLO, (_, sender) => hello(sender)],
+    [msg.RULE_CODE, ruleCode],
+    [msg.RESOLVE, (msg, sender) => resolvePage(msg, sender, sieve)],
+    [msg.TRANSFORM_ASYNC, msg => transformAsync(msg.code)],
+    [msg.INJECT_VIDEOJS, (msg, sender) => injectVideojs(sender, msg.frameToken)],
+    [msg.GET_ASSET, msg => getAsset(msg.name)],
+    [msg.DOWNLOAD, (msg, sender) => download(msg, sender, prefs)],
+    [msg.HISTORY_ADD, historyAdd],
+    [msg.SITE_TOGGLE, (_, sender) => toggleSite(sender.tab)],
+    [msg.IGNORE_URL, msg => ignoreUrl(msg.rule)],
+    [msg.PREFS_GET, message => selectPrefs(message.keys)],
+    [msg.PREFS_PATCH, (msg, sender) => applyPrefs(msg.patch, sender, msg.replace)],
+    ["cfg_get", message => ({ cfg: selectPrefs(message.keys, true) })],
+    ["cfg_del", async message => {
+        const reset = Object.fromEntries([].concat(message.keys || [])
+            .filter(key => Object.hasOwn(defaults, key) && key !== "schemaVersion")
+            .map(key => [key, key === "sieve" || key === "sieveBase" ? bundledSieve : defaults[key]]));
+        await patch(reset, { origin: "options" });
         return { ok: true };
     }],
-    ["savePrefs", (msg, sender) => applyPrefs(msg.prefs, sender)],
+    ["savePrefs", (message, sender) => applyPrefs(message.prefs, sender, false, true)],
     ["update_sieve", msg => msg.local ? restoreBundledSieve() : { error: "preview_required" }],
     ["getLocaleList", () => asset("data/locales.json", "text")],
 ]);
 
 const NOTIFY = new Map([
-    ["open", openUrl],
+    [msg.OPEN, openUrl],
     ["options", () => browser.runtime.openOptionsPage()],
     ["deinit_tabs", () => broadcast({ cmd: "reinit" })],
-    ["from_frame", (msg, sender) => sender.tab && sendTabMessage(
+    [msg.FROM_FRAME, (msg, sender) => sender.tab && sendTabMessage(
         sender.tab.id, { ...msg, frameId: sender.frameId }, { frameId: 0 }
     )],
-    ["to_frame", (msg, sender) => sender.tab && sender.frameId === 0 && msg.frameId && sendTabMessage(
+    [msg.TO_FRAME, (msg, sender) => sender.tab && sender.frameId === 0 && msg.frameId && sendTabMessage(
         sender.tab.id, msg, { frameId: msg.frameId }
     )],
 ]);
@@ -285,7 +284,7 @@ async function request(handler, message, sender) {
     try {
         return await handler(message, sender);
     } catch (error) {
-        if (message.cmd === "resolve") return { error: "resolve_failed", message: error.message };
+        if (message.cmd === msg.RESOLVE) return { error: "resolve_failed", message: error.message };
         console.warn("[BAIM] Request failed", message.cmd, error);
         return { error: `${message.cmd}_failed`, message: error.message };
     }
@@ -306,21 +305,24 @@ async function refreshHistoryPermission() {
 }
 
 async function initialize() {
-    const [bundledDefaults, loadedTransform] = await Promise.all([asset("data/defaults.json"), loadTransform()]);
-    defaults = bundledDefaults;
-    transformAsync = loadedTransform;
+    [bundledSieve, transformAsync] = await Promise.all([asset("data/sieve.json"), loadTransform()]);
+    prefs = await patch(before => {
+        const migrated = schema.migrate(before, { bundledSieve }).data;
+        // An explicitly stored empty sieve is a valid user preference.
+        let storedSieve = before.sieve;
+        if (before.schemaVersion !== 1 && typeof storedSieve === "string") {
+            try { storedSieve = JSON.parse(storedSieve); } catch { storedSieve = null; }
+        }
+        if (!storedSieve || typeof storedSieve !== "object" || Array.isArray(storedSieve)) {
+            migrated.sieve = bundledSieve;
+        }
+        return migrated;
+    }, { origin: "startup", replace: true });
+    sieve = compileSieve(prefs.sieve);
+    siteGrants = compileGrants(prefs.grants);
     onChange(onPrefsChange);
-    const stored = await get();
-    let installedSieve;
-    try {
-        installedSieve = parseSieve(stored.sieve);
-    } catch {
-        installedSieve = await asset("data/sieve.json");
-    }
-    await patch(before => mergeSettings(before, { sieve: installedSieve }), { origin: "startup" });
-    if (!prefs) prefs = mergeSettings({}, await get());
-    sieve ??= compileSieve(prefs.sieve);
     await Promise.all([
+        installMenus(),
         updateMenus(prefs.hz.grantUrlsEnabled),
         refreshHistoryPermission(),
     ]);
@@ -347,7 +349,7 @@ browser.tabs.onUpdated.addListener(whenReady(async (tabId, change, tab) => {
     // A navigation can replace a frame even when its URL does not change.
     if (change.status === "loading") forgetTab(tabId);
     if (change.url) {
-        await sendTabMessage(tabId, { cmd: isBlocked(change.url) ? "disable" : "enable" });
+        await sendTabMessage(tabId, { cmd: isBlocked(change.url) ? msg.DISABLE : msg.ENABLE });
     }
     if (tab.active && tab.url) await updateBadge(tabId, isBlocked(tab.url));
 }));
@@ -359,12 +361,8 @@ browser.tabs.onRemoved.addListener(whenReady(forgetTab));
 browser.downloads.onChanged.addListener(whenReady(onDownloadChange));
 browser.alarms.onAlarm.addListener(whenReady(checkSieve));
 browser.runtime.onInstalled.addListener(whenReady(async ({ reason }) => {
-    installMenus();
     if (reason !== "install") return;
-    const url = browser.runtime.getURL("options/onboarding.html");
-    // M1-A can ship in the queue before the onboarding page lands.
-    const page = await fetch(url).catch(() => null);
-    if (page?.ok) await browser.tabs.create({ url });
+    await browser.tabs.create({ url: browser.runtime.getURL("options/onboarding.html") });
 }));
 browser.permissions.onAdded.addListener(whenReady(refreshHistoryPermission));
 browser.permissions.onRemoved.addListener(whenReady(refreshHistoryPermission));

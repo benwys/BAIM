@@ -3,66 +3,53 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
     const { win } = runtime.state;
+    const { url, msg: commands } = BAIM.lib;
 
-    async function download(msg, ev) {
-        if (!msg) PVI.showMsg(runtime.i18n._("DOWNLOAD_START"));
-        let src = msg?.url || runtime.open.getSrc();
+    async function download(message) {
+        try {
+            if (message?.alterDownload) {
+                const response = await fetch(message.url, { credentials: "include" });
+                if (!response.ok) throw new Error(`HTTP ${response.status}`);
+                if (/^text\/html\b/i.test(response.headers.get("Content-Type") || "")) {
+                    await response.body?.cancel();
+                    throw new Error("The server returned an HTML page");
+                }
+                const result = await runtime.messaging.send({ ...message, blob: await response.blob() });
+                if (!result.ok) throw new Error(result.message || result.error);
+                return;
+            }
 
-        if (PVI.galleryState === 2) {
-            let album = PVI.stack[PVI.TRG?.IMGS_album] || [];
-            if (album.length) {
-                src = album[album[0]]?.[0] || src;
+            const target = PVI.TRG;
+            const album = PVI.stack[target?.IMGS_album];
+            const item = Array.isArray(album) ? album[album[0]] : undefined;
+            let src = runtime.open.getSrc();
+            if (PVI.galleryState === 2) {
+                src = item?.[0] || src;
                 if (Array.isArray(src)) src = src[0];
             }
-        }
+            if (typeof src !== "string" || !src) return;
+            if (src.startsWith("#")) src = PVI.httpPrepend(src.slice(1));
 
-        if (!src) return;
-
-        if (msg?.alterDownload) {
-            try {
-                let resp = await fetch(src);
-                if (!resp.ok) {
-                    resp = await fetch(src, { credentials: "include" });
-                }
-                if (!resp.ok) {
-                    throw new Error(`${resp.status} ${resp.statusText}`);
-                }
-                resp = await resp.blob();
-                msg.urlName = src.substr(src.lastIndexOf('/') + 1).split('#')[0].split('?')[0];
-                msg.blob = resp;
-                const result = await runtime.messaging.send(msg);
-                if (result.error) throw new Error(result.message || result.error);
-            } catch(e) {
-                PVI.showMsg(runtime.i18n._("DOWNLOAD_FAILED") + ": " + (e.message || e));
-            }
-
-        } else {
-            const album = PVI.stack[PVI.TRG.IMGS_album] || [];
-            const filename = album.length ?
-                album[album[0]]?.[3] :
-                PVI.TRG.IMGS_filename || PVI.CNT.filename || PVI.VID.filename || PVI.IMG.filename;
-
-            const topDomain = /^.*?((?:[^./]*\.)?(?:[^./]{2,3}\.)?[^./?#]+)($|\?|\/|#).*/;
-            const urlPrefix = /^(https?:\/\/)?(www\.)?/;
-            const link = PVI.TRG?.href || PVI.TRG?.IMGS_c || PVI.TRG?.IMGS_c_resolved?.URL || "";
-
-            const pageDomain = win.location.hostname.replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
-            const linkDomain = (URL.canParse(link) ? new URL(link).hostname : "").replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
-            const fileDomain = (URL.canParse(src) ? new URL(src).hostname : "").replace(urlPrefix, "").replace(topDomain, "$1").toLowerCase();
-
-            const type = PVI.isVideo() ? "video" : PVI.CNT.audio ? "audio" : "img";
+            const link = target?.href || target?.IMGS_c_resolved?.URL || "";
+            const type = PVI.isVideo() ? "video" : PVI.CNT?.audio ? "audio" : "img";
+            PVI.showMsg(runtime.i18n._("DOWNLOAD_START"));
             const result = await runtime.messaging.send({
-                cmd: "download",
+                cmd: commands.DOWNLOAD,
                 url: src,
                 referer: win.location.href,
-                priorityExt: src.match(/#([\da-z]{3,4})$/)?.[1],
-                ext: { img: "jpg", video: "mp4", audio: "mp3" }[type],
-                filename,
-                pageDomain,
-                linkDomain,
-                fileDomain,
+                priorityExt: src.match(/#([\da-z]{3,4})$/i)?.[1],
+                filenameCtx: {
+                    filename: item?.[3] || target?.IMGS_filename || PVI.CNT?.filename || PVI.VID?.filename || PVI.IMG?.filename,
+                    ext: { img: "jpg", video: "mp4", audio: "mp3" }[type],
+                    page_host: win.location.hostname,
+                    link_host: url.parse(link, win.location.href)?.hostname || "",
+                    file_host: url.host(src),
+                },
             });
-            if (result.error) PVI.showMsg(runtime.i18n._("DOWNLOAD_FAILED"));
+            if (!result.ok) throw new Error(result.message || result.error);
+        } catch (error) {
+            console.warn("[BAIM] Download failed", error);
+            PVI.showMsg(runtime.i18n._("DOWNLOAD_FAILED"));
         }
     }
 

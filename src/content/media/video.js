@@ -3,17 +3,11 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
 
-    function isVideoUrl(src) {
-        return (
-            /^[^?#]+\.(?:m(?:4[abprv]|p[34])|og[agv]|flac|webm|mov|mk[av]|f4v|mpd|m3u8)(?:$|[?#])/i.test(src) ||
-            /#(mp[34]|og[gv]|webm|video)$/i.test(src)
-        )
-    }
-
-    Object.assign(runtime.video, { isVideoUrl });
+    runtime.video.isVideoUrl = BAIM.lib.url.isVideoUrl;
 
     Object.assign(PVI, {
         openVideojs: async function(src) {
+            if (!PVI.VID) return;
             // if called multiple times while Videojs still loading then only the newest `src` will be opened
             PVI.onVideojsReady = () => {
                 PVI.onVideojsReady = null;
@@ -40,10 +34,13 @@
             PVI.VID.style.display = "";
             const video = PVI.VID;
             try {
-                await runtime.create.injectCss("lib/videojs_mod.css");
+                await runtime.create.injectVideoStyle(PVI.ROOT);
+                if (PVI.VID !== video) return;
                 if (typeof videojs === "undefined") {
                     const result = await runtime.messaging.send({ cmd: "inject_videojs", frameToken: runtime.state.frameToken });
-                    if (!result.ok) throw new Error(result.message || result.error);
+                    if (!result.ok || typeof videojs !== "function") {
+                        throw new Error(result.message || result.error || "Video.js did not initialize");
+                    }
                 }
             } catch (error) {
                 if (PVI.VID === video) {
@@ -86,7 +83,8 @@
 
             // videojs.log.level('all');
             videojs.log.history.disable();
-            videojs(PVI.VID, playerOptions, () => {
+            PVI.PLAYER = videojs(video, playerOptions, () => {
+                if (PVI.VID !== video) return;
                 PVI.VIDEOJS = PVI.VID.parentElement;
                 PVI.VIDEOJS.classList.add("content");
                 PVI.PLAYER = videojs.getPlayer(PVI.VID) || PVI.VIDEOJS.player;
@@ -161,7 +159,7 @@
 
                 qLevels.on("change", () => {
                     const level = qLevels[qLevels.selectedIndex];
-                    setSize(level.width, level.height);
+                    if (level) setSize(level.width, level.height);
                 });
 
                 PVI.PLAYER.on("playing", () => {

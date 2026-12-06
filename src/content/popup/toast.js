@@ -15,7 +15,7 @@
             msg.classList.add("imagus-message");
             msg.textContent = text;
             PVI.MSG.appendChild(msg);
-            setTimeout(() => msg.remove(), 10_000);
+            runtime.lifecycle.timeout(() => msg.remove(), 10_000);
         },
     });
 })();

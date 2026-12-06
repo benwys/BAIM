@@ -37,18 +37,9 @@
         return null;
     };
 
-    var isUrlIgnored = function(url) {
-        if (!runtime.cfg.current.hz.grantUrlsEnabled || !runtime.cfg.current.grantUrls?.length || !url) return false;
-
-        for (const g of runtime.cfg.current.grantUrls) {
-            if (g.op[1] && typeof g.url === "string") {
-                g.url = new RegExp(g.url, "i");
-            }
-            if (g.op[0] === "!" && (typeof g.url.test === "function" ? g.url.test(url) : url.includes(g.url))) {
-                console.log(`Imagus ignore element with url: ${url}`);
-                return true;
-            }
-        }
+    function isUrlIgnored(url) {
+        return runtime.cfg.current.hz.grantUrlsEnabled &&
+            BAIM.lib.grants.evaluate(runtime.cfg.elementGrants, url) === "block";
     }
 
     Object.assign(runtime.find, { checkBG, checkIMG, isUrlIgnored });
@@ -480,6 +471,10 @@
 
         replace: function (rule, addr, http, param, trg) {
             var ret, i, j;
+            if (!trg || typeof addr !== "string" || typeof http !== "string") {
+                console.warn("[BAIM] Missing address for sieve substitution", rule?.id, param);
+                return 1;
+            }
             if (PVI.toFunction(rule, "to") === false) return 1;
             if (trg.IMGS_TRG) trg = trg.IMGS_TRG;
             http = http.slice(0, http.length - addr.length);

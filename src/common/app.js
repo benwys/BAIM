@@ -1,13 +1,10 @@
 "use strict";
 
-// The interim options scripts still use this name for Promise-based APIs.
-const chrome = browser;
 let cfg;
 
 window.catchEvent = {};
 const app = {};
 const platform = navigator.userAgent.includes('Firefox') ? "firefox" : "chrome";
-const isExtensionPage = typeof location !== "undefined" && location.protocol.endsWith("-extension:");
 
 function buildNodes(element, nodes) {
     if (!element || !Array.isArray(nodes)) {
@@ -57,15 +54,10 @@ function buildNodes(element, nodes) {
     return element;
 }
 
-// Options still use this name for the interim settings commands. Sieve rules only use open.
+// Kept for the interim options commands.
 const Port = Object.freeze({
     send(message) {
-        if (isExtensionPage || message?.cmd === "open") return browser.runtime.sendMessage(message);
-        console.warn("[BAIM sieve] unsupported Port command", message?.cmd);
-        return Promise.resolve({ error: "unsupported" });
-    },
-    listen() {
-        console.warn("[BAIM sieve] unsupported Port.listen");
+        return browser.runtime.sendMessage(message);
     },
 });
 
