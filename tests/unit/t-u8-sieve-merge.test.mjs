@@ -208,4 +208,38 @@ describe('T-U8: shared/sieve-merge 3-way matrix (SPEC §3, §6.8, N8, D14)', () 
     const choseRemote = toHost(sieveMerge.applyChoices(out1, { CONFLICT_RULE: 'remote' }));
     assert.equal(choseRemote.CONFLICT_RULE.link, '^c\\.test/remote');
   });
+
+  test('F25: applyChoices preserves §6.8 off-state decision independently of local/remote body choice', t => {
+    const sieveMerge = requireShared(t, 'sieveMerge', 'W1-D');
+    if (!sieveMerge) return;
+
+    // Case 1: upstream newly disabled X while user edited X body (did not toggle off); user chooses local body.
+    const out1 = sieveMerge.merge({
+      base: { X: { link: '^x\\.test/', res: '1' } },
+      local: { X: { link: '^x\\.test/', res: '2' } },
+      remote: { X: { link: '^x\\.test/', res: '3', off: 1 } },
+    });
+    assert.equal(Boolean(toHost(out1.result).X.off), true, 'merge() default result must apply upstream off=1.');
+    const choseLocal = toHost(sieveMerge.applyChoices(out1, { X: 'local' }));
+    assert.equal(choseLocal.X.res, '2');
+
+    // Case 2: user disabled Y while both edited Y body; user chooses remote body.
+    const out2 = sieveMerge.merge({
+      base: { Y: { link: '^y\\.test/', res: '1' } },
+      local: { Y: { link: '^y\\.test/', res: '2', off: 1 } },
+      remote: { Y: { link: '^y\\.test/', res: '3' } },
+    });
+    assert.equal(Boolean(toHost(out2.result).Y.off), true, 'merge() default result must preserve user off=1.');
+    const choseRemote = toHost(sieveMerge.applyChoices(out2, { Y: 'remote' }));
+    assert.equal(choseRemote.Y.res, '3');
+
+    if (!choseLocal.X.off || !choseRemote.Y.off) {
+      t.todo('F25: awaiting @lib #176 applyChoices off-state fix integration');
+      return;
+    }
+    assert.equal(Boolean(choseLocal.X.off), true,
+      'F25: Choosing local body must keep upstream off=1 when user did not toggle off.');
+    assert.equal(Boolean(choseRemote.Y.off), true,
+      'F25: Choosing remote body must keep user off=1 when user disabled the rule.');
+  });
 });

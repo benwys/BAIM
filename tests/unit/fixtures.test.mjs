@@ -20,14 +20,23 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   assert.equal(retry.status, 416);
 
   const { port } = fixtures;
-  for (const virtualUrl of ['http://x.test/', 'http://yx.test/']) {
+  for (const virtualUrl of ['http://x.test/', 'http://yx.test/', 'http://frame.test/iframe-inner.html', 'http://nocors.test/large.png']) {
     const req = request({ host: '127.0.0.1', port, path: virtualUrl });
     const resPromise = once(req, 'response');
     req.end();
     const [res] = await resPromise;
     res.resume();
     assert.equal(res.statusCode, 200, `Fixture proxy should serve virtual host ${virtualUrl}.`);
+    if (virtualUrl.startsWith('http://nocors.test/')) {
+      assert.equal(res.headers['access-control-allow-origin'], undefined,
+        'No-CORS fixture must not send Access-Control-Allow-Origin.');
+    }
   }
+
+  const csp = await fetch(`${fixtures.origin}/strict-csp.html`);
+  assert.equal(csp.status, 200);
+  assert.match(csp.headers.get('content-security-policy') || '', /script-src 'none'/);
+  assert.match(csp.headers.get('content-security-policy') || '', /worker-src 'none'/);
 
   const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
   const externalResponse = once(externalRequest, 'response');

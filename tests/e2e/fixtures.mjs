@@ -6,6 +6,10 @@ const routes = {
   '/': ['index.html', 'text/html; charset=utf-8'],
   '/album.html': ['album.html', 'text/html; charset=utf-8'],
   '/sieve-compat.html': ['sieve-compat.html', 'text/html; charset=utf-8'],
+  '/w1-media.html': ['w1-media.html', 'text/html; charset=utf-8'],
+  '/iframes.html': ['iframes.html', 'text/html; charset=utf-8'],
+  '/iframe-inner.html': ['iframe-inner.html', 'text/html; charset=utf-8'],
+  '/strict-csp.html': ['strict-csp.html', 'text/html; charset=utf-8'],
   '/thumb.png': ['thumb.png', 'image/png'],
   '/large.png': ['large.png', 'image/png'],
   '/album-one.png': ['album-one.png', 'image/png'],
@@ -14,7 +18,15 @@ const routes = {
   '/favicon.ico': ['thumb.png', 'image/png'],
 };
 
-const virtualOrigins = new Set(['http://x.test', 'http://yx.test']);
+const virtualOrigins = new Set([
+  'http://x.test',
+  'http://yx.test',
+  'http://frame.test',
+  'http://nocors.test',
+]);
+
+const strictCsp =
+  "default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'; img-src 'self' data: blob:";
 
 export async function serveFixtures() {
   const files = new Map(await Promise.all(Object.entries(routes).map(
@@ -48,6 +60,9 @@ export async function serveFixtures() {
     response.setHeader('Content-Type', type);
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Accept-Ranges', 'bytes');
+    if (url.pathname === '/strict-csp.html') {
+      response.setHeader('Content-Security-Policy', strictCsp);
+    }
 
     // Firefox uses a single byte range when requesting the WebM resource.
     if (request.headers.range) {

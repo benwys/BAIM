@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM W1 media fixtures</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; gap: 32px; align-items: center; }
+  a { display: inline-block; }
+  #css-bg {
+    width: 96px;
+    height: 64px;
+    background-size: cover;
+    border: 1px solid #888;
+  }
+  #under-link {
+    position: fixed;
+    left: 16px;
+    top: 16px;
+    padding: 8px 12px;
+    background: #eef;
+  }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<a id="under-link" href="/album.html">Link behind outside click</a>
+<main style="margin-top: 48px;">
+  <a href="/large.png"><img id="thumbnail" src="/thumb.png" width="64" height="48" alt="Image thumbnail"></a>
+  <div id="css-bg" style="background-image: url('/large.png');" title="CSS background image"></div>
+  <a id="nocors-link" href="http://nocors.test/large.png"><img id="nocors-thumb" src="http://nocors.test/thumb.png" width="64" height="48" alt="Cross-origin without CORS"></a>
+</main>
+<button id="outside" type="button">Move away from the media</button>
+</html>

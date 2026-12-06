@@ -149,6 +149,11 @@ if (typeof catchEvent !== 'object' || typeof loadVideoJS !== 'undefined') return
 Port.send({ cmd: 'open', url: '${origin}/album-two.png', active: false });
 return '${origin}/large.png';`,
     },
+    _BAIM_E2E_CSP_JS: {
+      link: `^${host}/csp-js$`,
+      to: `:
+return '${origin}/large.png';`,
+    },
     _BAIM_E2E_COMPAT_WRAP: {
       link: `^${host}/compat-wrap$`,
       to: `:
@@ -320,6 +325,73 @@ export async function navigateOptions(page, browser, url) {
     url,
     wait: 'none',
   });
+}
+
+export async function clearClipboard(browser) {
+  const { result: { contexts } } = await browser.connection.send(
+    'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
+  );
+  const { result } = await browser.connection.send('script.callFunction', {
+    target: { context: contexts[0].context },
+    functionDeclaration: (() => {
+      Services.clipboard.emptyClipboard(Services.clipboard.kGlobalClipboard);
+      return true;
+    }).toString(),
+    arguments: [],
+    awaitPromise: false,
+  });
+  assert.equal(result.type, 'success', 'Firefox could not clear the clipboard.');
+}
+
+export async function readClipboard(browser) {
+  const { result: { contexts } } = await browser.connection.send(
+    'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
+  );
+  const { result } = await browser.connection.send('script.callFunction', {
+    target: { context: contexts[0].context },
+    functionDeclaration: (() => {
+      const cb = Services.clipboard;
+      let text = '';
+      try {
+        if (cb.hasDataMatchingFlavors(['text/plain'], cb.kGlobalClipboard)) {
+          const trans = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable);
+          trans.init(null);
+          trans.addDataFlavor('text/plain');
+          cb.getData(trans, cb.kGlobalClipboard);
+          const data = {};
+          trans.getTransferData('text/plain', data);
+          text = data.value?.QueryInterface(Ci.nsISupportsString)?.data ?? '';
+        }
+      } catch {}
+
+      let pngBytes = 0;
+      let pngMagic = false;
+      try {
+        if (cb.hasDataMatchingFlavors(['image/png'], cb.kGlobalClipboard)) {
+          const trans = Cc['@mozilla.org/widget/transferable;1'].createInstance(Ci.nsITransferable);
+          trans.init(null);
+          trans.addDataFlavor('image/png');
+          cb.getData(trans, cb.kGlobalClipboard);
+          const data = {};
+          trans.getTransferData('image/png', data);
+          if (data.value instanceof Ci.nsIInputStream) {
+            const bin = Cc['@mozilla.org/binaryinputstream;1'].createInstance(Ci.nsIBinaryInputStream);
+            bin.setInputStream(data.value);
+            const bytes = bin.readByteArray(bin.available());
+            pngBytes = bytes.length;
+            pngMagic = bytes.length >= 8 &&
+              bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+          }
+        }
+      } catch {}
+
+      return JSON.stringify({ text, pngBytes, pngMagic });
+    }).toString(),
+    arguments: [],
+    awaitPromise: false,
+  });
+  assert.equal(result.type, 'success', 'Firefox could not read the clipboard.');
+  return JSON.parse(result.result.value);
 }
 
 export async function getScriptErrors(browser, origin) {

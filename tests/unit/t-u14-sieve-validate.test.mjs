@@ -13,6 +13,21 @@ function loadAcornParse() {
   return (code, opts) => ctx.acorn.parse(code, opts);
 }
 
+function findUnexpectedHighRedos(sieveValidate, sieveInput, baseline) {
+  const entries = Array.isArray(baseline) ? baseline : (baseline?.entries || []);
+  const res = toHost(sieveValidate.validate(sieveInput, { stages: [2, 5] }));
+  return res.warnings.filter(w => {
+    if (w.stage !== 5) return false;
+    const isHigh = w.severity === 'high' ||
+      (w.severity === undefined && /\bhigh\b/i.test(w.message || ''));
+    if (!isHigh) return false;
+    return !entries.some(e =>
+      e.rule === w.rule && e.field === w.field &&
+      (!e.pattern || !w.pattern || e.pattern === w.pattern),
+    );
+  });
+}
+
 describe('T-U14: shared/sieve-validate stages 2-6 and analyzeRegex (SPEC §3, §6.9, N8)', () => {
   test('stage 2 rejects invalid JSON, non-object roots, prototype-pollution keys, and sieves without any link/img rule', t => {
     const sieveValidate = requireShared(t, 'sieveValidate', 'W1-D');
@@ -143,6 +158,28 @@ describe('T-U14: shared/sieve-validate stages 2-6 and analyzeRegex (SPEC §3, §
     assert.equal(res.ok, true);
   });
 
+  test('F23: stage 5 ReDoS baseline gate catches unlisted high findings and honors exact baseline entries', t => {
+    const sieveValidate = requireShared(t, 'sieveValidate', 'W1-D');
+    if (!sieveValidate) return;
+
+    const crafted = {
+      REDOS_RULE: { link: '^(a+)+$' },
+      LOW_ONLY: { link: '^a.*b.*c.*d$' },
+    };
+    const emptyHits = findUnexpectedHighRedos(sieveValidate, crafted, []);
+    assert.equal(emptyHits.length, 1,
+      `Gate with empty baseline must report crafted high ReDoS finding, got ${JSON.stringify(emptyHits)}`);
+    assert.equal(emptyHits[0].rule, 'REDOS_RULE');
+    assert.equal(emptyHits[0].field, 'link');
+
+    const matchingBaseline = [{ rule: 'REDOS_RULE', field: 'link', pattern: '^(a+)+$' }];
+    assert.deepEqual(findUnexpectedHighRedos(sieveValidate, crafted, matchingBaseline), []);
+
+    const changedPatternBaseline = [{ rule: 'REDOS_RULE', field: 'link', pattern: '^different$' }];
+    assert.equal(findUnexpectedHighRedos(sieveValidate, crafted, changedPatternBaseline).length, 1,
+      'Gate must flag a high ReDoS rule whose pattern changed from the baseline entry.');
+  });
+
   test('bundled sieve has no high ReDoS outside sieve/redos-baseline.json (W2-D)', t => {
     const sieveValidate = requireShared(t, 'sieveValidate', 'W1-D');
     if (!sieveValidate) return;
@@ -152,12 +189,8 @@ describe('T-U14: shared/sieve-validate stages 2-6 and analyzeRegex (SPEC §3, §
       return;
     }
     const baseline = JSON.parse(readFileSync(baselinePath, 'utf8'));
-    const allowed = new Set(baseline.map(e => `${e.rule}:${e.field}`));
     const bundled = readFileSync(join(SRC_DIR, 'data/sieve.json'), 'utf8');
-    const res = toHost(sieveValidate.validate(bundled, { stages: [2, 5] }));
-    const unexpected = res.warnings.filter(
-      w => w.stage === 5 && /high/i.test(w.message || '') && !allowed.has(`${w.rule}:${w.field}`),
-    );
+    const unexpected = findUnexpectedHighRedos(sieveValidate, bundled, baseline);
     assert.deepEqual(unexpected, []);
   });
 });

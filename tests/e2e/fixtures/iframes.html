@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM iframe fixtures</title>
+<style>
+  html, body { margin: 0; padding: 0; font: 16px sans-serif; }
+  #same-frame {
+    position: fixed;
+    left: 40px;
+    top: 40px;
+    width: 220px;
+    height: 140px;
+    border: 0;
+  }
+  #cross-frame {
+    position: fixed;
+    left: 320px;
+    top: 120px;
+    width: 220px;
+    height: 140px;
+    border: 0;
+  }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<iframe id="same-frame" src="/iframe-inner.html" title="Same-origin frame"></iframe>
+<iframe id="cross-frame" src="http://frame.test/iframe-inner.html" title="Cross-origin frame"></iframe>
+<button id="outside" type="button">Move away from the frames</button>
+</html>

@@ -62,7 +62,6 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
     const warnings = report.warnings || [];
     const disallowed = [];
     let dangerousEvalCount = 0;
-    let optionsUnsafeVarCount = 0;
     let androidMinVersionCount = 0;
 
     for (const w of warnings) {
@@ -85,11 +84,6 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
       }
       if (w.code === 'ANDROID_INCOMPATIBLE_API') {
         continue; // Permanent: Firefox desktop only.
-      }
-      if (w.code === 'UNSAFE_VAR_ASSIGNMENT' && file === 'options/options.js') {
-        optionsUnsafeVarCount++;
-        if (optionsUnsafeVarCount > 6) disallowed.push(`${desc} (exceeds max 6)`);
-        continue; // Tolerated until W1-C.
       }
       if (isLegacyMv3 && w.code === 'KEY_FIREFOX_UNSUPPORTED_BY_MIN_VERSION') {
         continue; // Removed by M1-A (strict_min_version 140.0).
