@@ -192,6 +192,51 @@ kbd {
 	border-radius: 5px;
 }
 
+.consent-warning {
+	margin: 12px 0 0;
+	padding: 10px 14px;
+	border-radius: 8px;
+	border-left: 3px solid var(--error);
+	background-color: var(--surface-subtle);
+	font-size: 0.92rem;
+	line-height: 1.45;
+}
+
+.quick-prefs {
+	margin-top: 14px;
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.quick-pref-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+	padding: 8px 12px;
+	border-radius: 8px;
+	background-color: var(--surface-subtle);
+	border: 1px solid var(--border);
+}
+
+.quick-pref-row label {
+	font-weight: 500;
+}
+
+.quick-pref-row select {
+	padding: 5px 10px;
+	border-radius: 6px;
+	border: 1px solid var(--border);
+	background-color: var(--surface);
+	color: var(--text);
+	font: inherit;
+}
+
+.remote_disabled_hidden {
+	display: none !important;
+}
+
 .consent-control {
 	margin-top: 14px;
 	padding: 14px 16px;

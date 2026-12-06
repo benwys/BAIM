@@ -132,7 +132,7 @@ var sieve_sec,
                         SieveUI.disable();
                         break;
                     case "import-rules":
-                        ImprtHandler(_("NAV_SIEVE"), SieveUI.load);
+                        ImprtHandler(_("NAV_SIEVE"), SieveUI.importViaPreview, { rawTextOnly: true, clear: 1, overwrite: 1 });
                         break;
                     case "export-rules":
                         SieveUI.export(e);
@@ -143,11 +143,68 @@ var sieve_sec,
                     case "update-rules":
                         SieveUI.update();
                         break;
+                    case "undo-rules":
+                        if (BAIM.options.sieveUpdateUI) BAIM.options.sieveUpdateUI.undo();
+                        break;
                     case "show-details":
                         var t = $("sieve_tips").style;
                         t.display = "none" === t.display ? "block" : "none";
                 }
             };
+            SieveUI.updateDateDisplay();
+            BAIM.options.sieveUpdateUI?.refreshConflictBanner();
+            BAIM.options.sieveUpdateUI?.refreshUndoState();
+        },
+        getSieveDate: function () {
+            const metaDate = typeof cfg?.sieveMeta?.date === "string" ? cfg.sieveMeta.date.trim() : "";
+            if (/^\d{4}-\d{2}-\d{2}/.test(metaDate)) {
+                return metaDate.slice(0, 10);
+            }
+            const source = (SieveUI.sieve && Object.keys(SieveUI.sieve).length) ? SieveUI.sieve : (cfg?.sieve || {});
+            for (const [name, rule] of Object.entries(source)) {
+                if (rule && typeof rule === "object" && rule.link === "^sieve_date$") {
+                    const match = /(\d{4}-\d{2}-\d{2})/.exec(name) || /(\d{4}-\d{2}-\d{2})/.exec(rule.note || "");
+                    return match ? match[1] : name.trim();
+                }
+            }
+            return "";
+        },
+        updateDateDisplay: function () {
+            const el = $("sieve_date");
+            if (!el) return;
+            const date = SieveUI.getSieveDate();
+            el.textContent = date || "";
+        },
+        getExportFilename: function (singleRuleName) {
+            const now = new Date();
+            const yyyy = String(now.getFullYear());
+            const mm = String(now.getMonth() + 1).padStart(2, "0");
+            const dd = String(now.getDate()).padStart(2, "0");
+            const dateStr = `${yyyy}-${mm}-${dd}`;
+            const prefix = app.shortName || "BAIM";
+            if (singleRuleName) {
+                const safeRule = String(singleRuleName).replace(/[^\w.-]+/g, "_");
+                return `${prefix}_${safeRule}_${dateStr}.json`;
+            }
+            return `${prefix}_sieve_${dateStr}.json`;
+        },
+        importViaPreview: async function (rawText, options) {
+            const text = typeof rawText === "string" ? rawText : JSON.stringify(rawText);
+            if (BAIM.options.sieveUpdateUI) {
+                const res = await BAIM.options.sieveUpdateUI.openPreview({ source: "file", text });
+                if (res && !res.unsupported) {
+                    return res.ok ? "preview" : false;
+                }
+            }
+            let parsed;
+            try {
+                parsed = typeof rawText === "string" ? JSON.parse(rawText) : rawText;
+            } catch (err) {
+                console.error("[BAIM options] Invalid sieve JSON:", err);
+                if (typeof showOptionsError === "function") showOptionsError(_("INVALIDFORMAT"));
+                return false;
+            }
+            return SieveUI.load(parsed, options);
         },
         destroyEditors: function (rootEl) {
             if (!rootEl) return;
@@ -343,6 +400,7 @@ var sieve_sec,
                 this.info_container.textContent = _(msg || (this.search_f.value.trim() ? "NOMATCH" : "EMPTY"));
                 this.info_container.style.display = "block";
             }
+            this.updateDateDisplay();
         },
         genData: function (container, data) {
             ++this.cntr;
@@ -687,7 +745,9 @@ var sieve_sec,
                 exp = sieve;
             }
             exp = JSON.stringify(exp, null, 2);
-            const name = !selected.length ? `sieve` : selected.length === 1 ? `${selected[0].rule}` : `rules`;
+            const singleName = selected.length === 1 && (rules?.length === 1 || sieve_container.childElementCount > 1)
+                ? selected[0].rule
+                : null;
             if (exp !== "{}") {
                 if (copy) {
                     navigator.clipboard.writeText(exp)
@@ -696,7 +756,7 @@ var sieve_sec,
                         if (typeof showOptionsError === "function") showOptionsError(_("SIV_COPY_FAIL"));
                     });
                 } else {
-                    download(exp, `${app.shortName || "BAIM"}_${name}.json`, e?.ctrlKey || e?.metaKey);
+                    download(exp, SieveUI.getExportFilename(singleName), e?.ctrlKey || e?.metaKey);
                 }
             }
         },
@@ -833,6 +893,14 @@ var sieve_sec,
                 return;
             }
 
+            if (BAIM.options.sieveUpdateUI) {
+                const useRemote = !local && BAIM.options.sieveUpdateUI.isRemoteEnabled() && cfg?.tls?.sieveConsent === true;
+                const res = await BAIM.options.sieveUpdateUI.openPreview({ source: useRemote ? "remote" : "bundled" });
+                if (res && !res.unsupported) {
+                    return;
+                }
+            }
+
             if (local || !cfg.sieve || !Object.keys(cfg.sieve).length || confirm(_("SIV_UPDALERT"))) {
                 if (!local) {
                     if (typeof showOptionsNotice === "function") showOptionsNotice(_("SIV_REMOTE_PREVIEW_W2"));
@@ -859,7 +927,7 @@ var sieve_sec,
                     if (!patchRes.ok) {
                         throw new Error(patchRes.message || patchRes.error || _("SIV_ERR_SAVE"));
                     }
-                    await readPrefs(["sieve", "sieveUpdate", "tls"]);
+                    await readPrefs(["sieve", "sieveUpdate", "sieveMeta", "sieveBackup", "tls"]);
                     SieveUI.reloadFromCfg();
                     if (typeof updateSavedValues === "function") updateSavedValues();
                     $("save_button")?.classList.remove("alert");
@@ -874,53 +942,9 @@ var sieve_sec,
         },
 
         checkUpdate: async function () {
-            if (!cfg?.tls?.autoUpdateSieve || cfg?.tls?.sieveConsent !== true) return;
-            const repoUrl = cfg?.tls?.sieveRepository;
-            if (typeof repoUrl !== "string" || !repoUrl.trim()) return;
-            let parsedUrl;
-            try {
-                parsedUrl = new URL(repoUrl.trim());
-            } catch {
-                return;
+            if (BAIM.options.sieveUpdateUI) {
+                return BAIM.options.sieveUpdateUI.checkRemoteStatus();
             }
-            if (parsedUrl.protocol !== "https:") return;
-
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 10000);
-            try {
-                const res = await fetch(parsedUrl.href, {
-                    method: "HEAD",
-                    cache: "no-cache",
-                    signal: controller.signal,
-                });
-                if (!res.ok) return;
-                if (res.url && !res.url.startsWith("https://")) return;
-
-                const etag = res.headers.get("etag");
-                const lastModified = res.headers.get("last-modified");
-                const stored = cfg.sieveUpdate || {};
-                let available = false;
-                if (etag && stored.etag) {
-                    available = etag !== stored.etag;
-                } else if (lastModified) {
-                    const remoteMs = Date.parse(lastModified);
-                    const appliedMs = Number(stored.lastApplied || 0);
-                    if (Number.isFinite(remoteMs)) {
-                        available = stored.lastModified
-                            ? lastModified !== stored.lastModified
-                            : (appliedMs > 0 && remoteMs > appliedMs);
-                    }
-                }
-
-                const updBtn = sieve_sec?.querySelector("[data-action='update-rules']");
-                if (!updBtn) return;
-                updBtn.title = updBtn.title.split("\n")[0];
-                updBtn.classList.toggle("update-available", available);
-                updBtn.title += "\n" + (available ? _("SIV_UPD_AVAILABLE") : _("SIV_UPD_UPTODATE"));
-            } catch (err) {
-                console.warn("[BAIM options] Sieve update check failed:", err);
-            } finally {
-                clearTimeout(timer);
-            }
+            return null;
         }
     };

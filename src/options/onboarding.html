@@ -6,6 +6,9 @@
 	<title data-lng="ONBOARD_TITLE">Welcome to BAIM</title>
 	<link rel="icon" href="../common/img/icon-18.png">
 	<link rel="stylesheet" href="./onboarding.css">
+	<script src="../shared/ns.js" defer></script>
+	<script src="../shared/messages.js" defer></script>
+	<script src="./theme.js" defer></script>
 	<script src="./onboarding.js" defer></script>
 </head>
 <body>
@@ -22,6 +25,27 @@
 			<h2 id="activation-heading" data-lng="ONBOARD_ACTIVATION_HEADING">Ready to use</h2>
 			<p data-lng="ONBOARD_ACTIVATION_DESC">BAIM works immediately after installation with no extra permissions required. Move your pointer over any thumbnail, image, or media link to enlarge it.</p>
 			<p class="tip" data-lng="ONBOARD_ACTIVATION_TIP">Hold Ctrl while hovering to temporarily pause popups, or click the BAIM toolbar icon to toggle it on or off for the current site.</p>
+			<div class="quick-prefs">
+				<div class="quick-pref-row">
+					<label for="onboard_actTrigger" data-lng="ONBOARD_PAUSE_KEY"></label>
+					<select id="onboard_actTrigger" name="hz_actTrigger">
+						<option value="ctrl" data-lng="ONBOARD_KEY_CTRL"></option>
+						<option value="alt" data-lng="ONBOARD_KEY_ALT"></option>
+						<option value="shift" data-lng="ONBOARD_KEY_SHIFT"></option>
+						<option value="m2" data-lng="HZ_ENDIS_RIGHT_BUTTON"></option>
+						<option value="0" data-lng="HZ_ENDIS_NONE"></option>
+					</select>
+				</div>
+				<div class="quick-pref-row">
+					<label for="onboard_theme" data-lng="UI_THEME"></label>
+					<select id="onboard_theme" name="ui_theme">
+						<option value="system" data-lng="UI_THEME_SYSTEM"></option>
+						<option value="light" data-lng="UI_THEME_LIGHT"></option>
+						<option value="dark" data-lng="UI_THEME_DARK"></option>
+					</select>
+				</div>
+			</div>
+			<p id="setup-status" class="status" role="status" aria-live="polite"></p>
 		</section>
 
 		<section class="card" aria-labelledby="shortcuts-heading">
@@ -51,11 +75,12 @@
 			</ul>
 		</section>
 
-		<section class="card" aria-labelledby="consent-heading">
+		<section id="consent-section" class="card" aria-labelledby="consent-heading" data-remote-control="true">
 			<h2 id="consent-heading" data-lng="ONBOARD_CONSENT_HEADING">Sieve rule updates</h2>
 			<p id="consent-desc" data-lng="ONBOARD_CONSENT_DESC">BAIM includes a bundled set of site rules (sieve) that works completely offline. If you opt in below, BAIM can check the configured repository for rule updates and notify you. Remote rules are never applied without your confirmation in a diff preview.</p>
+			<p id="consent-warning" class="consent-warning" data-lng="SIV_CONSENT_WARN"></p>
 			<div class="consent-control">
-				<input type="checkbox" id="tls_sieveConsent" name="tls_sieveConsent" aria-describedby="consent-desc">
+				<input type="checkbox" id="tls_sieveConsent" name="tls_sieveConsent" aria-describedby="consent-desc consent-warning">
 				<label for="tls_sieveConsent" data-lng="ONBOARD_CONSENT_LABEL">Allow BAIM to check for remote sieve rule updates</label>
 			</div>
 			<p id="consent-status" class="status" role="status" aria-live="polite"></p>

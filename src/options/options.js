@@ -14,7 +14,7 @@ const _ = function (msg, substitutions) {
 };
 
 const MSG = BAIM.lib.msg;
-const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdate", "saveRules", "ui", "md"];
+const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdate", "sieveMeta", "sieveBackup", "saveRules", "ui", "md"];
 
 function showOptionsError(message) {
     const el = $("options_error");
@@ -188,12 +188,13 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
     var x,
         importer = $("importer"),
         textArea = importer.querySelector("textarea");
+    hide_opts = hide_opts || {};
+    importer.rawTextOnly = Boolean(hide_opts.rawTextOnly);
     if (importer.data_handler !== data_handler) {
         importer.data_handler = data_handler;
         textArea.value = "";
         importer.firstElementChild.textContent = caption + " - " + _("IMPR_IMPORT");
         x = importer.querySelectorAll(".op_buttons div > div > input[id]");
-        hide_opts = hide_opts || {};
         x[0].parentNode.style.display = hide_opts.clear ? "none" : "";
         x[1].parentNode.style.display = hide_opts.overwrite ? "none" : "";
         x[0].checked = x[1].checked = false;
@@ -224,7 +225,7 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
             if (result === false) color_trans(button, "red");
             else {
                 importer.visible(false);
-                if (result !== "saved") $("save_button").classList.add("alert");
+                if (result !== "saved" && result !== "preview") $("save_button").classList.add("alert");
             }
         } catch (err) {
             console.error("[BAIM options] Import failed:", err);
@@ -233,22 +234,28 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
         }
     };
     importer.readfile = function (file) {
-        if (file.size > 5242880) color_trans(imprt_file.parentNode, "red");
+        if (file.size > 8388608) color_trans(imprt_file.parentNode, "red");
         else {
             var reader = new FileReader();
             reader.onerror = function () {
                 color_trans(imprt_file.parentNode, "red");
             };
             reader.onload = function (e) {
+                const rawText = e.target.result;
+                if (importer.rawTextOnly) {
+                    importer.ondata(rawText, imprt_file.parentNode);
+                    return;
+                }
+                let parsed;
                 try {
-                    e = JSON.parse(e.target.result);
+                    parsed = JSON.parse(rawText);
                 } catch (ex) {
                     console.error("[BAIM options] Invalid JSON file:", ex);
                     showOptionsError(_("INVALIDFORMAT"));
                     color_trans(imprt_file.parentNode, "red");
                     return;
                 }
-                importer.ondata(e, imprt_file.parentNode);
+                importer.ondata(parsed, imprt_file.parentNode);
             };
             reader.readAsText(file);
         }
@@ -298,7 +305,7 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
                 textArea.setSelectionRange(0, 0);
                 textArea.focus();
                 return;
-            } else {
+            } else if (!importer.rawTextOnly) {
                 val = JSON.parse(val);
             }
         } catch (ex) {
@@ -469,8 +476,110 @@ var load = function () {
             buildNodes(extraEl, nodes);
         }
     }
+    renderSaveRules(cfg.saveRules);
     renderAdvancedNoUi();
+    refreshHistoryPermissionNote();
+    BAIM.options.shortcutsUI?.refreshConflicts();
+    BAIM.options.sieveUpdateUI?.refreshConflictBanner();
+    BAIM.options.sieveUpdateUI?.refreshUndoState();
 };
+
+function createSaveRuleRow(host, dir) {
+    const row = document.createElement("div");
+    row.className = "save_rule_row";
+    buildNodes(row, [
+        {
+            tag: "input",
+            attrs: {
+                type: "text",
+                class: "save_rule_host",
+                "data-field": "host",
+                placeholder: _("SAVE_RULE_HOST_PH"),
+                "aria-label": _("SAVE_RULE_HOST_PH"),
+                value: host || "",
+            },
+        },
+        {
+            tag: "input",
+            attrs: {
+                type: "text",
+                class: "save_rule_dir",
+                "data-field": "dir",
+                placeholder: _("SAVE_RULE_DIR_PH"),
+                "aria-label": _("SAVE_RULE_DIR_PH"),
+                value: dir || "",
+            },
+        },
+        {
+            tag: "button",
+            attrs: {
+                type: "button",
+                class: "inline_btn save_rule_remove",
+                title: _("SAVE_RULE_REMOVE"),
+                "aria-label": _("SAVE_RULE_REMOVE"),
+            },
+            text: "×",
+        },
+    ]);
+    return row;
+}
+
+function renderSaveRules(rules) {
+    const list = $("save_rules_list");
+    if (!list) return;
+    list.textContent = "";
+    const entries = Array.isArray(rules) ? rules : [];
+    for (const rule of entries) {
+        if (!rule || typeof rule !== "object") continue;
+        list.appendChild(createSaveRuleRow(rule.host || "", rule.dir || ""));
+    }
+}
+
+function collectSaveRules() {
+    const list = $("save_rules_list");
+    if (!list) return { ok: true, rules: Array.isArray(cfg?.saveRules) ? cfg.saveRules : [] };
+    const rows = list.querySelectorAll(".save_rule_row");
+    const rules = [];
+    for (let i = 0; i < rows.length; ++i) {
+        const hostEl = rows[i].querySelector(".save_rule_host");
+        const dirEl = rows[i].querySelector(".save_rule_dir");
+        const host = (hostEl?.value || "").trim();
+        const dir = (dirEl?.value || "").trim();
+        if (!host && !dir) continue;
+        if (!host) {
+            hostEl?.focus();
+            return { ok: false, error: _("SAVE_RULE_ERR_HOST") };
+        }
+        rules.push({ host, dir });
+    }
+    return { ok: true, rules };
+}
+
+async function refreshHistoryPermissionNote() {
+    const note = $("hz_history_perm_note");
+    const checkbox = $("hz_history");
+    if (!note || !checkbox) return;
+    if (!checkbox.checked) {
+        note.style.display = "none";
+        return;
+    }
+    try {
+        const granted = await browser.permissions.contains({ permissions: ["history"] });
+        note.style.display = granted ? "none" : "flex";
+    } catch (err) {
+        console.warn("[BAIM options] Failed to check history permission:", err);
+        note.style.display = "none";
+    }
+}
+
+async function requestHistoryPermission() {
+    try {
+        await browser.permissions.request({ permissions: ["history"] });
+    } catch (err) {
+        console.warn("[BAIM options] History permission request declined or unavailable:", err);
+    }
+    await refreshHistoryPermissionNote();
+}
 
 function renderAdvancedNoUi() {
     const pre = $("advanced_no_ui_json");
@@ -567,6 +676,14 @@ var save = async function () {
     // to avoid conflicts with EXTENSION
     prefs.keys.hz_open = "";
 
+    const collectedSaveRules = collectSaveRules();
+    if (!collectedSaveRules.ok) {
+        showOptionsError(collectedSaveRules.error);
+        console.error("[BAIM options] Save aborted:", collectedSaveRules.error);
+        return false;
+    }
+    prefs.saveRules = collectedSaveRules.rules;
+
     try {
         const res = await patchPrefs(prefs);
         if (!res.ok) {
@@ -583,7 +700,10 @@ var save = async function () {
     await readPrefs();
     BAIM.options.theme.apply(cfg.ui?.theme);
     applyCustomCssOptions();
+    renderSaveRules(cfg.saveRules);
     renderAdvancedNoUi();
+    refreshHistoryPermissionNote();
+    BAIM.options.shortcutsUI?.refreshConflicts();
     updateSavedValues();
     return true;
 };
@@ -730,7 +850,7 @@ window.onhashchange = function () {
     section = $(hash + "_sec") || $("settings_sec");
     if (!section.lng_loaded)
         if (hash === "sieve") {
-            readPrefs(["sieve", "sieveUpdate"])
+            readPrefs(["sieve", "sieveUpdate", "sieveMeta", "sieveBackup"])
             .then(() => {
                 SieveUI.load();
                 $("sieve_search").focus();
@@ -833,6 +953,42 @@ window.addEventListener(
         var menu = $("nav_menu");
         processLNG(document.querySelectorAll('body'));
         BAIM.options.settingsIO.init();
+        BAIM.options.shortcutsUI.init();
+        BAIM.options.sieveUpdateUI.init();
+
+        $("save_rules_add")?.addEventListener("click", function () {
+            const list = $("save_rules_list");
+            if (!list) return;
+            const row = createSaveRuleRow("", "");
+            list.appendChild(row);
+            row.querySelector(".save_rule_host")?.focus();
+            input_changes["saveRules"] = true;
+            $("save_button")?.classList.add("alert");
+        });
+        $("save_rules_list")?.addEventListener("click", function (e) {
+            const btn = e.target.closest(".save_rule_remove");
+            if (!btn) return;
+            btn.closest(".save_rule_row")?.remove();
+            input_changes["saveRules"] = true;
+            $("save_button")?.classList.add("alert");
+        });
+        $("save_rules_list")?.addEventListener("input", function () {
+            input_changes["saveRules"] = true;
+            $("save_button")?.classList.add("alert");
+        });
+
+        $("hz_history")?.addEventListener("change", function () {
+            if (this.checked) {
+                requestHistoryPermission();
+            } else {
+                refreshHistoryPermissionNote();
+            }
+        });
+        $("hz_history_grant_btn")?.addEventListener("click", function () {
+            requestHistoryPermission();
+        });
+        browser.permissions?.onAdded?.addListener(refreshHistoryPermissionNote);
+        browser.permissions?.onRemoved?.addListener(refreshHistoryPermissionNote);
         if ((tmp = document.querySelectorAll('input[type="color"] + output + input[type="range"], textarea[name="tls_sendToHosts"]'))) {
             var range_onchange = function () {
                 this.parentNode.firstElementChild.style.opacity = this.value;
@@ -878,36 +1034,6 @@ window.addEventListener(
             clearOptionsSearch();
             $("options_search").focus();
         });
-
-        function keyHandler(e) {
-            var key = shortcut.key(e, true)[0];
-            if (e.repeat || !e.target.name?.startsWith("keys_") || e.ctrlKey || e.altKey || e.metaKey || !key ||
-                (key[0] === "F" && key[1]) // F1-12 key
-            ) {
-                return;
-            }
-            e.stopPropagation();
-            e.preventDefault();
-            color_trans(e.target, null);
-            var keys = document.body.querySelectorAll('input[name^="keys_"]');
-            for (var i = 0; i < keys.length; ++i) {
-                if (keys[i].value.toUpperCase() === key.toUpperCase() &&
-                    e.target !== keys[i] && e.target.dataset.altshift === keys[i].dataset.altshift)
-                {
-                    color_trans(e.target, "red");
-                    color_trans(keys[i], "red");
-                    return false;
-                }
-            }
-            if (e.code === 'Escape') {
-                if (!e.target.value) e.target.blur();
-                key = "";
-            }
-            e.target.value = key;
-            document.forms[0].onchange(e);
-        }
-        document.forms[0].addEventListener("keydown", keyHandler, false);
-        document.forms[0].addEventListener("mousedown", keyHandler, false);
 
         document.forms[0].addEventListener(
             "contextmenu",
@@ -1019,15 +1145,18 @@ window.addEventListener(
         BAIM.options.theme.apply(cfg.ui?.theme);
         load();
         applyCustomCssOptions();
+        BAIM.options.sieveUpdateUI.checkRemoteStatus();
 
         browser.runtime.onMessage.addListener(function (message) {
             if (!message || message.cmd !== MSG.PREFS_CHANGED || !Array.isArray(message.changed)) return;
             const hasUi = message.changed.includes("ui") || message.changed.includes("ui.theme");
             const hasTls = message.changed.includes("tls");
-            if (hasUi || hasTls) {
+            const hasSieveState = message.changed.some(k => ["sieveUpdate", "sieveMeta", "sieveBackup"].includes(k));
+            if (hasUi || hasTls || hasSieveState) {
                 const keys = [];
                 if (hasUi) keys.push("ui");
                 if (hasTls) keys.push("tls");
+                if (hasSieveState) keys.push("sieveUpdate", "sieveMeta", "sieveBackup");
                 readPrefs(keys).then(() => {
                     if (hasUi) {
                         BAIM.options.theme.apply(cfg.ui?.theme);
@@ -1040,6 +1169,13 @@ window.addEventListener(
                         const consentEl = $("tls_sieveConsent");
                         if (consentEl && !input_changes["tls_sieveConsent"]) {
                             consentEl.checked = consentEl.defChecked = !!cfg.tls?.sieveConsent;
+                        }
+                    }
+                    if (hasSieveState) {
+                        BAIM.options.sieveUpdateUI?.refreshConflictBanner();
+                        BAIM.options.sieveUpdateUI?.refreshUndoState();
+                        if (typeof SieveUI !== "undefined" && typeof SieveUI.updateDateDisplay === "function") {
+                            SieveUI.updateDateDisplay();
                         }
                     }
                 }).catch(err => console.error("[BAIM options] Failed to refresh changed prefs:", err));
@@ -1059,6 +1195,7 @@ window.addEventListener(
 
 document.addEventListener("keydown", function (e) {
     if (e.code === "KeyS" && (e.ctrlKey || e.metaKey)) {
+        if (e.target && e.target.nodeName === "INPUT" && e.target.name?.startsWith("keys_")) return;
         e.preventDefault();
         $("save_button").click();
     }

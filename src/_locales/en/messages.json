@@ -997,5 +997,342 @@
   },
   "SIV_LOCAL_RESTORED": {
     "message": "Bundled sieve rules restored (custom rules starting with _ were kept)."
+  },
+  "ACTION_TITLE_SIEVE_CONFLICTS": {
+    "message": "BAIM — Sieve update has conflicts (open Options to resolve)"
+  },
+  "TOOLBAR_ZOOM_IN": {
+    "message": "Zoom in"
+  },
+  "TOOLBAR_ZOOM_OUT": {
+    "message": "Zoom out"
+  },
+  "TOOLBAR_FIT_CYCLE": {
+    "message": "Cycle fit mode"
+  },
+  "TOOLBAR_INFO": {
+    "message": "Media info"
+  },
+  "TOOLBAR_CLOSE": {
+    "message": "Close popup"
+  },
+  "INFO_TYPE": {
+    "message": "Type"
+  },
+  "INFO_DIMENSIONS": {
+    "message": "Dimensions"
+  },
+  "INFO_SIZE": {
+    "message": "Size"
+  },
+  "INFO_URL": {
+    "message": "URL"
+  },
+  "INFO_UNKNOWN": {
+    "message": "Unknown"
+  },
+  "HZ_HISTORY_PERM_MISSING": {
+    "message": "History permission is not granted. Click Grant permission to enable history recording."
+  },
+  "HZ_HISTORY_GRANT_BTN": {
+    "message": "Grant permission"
+  },
+  "HZ_ALBUMSTEP": {
+    "message": "Album jump step"
+  },
+  "HZ_ALBUMSTEP_TIP": {
+    "message": "Number of items skipped when using the album jump shortcuts."
+  },
+  "HZ_SAVEFILENAME": {
+    "message": "Filename template"
+  },
+  "HZ_SAVEFILENAME_TIP": {
+    "message": "Template used when saving media. Default: {name}.{ext}\nTokens: {name} {ext} {index} {album} {page_host} {link_host} {file_host} {Y} {M} {D} {h} {m} {s} {title}"
+  },
+  "SAVE_RULES_HEADING": {
+    "message": "Per-site save folders"
+  },
+  "SAVE_RULES_TIP": {
+    "message": "Override the save folder for specific hosts (exact host or subdomains). First match wins.\nExample host: 127.0.0.1 — folder: baim/{page_host}"
+  },
+  "SAVE_RULES_ADD": {
+    "message": "+ Add site save rule"
+  },
+  "SAVE_RULE_HOST_PH": {
+    "message": "Host (e.g. example.com)"
+  },
+  "SAVE_RULE_DIR_PH": {
+    "message": "Folder template (e.g. baim/{page_host})"
+  },
+  "SAVE_RULE_REMOVE": {
+    "message": "Remove save rule"
+  },
+  "SAVE_RULE_ERR_HOST": {
+    "message": "Each per-site save rule must specify a host."
+  },
+  "HZ_ZOOMSTEP": {
+    "message": "Zoom step (%)"
+  },
+  "HZ_ZOOMSTEP_TIP": {
+    "message": "Percentage step used by zoom in/out keys and non-smooth wheel zoom."
+  },
+  "HZ_ZOOMINHOVER": {
+    "message": "Allow zoom in hover mode"
+  },
+  "HZ_ZOOMINHOVER_TIP": {
+    "message": "Enlarge or shrink the popup with zoom keys while staying in hover mode."
+  },
+  "HZ_FZEXITTO": {
+    "message": "When leaving Full Zoom"
+  },
+  "HZ_FZEXITTO_CLOSE": {
+    "message": "Close popup"
+  },
+  "HZ_FZEXITTO_HOVER": {
+    "message": "Return to hover mode"
+  },
+  "HZ_FZEXITTO_TIP": {
+    "message": "Choose whether exiting Full Zoom closes the popup or returns to hover preview."
+  },
+  "HZ_NUMPAD_AS_NAV": {
+    "message": "Treat numpad keys as navigation (Home, End, Arrows)"
+  },
+  "HZ_SC_GRANTS": {
+    "message": "quick-block current site (requires a modifier key)"
+  },
+  "SC_CONFLICT_HEADING": {
+    "message": "Conflicting shortcuts detected:"
+  },
+  "SC_RESERVED_WARN": {
+    "message": "$COMBO$ is reserved by Firefox and cannot be assigned.",
+    "placeholders": {
+      "combo": {
+        "content": "$1",
+        "example": "Ctrl+Q"
+      }
+    }
+  },
+  "SC_MODIFIER_REQUIRED": {
+    "message": "This shortcut requires at least one modifier key (Ctrl, Alt, or Shift)."
+  },
+  "SC_ALBUM_NEXT_KEY": {
+    "message": "Next album item"
+  },
+  "SC_ALBUM_PREV_KEY": {
+    "message": "Previous album item"
+  },
+  "SC_ALBUM_STEP_KEY": {
+    "message": "Jump backward / forward in album"
+  },
+  "SC_ALBUM_HOMEEND_KEY": {
+    "message": "Go to first / last album item"
+  },
+  "SC_ALBUM_GOTO_KEY": {
+    "message": "Jump to album number or search captions"
+  },
+  "SC_MEDIA_CONTROLS_KEY": {
+    "message": "Show / hide media controls"
+  },
+  "SC_MEDIA_VOL_KEYS": {
+    "message": "Volume up / down"
+  },
+  "SC_MEDIA_SEEK_KEYS": {
+    "message": "Seek media backward / forward"
+  },
+  "SC_MEDIA_SPEED_KEYS": {
+    "message": "Slower / faster / reset playback speed"
+  },
+  "SC_MEDIA_MUTE_KEY": {
+    "message": "Mute / unmute media"
+  },
+  "ONBOARD_PAUSE_KEY": {
+    "message": "Hold key to pause popups"
+  },
+  "ONBOARD_KEY_CTRL": {
+    "message": "Ctrl"
+  },
+  "ONBOARD_KEY_ALT": {
+    "message": "Alt"
+  },
+  "ONBOARD_KEY_SHIFT": {
+    "message": "Shift"
+  },
+  "SIV_DATE_TITLE": {
+    "message": "Sieve snapshot date"
+  },
+  "SIV_BUTT_UNDO": {
+    "message": "Undo last sieve update or import"
+  },
+  "SIV_CONSENT_WARN": {
+    "message": "Remote sieve rules run JavaScript on the pages you visit. Enable only sources you trust."
+  },
+  "SIV_CONFLICT_BANNER": {
+    "message": "$COUNT$ sieve rule conflict(s) kept your local version after the last update.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "2"
+      }
+    }
+  },
+  "SIV_CONFLICT_REVIEW": {
+    "message": "Review conflicts"
+  },
+  "SIV_PREVIEW_BUNDLED": {
+    "message": "Preview bundled rules"
+  },
+  "SIV_PREVIEW_REMOTE": {
+    "message": "Check & preview remote rules"
+  },
+  "SIV_PREVIEW_TITLE": {
+    "message": "Sieve Update Preview"
+  },
+  "SIV_PREVIEW_APPLY": {
+    "message": "Apply changes"
+  },
+  "SIV_PREVIEW_CANCEL": {
+    "message": "Cancel"
+  },
+  "SIV_PREVIEW_NO_CHANGES": {
+    "message": "No rule changes detected."
+  },
+  "SIV_PREVIEW_FAILED": {
+    "message": "Could not preview sieve update."
+  },
+  "SIV_APPLY_FAILED": {
+    "message": "Could not apply sieve update."
+  },
+  "SIV_APPLY_DONE": {
+    "message": "Sieve updated: $ADDED$ added, $UPDATED$ updated, $REMOVED$ removed.",
+    "placeholders": {
+      "added": {
+        "content": "$1",
+        "example": "3"
+      },
+      "updated": {
+        "content": "$2",
+        "example": "5"
+      },
+      "removed": {
+        "content": "$3",
+        "example": "1"
+      }
+    }
+  },
+  "SIV_UNDO_DONE": {
+    "message": "Previous sieve rules restored."
+  },
+  "SIV_UNDO_NONE": {
+    "message": "No previous sieve backup is available to undo."
+  },
+  "SIV_UNDO_FAILED": {
+    "message": "Could not undo the last sieve update."
+  },
+  "SIV_REMOTE_DISABLED": {
+    "message": "Remote sieve updates are disabled in this build."
+  },
+  "SIV_NO_CONSENT_ERR": {
+    "message": "Enable remote sieve update consent before fetching remote rules."
+  },
+  "SIV_META_SOURCE": {
+    "message": "Source"
+  },
+  "SIV_META_DATE": {
+    "message": "Date"
+  },
+  "SIV_META_COUNT": {
+    "message": "Rules"
+  },
+  "SIV_SOURCE_BUNDLED": {
+    "message": "Bundled"
+  },
+  "SIV_SOURCE_REMOTE": {
+    "message": "Remote repository"
+  },
+  "SIV_SOURCE_FILE": {
+    "message": "Imported file / text"
+  },
+  "SIV_PREVIEW_JS_CHANGED": {
+    "message": "Rules with new or changed JavaScript ($COUNT$):",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "SIV_JS_CHANGED_BADGE": {
+    "message": "JS changed"
+  },
+  "SIV_VALIDATION_HEADING": {
+    "message": "Validation: $ERRORS$ error(s), $QUARANTINED$ quarantined, $WARNINGS$ warning(s)",
+    "placeholders": {
+      "errors": {
+        "content": "$1",
+        "example": "0"
+      },
+      "quarantined": {
+        "content": "$2",
+        "example": "1"
+      },
+      "warnings": {
+        "content": "$3",
+        "example": "2"
+      }
+    }
+  },
+  "SIV_VAL_ERROR": {
+    "message": "Error"
+  },
+  "SIV_VAL_QUARANTINED": {
+    "message": "Quarantined"
+  },
+  "SIV_VAL_WARNING": {
+    "message": "Warning"
+  },
+  "SIV_FILTER_ALL": {
+    "message": "All"
+  },
+  "SIV_FILTER_OTHER": {
+    "message": "Kept / Local"
+  },
+  "SIV_KIND_ADDED": {
+    "message": "Added"
+  },
+  "SIV_KIND_UPDATED": {
+    "message": "Updated"
+  },
+  "SIV_KIND_REMOVED": {
+    "message": "Removed"
+  },
+  "SIV_KIND_CONFLICT": {
+    "message": "Conflict"
+  },
+  "SIV_KIND_KEPT_LOCAL": {
+    "message": "Kept local"
+  },
+  "SIV_KIND_LOCAL_ONLY": {
+    "message": "Local only"
+  },
+  "SIV_KIND_OFF_KEPT": {
+    "message": "Disabled state kept"
+  },
+  "SIV_CONFLICT_KEEP_MINE": {
+    "message": "Keep mine"
+  },
+  "SIV_CONFLICT_TAKE_INCOMING": {
+    "message": "Take incoming"
+  },
+  "SIV_DIFF_LOCAL": {
+    "message": "Mine (local)"
+  },
+  "SIV_DIFF_INCOMING": {
+    "message": "Incoming"
+  },
+  "SIV_DIFF_ABSENT": {
+    "message": "(not present locally)"
+  },
+  "SIV_DIFF_REMOVED": {
+    "message": "(removed upstream)"
   }
 }

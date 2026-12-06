@@ -997,5 +997,342 @@
   },
   "SIV_LOCAL_RESTORED": {
     "message": "Przywrócono wbudowane reguły (własne reguły zaczynające się od _ zostały zachowane)."
+  },
+  "ACTION_TITLE_SIEVE_CONFLICTS": {
+    "message": "BAIM — aktualizacja reguł ma konflikty (otwórz Opcje, aby je rozwiązać)"
+  },
+  "TOOLBAR_ZOOM_IN": {
+    "message": "Powiększ"
+  },
+  "TOOLBAR_ZOOM_OUT": {
+    "message": "Pomniejsz"
+  },
+  "TOOLBAR_FIT_CYCLE": {
+    "message": "Przełącz tryb dopasowania"
+  },
+  "TOOLBAR_INFO": {
+    "message": "Informacje o multimediach"
+  },
+  "TOOLBAR_CLOSE": {
+    "message": "Zamknij podgląd"
+  },
+  "INFO_TYPE": {
+    "message": "Typ"
+  },
+  "INFO_DIMENSIONS": {
+    "message": "Wymiary"
+  },
+  "INFO_SIZE": {
+    "message": "Rozmiar"
+  },
+  "INFO_URL": {
+    "message": "URL"
+  },
+  "INFO_UNKNOWN": {
+    "message": "Nieznany"
+  },
+  "HZ_HISTORY_PERM_MISSING": {
+    "message": "Nie przyznano uprawnienia do historii. Kliknij „Przyznaj uprawnienie”, aby włączyć zapisywanie historii."
+  },
+  "HZ_HISTORY_GRANT_BTN": {
+    "message": "Przyznaj uprawnienie"
+  },
+  "HZ_ALBUMSTEP": {
+    "message": "Krok przeskoku w albumie"
+  },
+  "HZ_ALBUMSTEP_TIP": {
+    "message": "Liczba elementów pomijanych przy użyciu skrótów przeskoku w albumie."
+  },
+  "HZ_SAVEFILENAME": {
+    "message": "Szablon nazwy pliku"
+  },
+  "HZ_SAVEFILENAME_TIP": {
+    "message": "Szablon używany przy zapisywaniu multimediów. Domyślnie: {name}.{ext}\nTokeny: {name} {ext} {index} {album} {page_host} {link_host} {file_host} {Y} {M} {D} {h} {m} {s} {title}"
+  },
+  "SAVE_RULES_HEADING": {
+    "message": "Foldery zapisu dla witryn"
+  },
+  "SAVE_RULES_TIP": {
+    "message": "Nadpisuje folder zapisu dla wybranych hostów (dokładny host lub poddomeny). Decyduje pierwsza pasująca reguła.\nPrzykład: host 127.0.0.1 — folder: baim/{page_host}"
+  },
+  "SAVE_RULES_ADD": {
+    "message": "+ Dodaj regułę zapisu"
+  },
+  "SAVE_RULE_HOST_PH": {
+    "message": "Host (np. example.com)"
+  },
+  "SAVE_RULE_DIR_PH": {
+    "message": "Szablon folderu (np. baim/{page_host})"
+  },
+  "SAVE_RULE_REMOVE": {
+    "message": "Usuń regułę zapisu"
+  },
+  "SAVE_RULE_ERR_HOST": {
+    "message": "Każda reguła zapisu dla witryny musi określać host."
+  },
+  "HZ_ZOOMSTEP": {
+    "message": "Krok powiększenia (%)"
+  },
+  "HZ_ZOOMSTEP_TIP": {
+    "message": "Krok procentowy używany przez klawisze powiększania i niepłynne powiększanie kółkiem myszy."
+  },
+  "HZ_ZOOMINHOVER": {
+    "message": "Zezwalaj na powiększanie w trybie najechania"
+  },
+  "HZ_ZOOMINHOVER_TIP": {
+    "message": "Powiększa lub pomniejsza okno podglądu klawiszami powiększenia bez wchodzenia w tryb pełnego powiększenia."
+  },
+  "HZ_FZEXITTO": {
+    "message": "Po wyjściu z trybu pełnego powiększenia"
+  },
+  "HZ_FZEXITTO_CLOSE": {
+    "message": "Zamknij podgląd"
+  },
+  "HZ_FZEXITTO_HOVER": {
+    "message": "Wróć do trybu najechania"
+  },
+  "HZ_FZEXITTO_TIP": {
+    "message": "Określa, czy opuszczenie trybu pełnego powiększenia zamyka podgląd, czy wraca do trybu najechania."
+  },
+  "HZ_NUMPAD_AS_NAV": {
+    "message": "Traktuj klawiaturę numeryczną jako nawigację (Home, End, Strzałki)"
+  },
+  "HZ_SC_GRANTS": {
+    "message": "szybkie blokowanie bieżącej witryny (wymaga klawisza modyfikującego)"
+  },
+  "SC_CONFLICT_HEADING": {
+    "message": "Wykryto konfliktujące skróty:"
+  },
+  "SC_RESERVED_WARN": {
+    "message": "Skrót $COMBO$ jest zarezerwowany przez Firefoksa i nie może zostać przypisany.",
+    "placeholders": {
+      "combo": {
+        "content": "$1",
+        "example": "Ctrl+Q"
+      }
+    }
+  },
+  "SC_MODIFIER_REQUIRED": {
+    "message": "Ten skrót wymaga co najmniej jednego klawisza modyfikującego (Ctrl, Alt lub Shift)."
+  },
+  "SC_ALBUM_NEXT_KEY": {
+    "message": "Następny element albumu"
+  },
+  "SC_ALBUM_PREV_KEY": {
+    "message": "Poprzedni element albumu"
+  },
+  "SC_ALBUM_STEP_KEY": {
+    "message": "Przeskocz wstecz / naprzód w albumie"
+  },
+  "SC_ALBUM_HOMEEND_KEY": {
+    "message": "Przejdź do pierwszego / ostatniego elementu albumu"
+  },
+  "SC_ALBUM_GOTO_KEY": {
+    "message": "Przejdź do numeru w albumie lub wyszukaj w podpisach"
+  },
+  "SC_MEDIA_CONTROLS_KEY": {
+    "message": "Pokaż / ukryj panel sterowania multimediów"
+  },
+  "SC_MEDIA_VOL_KEYS": {
+    "message": "Zwiększ / zmniejsz głośność"
+  },
+  "SC_MEDIA_SEEK_KEYS": {
+    "message": "Przewiń multimedia wstecz / naprzód"
+  },
+  "SC_MEDIA_SPEED_KEYS": {
+    "message": "Zwolnij / przyspiesz / zresetuj prędkość odtwarzania"
+  },
+  "SC_MEDIA_MUTE_KEY": {
+    "message": "Wycisz / wyłącz wyciszenie multimediów"
+  },
+  "ONBOARD_PAUSE_KEY": {
+    "message": "Przytrzymaj klawisz, aby wstrzymać podgląd"
+  },
+  "ONBOARD_KEY_CTRL": {
+    "message": "Ctrl"
+  },
+  "ONBOARD_KEY_ALT": {
+    "message": "Alt"
+  },
+  "ONBOARD_KEY_SHIFT": {
+    "message": "Shift"
+  },
+  "SIV_DATE_TITLE": {
+    "message": "Data zestawu reguł"
+  },
+  "SIV_BUTT_UNDO": {
+    "message": "Cofnij ostatnią aktualizację lub import reguł"
+  },
+  "SIV_CONSENT_WARN": {
+    "message": "Zdalne reguły wykonują kod JavaScript na odwiedzanych stronach. Włączaj tylko źródła, którym ufasz."
+  },
+  "SIV_CONFLICT_BANNER": {
+    "message": "Podczas ostatniej aktualizacji zachowano Twoją wersję dla $COUNT$ konfliktujących reguł.",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "2"
+      }
+    }
+  },
+  "SIV_CONFLICT_REVIEW": {
+    "message": "Przejrzyj konflikty"
+  },
+  "SIV_PREVIEW_BUNDLED": {
+    "message": "Podgląd wbudowanych reguł"
+  },
+  "SIV_PREVIEW_REMOTE": {
+    "message": "Sprawdź i podejrzyj zdalne reguły"
+  },
+  "SIV_PREVIEW_TITLE": {
+    "message": "Podgląd aktualizacji reguł"
+  },
+  "SIV_PREVIEW_APPLY": {
+    "message": "Zastosuj zmiany"
+  },
+  "SIV_PREVIEW_CANCEL": {
+    "message": "Anuluj"
+  },
+  "SIV_PREVIEW_NO_CHANGES": {
+    "message": "Nie wykryto żadnych zmian w regułach."
+  },
+  "SIV_PREVIEW_FAILED": {
+    "message": "Nie udało się utworzyć podglądu aktualizacji reguł."
+  },
+  "SIV_APPLY_FAILED": {
+    "message": "Nie udało się zastosować aktualizacji reguł."
+  },
+  "SIV_APPLY_DONE": {
+    "message": "Zaktualizowano reguły: dodano $ADDED$, zaktualizowano $UPDATED$, usunięto $REMOVED$.",
+    "placeholders": {
+      "added": {
+        "content": "$1",
+        "example": "3"
+      },
+      "updated": {
+        "content": "$2",
+        "example": "5"
+      },
+      "removed": {
+        "content": "$3",
+        "example": "1"
+      }
+    }
+  },
+  "SIV_UNDO_DONE": {
+    "message": "Przywrócono poprzednie reguły."
+  },
+  "SIV_UNDO_NONE": {
+    "message": "Brak kopii zapasowej reguł do cofnięcia."
+  },
+  "SIV_UNDO_FAILED": {
+    "message": "Nie udało się cofnąć ostatniej aktualizacji reguł."
+  },
+  "SIV_REMOTE_DISABLED": {
+    "message": "Zdalne aktualizacje reguł są wyłączone w tej kompilacji."
+  },
+  "SIV_NO_CONSENT_ERR": {
+    "message": "Włącz zgodę na zdalne aktualizacje reguł przed ich pobraniem."
+  },
+  "SIV_META_SOURCE": {
+    "message": "Źródło"
+  },
+  "SIV_META_DATE": {
+    "message": "Data"
+  },
+  "SIV_META_COUNT": {
+    "message": "Reguły"
+  },
+  "SIV_SOURCE_BUNDLED": {
+    "message": "Wbudowane"
+  },
+  "SIV_SOURCE_REMOTE": {
+    "message": "Zdalne repozytorium"
+  },
+  "SIV_SOURCE_FILE": {
+    "message": "Zaimportowany plik / tekst"
+  },
+  "SIV_PREVIEW_JS_CHANGED": {
+    "message": "Reguły z nowym lub zmienionym kodem JavaScript ($COUNT$):",
+    "placeholders": {
+      "count": {
+        "content": "$1",
+        "example": "3"
+      }
+    }
+  },
+  "SIV_JS_CHANGED_BADGE": {
+    "message": "Zmieniony JS"
+  },
+  "SIV_VALIDATION_HEADING": {
+    "message": "Walidacja: błędów: $ERRORS$, kwarantanna: $QUARANTINED$, ostrzeżeń: $WARNINGS$",
+    "placeholders": {
+      "errors": {
+        "content": "$1",
+        "example": "0"
+      },
+      "quarantined": {
+        "content": "$2",
+        "example": "1"
+      },
+      "warnings": {
+        "content": "$3",
+        "example": "2"
+      }
+    }
+  },
+  "SIV_VAL_ERROR": {
+    "message": "Błąd"
+  },
+  "SIV_VAL_QUARANTINED": {
+    "message": "Kwarantanna"
+  },
+  "SIV_VAL_WARNING": {
+    "message": "Ostrzeżenie"
+  },
+  "SIV_FILTER_ALL": {
+    "message": "Wszystkie"
+  },
+  "SIV_FILTER_OTHER": {
+    "message": "Zachowane / Własne"
+  },
+  "SIV_KIND_ADDED": {
+    "message": "Dodana"
+  },
+  "SIV_KIND_UPDATED": {
+    "message": "Zaktualizowana"
+  },
+  "SIV_KIND_REMOVED": {
+    "message": "Usunięta"
+  },
+  "SIV_KIND_CONFLICT": {
+    "message": "Konflikt"
+  },
+  "SIV_KIND_KEPT_LOCAL": {
+    "message": "Zachowano lokalną"
+  },
+  "SIV_KIND_LOCAL_ONLY": {
+    "message": "Tylko lokalna"
+  },
+  "SIV_KIND_OFF_KEPT": {
+    "message": "Zachowano wyłączenie"
+  },
+  "SIV_CONFLICT_KEEP_MINE": {
+    "message": "Zachowaj moją"
+  },
+  "SIV_CONFLICT_TAKE_INCOMING": {
+    "message": "Użyj przychodzącej"
+  },
+  "SIV_DIFF_LOCAL": {
+    "message": "Moja (lokalna)"
+  },
+  "SIV_DIFF_INCOMING": {
+    "message": "Przychodząca"
+  },
+  "SIV_DIFF_ABSENT": {
+    "message": "(brak lokalnie)"
+  },
+  "SIV_DIFF_REMOVED": {
+    "message": "(usunięta w źródle)"
   }
 }

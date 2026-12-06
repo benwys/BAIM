@@ -6,6 +6,7 @@
 	const CMD_PREFS_GET = MSG.PREFS_GET || "prefs_get";
 	const CMD_PREFS_PATCH = MSG.PREFS_PATCH || "prefs_patch";
 	const CMD_PREFS_CHANGED = MSG.PREFS_CHANGED || "prefs_changed";
+	const CMD_SIEVE_CHECK = MSG.SIEVE_CHECK || "sieve_check";
 
 	let currentTls = null;
 	let pendingWrites = 0;
@@ -49,6 +50,10 @@
 	}
 
 	function applyTheme(theme) {
+		if (globalThis.BAIM?.options?.theme?.apply) {
+			globalThis.BAIM.options.theme.apply(theme);
+			return;
+		}
 		if (theme === "light" || theme === "dark") {
 			document.documentElement.dataset.theme = theme;
 		} else {
@@ -56,8 +61,8 @@
 		}
 	}
 
-	function setStatus(text, state) {
-		const el = document.getElementById("consent-status");
+	function setStatus(id, text, state) {
+		const el = document.getElementById(id);
 		if (!el) return;
 		el.textContent = text;
 		if (state) {
@@ -74,10 +79,29 @@
 		return Promise.resolve(ext.runtime.sendMessage(payload));
 	}
 
+	async function checkRemoteAvailability() {
+		const section = document.getElementById("consent-section");
+		if (!section) return;
+		try {
+			const res = await sendRequest({ cmd: CMD_SIEVE_CHECK });
+			if (res && typeof res === "object" && res.error === "remote_disabled") {
+				section.classList.add("remote_disabled_hidden");
+				section.setAttribute("hidden", "");
+			} else {
+				section.classList.remove("remote_disabled_hidden");
+				section.removeAttribute("hidden");
+			}
+		} catch (err) {
+			console.warn("[BAIM onboarding] sieve_check failed:", err);
+		}
+	}
+
 	async function loadPreferences({ allowCheckboxUpdate = true } = {}) {
 		const checkbox = document.getElementById("tls_sieveConsent");
+		const themeSel = document.getElementById("onboard_theme");
+		const triggerSel = document.getElementById("onboard_actTrigger");
 		try {
-			const res = await sendRequest({ cmd: CMD_PREFS_GET, keys: ["tls", "ui"] });
+			const res = await sendRequest({ cmd: CMD_PREFS_GET, keys: ["tls", "ui", "hz", "onboarding"] });
 			if (!res || typeof res !== "object" || res.error) {
 				if (res && res.error) {
 					console.error("[BAIM onboarding] prefs_get returned error:", res.error);
@@ -92,6 +116,12 @@
 			}
 			if (res.ui && typeof res.ui === "object") {
 				applyTheme(res.ui.theme);
+				if (themeSel && res.ui.theme) {
+					themeSel.value = res.ui.theme;
+				}
+			}
+			if (res.hz && typeof res.hz === "object" && triggerSel && typeof res.hz.actTrigger === "string") {
+				triggerSel.value = res.hz.actTrigger;
 			}
 		} catch (err) {
 			console.error("[BAIM onboarding] failed to load preferences:", err);
@@ -113,15 +143,37 @@
 				throw new Error(String(reason));
 			}
 			currentTls = nextTls;
-			setStatus(_("ONBOARD_CONSENT_SAVED", "Preference saved."), "saved");
+			setStatus("consent-status", _("ONBOARD_CONSENT_SAVED", "Preference saved."), "saved");
 		} catch (err) {
 			console.error("[BAIM onboarding] failed to save sieveConsent:", err);
 			if (checkbox) {
 				checkbox.checked = Boolean(currentTls && currentTls.sieveConsent);
 			}
-			setStatus(_("ONBOARD_CONSENT_ERROR", "Could not save preference. Please try again from Options."), "error");
+			setStatus("consent-status", _("ONBOARD_CONSENT_ERROR", "Could not save preference. Please try again from Options."), "error");
 		} finally {
 			pendingWrites = Math.max(0, pendingWrites - 1);
+		}
+	}
+
+	async function saveQuickPatch(patch) {
+		try {
+			const res = await sendRequest({ cmd: CMD_PREFS_PATCH, patch });
+			if (!res || res.error) {
+				throw new Error(String(res?.error || "empty_response"));
+			}
+			setStatus("setup-status", _("ONBOARD_CONSENT_SAVED", "Preference saved."), "saved");
+		} catch (err) {
+			console.error("[BAIM onboarding] failed to save quick preference:", err);
+			setStatus("setup-status", _("ONBOARD_CONSENT_ERROR", "Could not save preference. Please try again from Options."), "error");
+		}
+	}
+
+	async function markCompleted() {
+		try {
+			const version = ext?.runtime?.getManifest?.().version || "1";
+			await sendRequest({ cmd: CMD_PREFS_PATCH, patch: { onboarding: { completed: version } } });
+		} catch (err) {
+			console.warn("[BAIM onboarding] failed to mark onboarding completed:", err);
 		}
 	}
 
@@ -137,7 +189,12 @@
 		if (!msg || typeof msg !== "object" || msg.cmd !== CMD_PREFS_CHANGED) {
 			return undefined;
 		}
-		if (Array.isArray(msg.changed) && (msg.changed.includes("tls") || msg.changed.includes("ui"))) {
+		if (Array.isArray(msg.changed) && (
+			msg.changed.includes("tls") ||
+			msg.changed.includes("ui") ||
+			msg.changed.includes("ui.theme") ||
+			msg.changed.some(k => k.startsWith("hz."))
+		)) {
 			loadPreferences({ allowCheckboxUpdate: true });
 		}
 		return undefined;
@@ -151,11 +208,36 @@
 			checkbox.addEventListener("change", onConsentChange);
 		}
 
+		const themeSel = document.getElementById("onboard_theme");
+		if (themeSel) {
+			themeSel.addEventListener("change", function () {
+				const value = this.value;
+				applyTheme(value);
+				writeChain = writeChain.then(() => saveQuickPatch({ ui: { theme: value } }));
+			});
+		}
+
+		const triggerSel = document.getElementById("onboard_actTrigger");
+		if (triggerSel) {
+			triggerSel.addEventListener("change", function () {
+				const value = this.value;
+				writeChain = writeChain.then(() => saveQuickPatch({ hz: { actTrigger: value } }));
+			});
+		}
+
+		const openOptions = document.getElementById("open_options");
+		if (openOptions) {
+			openOptions.addEventListener("click", function () {
+				markCompleted();
+			});
+		}
+
 		if (ext && ext.runtime && ext.runtime.onMessage && typeof ext.runtime.onMessage.addListener === "function") {
 			ext.runtime.onMessage.addListener(onBackgroundMessage);
 		}
 
 		loadPreferences({ allowCheckboxUpdate: false });
+		checkRemoteAvailability();
 	}
 
 	if (document.readyState === "loading") {

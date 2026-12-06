@@ -14,6 +14,8 @@
 	<script src="../common/app.js"></script>
 	<script src="./theme.js"></script>
 	<script src="./settings-io.js"></script>
+	<script src="./shortcuts-ui.js"></script>
+	<script src="./sieve-update-ui.js"></script>
 	<script src="./options.js"></script>
 	<script src="./SieveUI.js"></script>
 	<script src="../lib/ace/ace.js"></script>
@@ -161,6 +163,10 @@
 					<label for="hz_history" class="checkbox"></label>
 				</span>
 			</div>
+			<div id="hz_history_perm_note" class="perm_note" role="status" style="display: none;">
+				<span data-lng="HZ_HISTORY_PERM_MISSING"></span>
+				<button type="button" id="hz_history_grant_btn" class="inline_btn" data-lng="HZ_HISTORY_GRANT_BTN"></button>
+			</div>
 
 			<div class="prow">
 				<label for="hz_smoothScroll" data-lng="HZ_SMOOTHSCROLL"></label>
@@ -199,11 +205,36 @@
 			</div>
 
 			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_ALBUMSTEP_TIP"></div>
+				<label for="hz_albumStep" data-lng="HZ_ALBUMSTEP"></label>
+				<span>
+					<input id="hz_albumStep" name="hz_albumStep" type="number" step="1" min="1" max="50" value="5">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
 				<div class="tip" data-lng="HZ_SAVEDIR_TIP"></div>
 				<label for="hz_saveDir" data-lng="HZ_SAVEDIR"></label>
 				<span>
 					<input id="hz_saveDir" name="hz_saveDir" type="text">
 				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_SAVEFILENAME_TIP"></div>
+				<label for="hz_saveFilename" data-lng="HZ_SAVEFILENAME"></label>
+				<span>
+					<input id="hz_saveFilename" name="hz_saveFilename" type="text" value="{name}.{ext}">
+				</span>
+			</div>
+
+			<div class="prow tiptop wrap" id="save_rules_editor">
+				<div class="tip" data-lng="SAVE_RULES_TIP"></div>
+				<label data-lng="SAVE_RULES_HEADING"></label>
+				<div class="save_rules_wrap">
+					<div id="save_rules_list" class="save_rules_list"></div>
+					<button type="button" id="save_rules_add" class="inline_btn" data-lng="SAVE_RULES_ADD"></button>
+				</div>
 			</div>
 
 			<h4 data-lng="HZ_MEDIA"></h4>
@@ -354,6 +385,34 @@
 						<option value="1" selected data-lng="HZ_FZMODE_FOLLOW"></option>
 						<option value="2" data-lng="HZ_FZMODE_DRAG"></option>
 					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_FZEXITTO_TIP"></div>
+				<label for="hz_fzExitTo" data-lng="HZ_FZEXITTO"></label>
+				<span>
+					<select id="hz_fzExitTo" name="hz_fzExitTo">
+						<option value="close" selected data-lng="HZ_FZEXITTO_CLOSE"></option>
+						<option value="hover" data-lng="HZ_FZEXITTO_HOVER"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_ZOOMSTEP_TIP"></div>
+				<label for="hz_zoomStep" data-lng="HZ_ZOOMSTEP"></label>
+				<span>
+					<input id="hz_zoomStep" name="hz_zoomStep" type="number" step="5" min="1" max="500" value="25">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_ZOOMINHOVER_TIP"></div>
+				<label for="hz_zoomInHover" data-lng="HZ_ZOOMINHOVER"></label>
+				<span>
+					<input id="hz_zoomInHover" name="hz_zoomInHover" type="checkbox">
+					<label for="hz_zoomInHover" class="checkbox"></label>
 				</span>
 			</div>
 
@@ -621,62 +680,115 @@
 				<label for="hz_scrollVideoWithCtrl" data-lng="SC_SCRLVIDWITHKEY"></label>
 			</div>
 
+			<div class="prow left">
+				<span>
+					<input id="hz_numpadAsNav" name="hz_numpadAsNav" type="checkbox">
+					<label for="hz_numpadAsNav" class="checkbox"></label>
+				</span>
+				<label for="hz_numpadAsNav" data-lng="HZ_NUMPAD_AS_NAV"></label>
+			</div>
+
+			<div id="shortcuts_warning" class="warning error inline_banner" role="alert" style="display: none;"></div>
+			<div id="shortcuts_conflicts" class="warning inline_banner" role="status" style="display: none;"></div>
+
 			<ul class="sub_shortcuts">
 				<li><b>Esc</b> <label data-lng="HZ_SC_CLEAR"></label></li>
-				<li><b>Alt + Shift +</b> <input id="keys_hz-toggle" name="keys_hz-toggle" value="D" data-altshift="true"> <label for="keys_hz-toggle" data-lng="HZ_SC_TOGGLE"></label></li>
-				<li><b>Alt + Shift +</b> <input id="keys_hz-preload" name="keys_hz-preload" value="L" data-altshift="true"> <label for="keys_hz-preload" data-lng="HZ_SC_PRELOAD"></label></li>
+				<li><input id="keys_hz-toggle" name="keys_hz-toggle" value="Alt+Shift+D" data-require-modifier="true"> <label for="keys_hz-toggle" data-lng="HZ_SC_TOGGLE"></label></li>
+				<li><input id="keys_hz-preload" name="keys_hz-preload" value="Alt+Shift+L" data-require-modifier="true"> <label for="keys_hz-preload" data-lng="HZ_SC_PRELOAD"></label></li>
+				<li><input id="keys_hz-grants" name="keys_hz-grants" value="" data-require-modifier="true"> <label for="keys_hz-grants" data-lng="HZ_SC_GRANTS"></label></li>
 				<li><label for="keys_hz-fullZm"><input id="keys_hz-fullZm" name="keys_hz-fullZm" value="Z">, <b>Enter</b><span class="extra"></span> <span data-lng="HZ_SC_FULLZOOM"></span></label></li>
-				<li><label for="keys_gallery"><input id="keys_gallery" name="keys_gallery" value=""> <span data-lng="HZ_SC_GALLERY"></span></label></li>
-				<li><label for="keys_hiResToggle"><input id="keys_hiResToggle" name="keys_hiResToggle" value=""> <span data-lng="SC_HIRES"></span></label></li>
+				<li><label for="keys_gallery"><input id="keys_gallery" name="keys_gallery" value="A"> <span data-lng="HZ_SC_GALLERY"></span></label></li>
+				<li><label for="keys_hiResToggle"><input id="keys_hiResToggle" name="keys_hiResToggle" value="Tab"> <span data-lng="SC_HIRES"></span></label></li>
 				<li><label for="keys_hz-fullSpace"><input id="keys_hz-fullSpace" name="keys_hz-fullSpace" value="F"> <span data-lng="HZ_SC_FULLSPACE"></span></label></li>
-				<li><label for="keys_toggleScaleUp"><input id="keys_toggleScaleUp" name="keys_toggleScaleUp" value=""> <span data-lng="SC_TOGGSCALEUP"></span></label></li>
+				<li><label for="keys_toggleScaleUp"><input id="keys_toggleScaleUp" name="keys_toggleScaleUp" value="`"> <span data-lng="SC_TOGGSCALEUP"></span></label></li>
 				<li><label for="keys_hz-caption"><input id="keys_hz-caption" name="keys_hz-caption" value="C"> <span data-lng="HZ_SC_CAPTION"></span></label></li>
 				<li><label for="keys_openTab"><input id="keys_openTab" name="keys_openTab" value="O"> <span data-lng="HZ_SC_OPEN"></span></label></li>
 				<li><label for="keys_hz-history"><input id="keys_hz-history" name="keys_hz-history" value="H"> <span data-lng="HZ_SC_HISTORY"></span></label></li>
-				<li><label for="keys_hz-save"><input id="keys_hz-save" name="keys_hz-save" value="">, <b>Ctrl + S</b> <span data-lng="HZ_SC_SAVE"></span></label></li>
-				<li><label for="keys_hz-reset"><input id="keys_hz-reset" name="keys_hz-reset" value="">, <b>Esc</b> <span data-lng="HZ_SC_RESET"></span></label></li>
+				<li><label for="keys_hz-save"><input id="keys_hz-save" name="keys_hz-save" value="Ctrl+S"> <span data-lng="HZ_SC_SAVE"></span></label></li>
+				<li><label for="keys_hz-reset"><input id="keys_hz-reset" name="keys_hz-reset" value="Escape"> <span data-lng="HZ_SC_RESET"></span></label></li>
 				<li>
 					<label for="keys_framePrev">
-						<input id="keys_framePrev" name="keys_framePrev"> /
-						<input id="keys_frameNext" name="keys_frameNext">
+						<input id="keys_framePrev" name="keys_framePrev" value=","> /
+						<input id="keys_frameNext" name="keys_frameNext" value=".">
 						<span data-lng="HZ_SC_FRAMESTEP"></span>
 					</label>
 				</li>
-				<li><label for="keys_hz-copy"><input id="keys_hz-copy" name="keys_hz-copy" value="">, <b>Ctrl + C</b> <span data-lng="HZ_SC_COPY"></span></label></li>
-				<li><label for="keys_copyImg"><input id="keys_copyImg" name="keys_copyImg" value=""> <span data-lng="SC_COPY_IMG"></span></label></li>
-				<li><b>+</b> / <b>-</b> <span data-lng="SC_ZOOMINOUT"></span></li>
+				<li><label for="keys_hz-copy"><input id="keys_hz-copy" name="keys_hz-copy" value="Ctrl+C"> <span data-lng="HZ_SC_COPY"></span></label></li>
+				<li><label for="keys_copyImg"><input id="keys_copyImg" name="keys_copyImg" value="I"> <span data-lng="SC_COPY_IMG"></span></label></li>
+				<li>
+					<label for="keys_zoomIn">
+						<input id="keys_zoomIn" name="keys_zoomIn" value="+"> /
+						<input id="keys_zoomOut" name="keys_zoomOut" value="-">
+						<span data-lng="SC_ZOOMINOUT"></span>
+					</label>
+				</li>
 
 				<div class="shortcuts">
-					<li><label><input name="keys_prefs" value="P"> <span data-lng="SC_PREFS"></span></label></li>
-					<li><label><input name="keys_flipH" value="Q"> <span data-lng="SC_FLIPV"></span></label></li>
-					<li><label><input name="keys_flipV" value="W"> <span data-lng="SC_FLIPH"></span></label></li>
-					<li><label><input name="keys_rotL" value="E"> <span data-lng="SC_ROTL"></span></label></li>
-					<li><label><input name="keys_rotR" value="R"> <span data-lng="SC_ROTR"></span></label></li>
-					<li><label><input name="keys_send" value="S"> <span data-lng="SC_SENDTO"></span></label></li>
-					<li><label><input name="keys_mOrig"> <span data-lng="SC_MORIG"></span></label></li>
-					<li><label><input name="keys_mFit"> <span data-lng="SC_MFIT"></span></label></li>
-					<li><label><input name="keys_mFitBoth"> <span data-lng="SC_MFITBOTH"></span></label></li>
-					<li><label><input name="keys_mFitW"> <span data-lng="SC_MFITW"></span></label></li>
-					<li><label><input name="keys_mFitH"> <span data-lng="SC_MFITH"></span></label></li>
-					<li><label><input name="keys_mZoomLock"> <span data-lng="SC_MZOOMLOCK"></span></label></li>
+					<li><label for="keys_prefs"><input id="keys_prefs" name="keys_prefs" value="P"> <span data-lng="SC_PREFS"></span></label></li>
+					<li><label for="keys_flipH"><input id="keys_flipH" name="keys_flipH" value="Q"> <span data-lng="SC_FLIPV"></span></label></li>
+					<li><label for="keys_flipV"><input id="keys_flipV" name="keys_flipV" value="W"> <span data-lng="SC_FLIPH"></span></label></li>
+					<li><label for="keys_rotL"><input id="keys_rotL" name="keys_rotL" value="E"> <span data-lng="SC_ROTL"></span></label></li>
+					<li><label for="keys_rotR"><input id="keys_rotR" name="keys_rotR" value="R"> <span data-lng="SC_ROTR"></span></label></li>
+					<li><label for="keys_send"><input id="keys_send" name="keys_send" value="S"> <span data-lng="SC_SENDTO"></span></label></li>
+					<li><label for="keys_mOrig"><input id="keys_mOrig" name="keys_mOrig" value="1"> <span data-lng="SC_MORIG"></span></label></li>
+					<li><label for="keys_mFit"><input id="keys_mFit" name="keys_mFit" value="2"> <span data-lng="SC_MFIT"></span></label></li>
+					<li><label for="keys_mFitBoth"><input id="keys_mFitBoth" name="keys_mFitBoth" value="3"> <span data-lng="SC_MFITBOTH"></span></label></li>
+					<li><label for="keys_mFitW"><input id="keys_mFitW" name="keys_mFitW" value="4"> <span data-lng="SC_MFITW"></span></label></li>
+					<li><label for="keys_mFitH"><input id="keys_mFitH" name="keys_mFitH" value="5"> <span data-lng="SC_MFITH"></span></label></li>
+					<li><label for="keys_mZoomLock"><input id="keys_mZoomLock" name="keys_mZoomLock" value="0"> <span data-lng="SC_MZOOMLOCK"></span></label></li>
+					<li><label for="keys_copyCaption"><input id="keys_copyCaption" name="keys_copyCaption" value=""> <span data-lng="COPY_CAPTION"></span></label></li>
+					<li><label for="keys_fitCycle"><input id="keys_fitCycle" name="keys_fitCycle" value=""> <span data-lng="TOOLBAR_FIT_CYCLE"></span></label></li>
+					<li><label for="keys_infoToggle"><input id="keys_infoToggle" name="keys_infoToggle" value=""> <span data-lng="TOOLBAR_INFO"></span></label></li>
+					<li><label for="keys_toolbarHide"><input id="keys_toolbarHide" name="keys_toolbarHide" value=""> <span data-lng="HIDE_TOOLBAR"></span></label></li>
 				</div>
 
 				<div><h4 data-lng="SC_IN_ALBUM"></h4></div>
-				<li data-lng="SC_ALBUM_NEXT"></li>
-				<li data-lng="SC_ALBUM_PREV"></li>
-				<li data-lng="SC_ALBUM_STEP5"></li>
-				<li data-lng="SC_ALBUM_HOMEEND"></li>
-				<li data-lng="SC_ALBUM_GOTO"></li>
+				<li><label for="keys_albumNext"><input id="keys_albumNext" name="keys_albumNext" value="ArrowRight" data-sc-context="album"> <span data-lng="SC_ALBUM_NEXT_KEY"></span></label></li>
+				<li><label for="keys_albumPrev"><input id="keys_albumPrev" name="keys_albumPrev" value="ArrowLeft" data-sc-context="album"> <span data-lng="SC_ALBUM_PREV_KEY"></span></label></li>
+				<li>
+					<label for="keys_albumStepPrev">
+						<input id="keys_albumStepPrev" name="keys_albumStepPrev" value="Shift+ArrowLeft" data-sc-context="album"> /
+						<input id="keys_albumStepNext" name="keys_albumStepNext" value="Shift+ArrowRight" data-sc-context="album">
+						<span data-lng="SC_ALBUM_STEP_KEY"></span>
+					</label>
+				</li>
+				<li>
+					<label for="keys_albumStart">
+						<input id="keys_albumStart" name="keys_albumStart" value="Home" data-sc-context="album"> /
+						<input id="keys_albumEnd" name="keys_albumEnd" value="End" data-sc-context="album">
+						<span data-lng="SC_ALBUM_HOMEEND_KEY"></span>
+					</label>
+				</li>
+				<li><label for="keys_albumGoto"><input id="keys_albumGoto" name="keys_albumGoto" value="Shift+End" data-sc-context="album"> <span data-lng="SC_ALBUM_GOTO_KEY"></span></label></li>
 
 				<div><h4 data-lng="SC_ON_MEDIA"></h4></div>
 				<li data-lng="SC_MEDIA_CLOSE"></li>
 				<li data-lng="SC_MEDIA_CLICKPLAY"></li>
-				<li><label for="keys_pause"><input id="keys_pause" name="keys_pause"><span data-lng="SC_MEDIA_PAUSE"></span></label></li>
-				<li data-lng="SC_MEDIA_CONTROLS"></li>
-				<li data-lng="SC_MEDIA_VOL"></li>
-				<li data-lng="SC_MEDIA_SPEED"></li>
-				<li data-lng="SC_MEDIA_MUTE"></li>
-				<li data-lng="SC_MEDIA_SEEK"></li>
+				<li><label for="keys_pause"><input id="keys_pause" name="keys_pause" value="Space" data-sc-context="media"><span data-lng="SC_MEDIA_PAUSE"></span></label></li>
+				<li><label for="keys_videoControls"><input id="keys_videoControls" name="keys_videoControls" value="Shift+Space" data-sc-context="media"> <span data-lng="SC_MEDIA_CONTROLS_KEY"></span></label></li>
+				<li>
+					<label for="keys_videoVolumeUp">
+						<input id="keys_videoVolumeUp" name="keys_videoVolumeUp" value="ArrowUp" data-sc-context="media"> /
+						<input id="keys_videoVolumeDown" name="keys_videoVolumeDown" value="ArrowDown" data-sc-context="media">
+						<span data-lng="SC_MEDIA_VOL_KEYS"></span>
+					</label>
+				</li>
+				<li>
+					<label for="keys_videoSpeedDown">
+						<input id="keys_videoSpeedDown" name="keys_videoSpeedDown" value="[" data-sc-context="media"> /
+						<input id="keys_videoSpeedUp" name="keys_videoSpeedUp" value="]" data-sc-context="media"> /
+						<input id="keys_videoSpeedReset" name="keys_videoSpeedReset" value="\" data-sc-context="media">
+						<span data-lng="SC_MEDIA_SPEED_KEYS"></span>
+					</label>
+				</li>
+				<li><label for="keys_videoMute"><input id="keys_videoMute" name="keys_videoMute" value="M" data-sc-context="media"> <span data-lng="SC_MEDIA_MUTE_KEY"></span></label></li>
+				<li>
+					<label for="keys_videoSeekBack">
+						<input id="keys_videoSeekBack" name="keys_videoSeekBack" value="ArrowLeft" data-sc-context="media"> /
+						<input id="keys_videoSeekForward" name="keys_videoSeekForward" value="ArrowRight" data-sc-context="media">
+						<span data-lng="SC_MEDIA_SEEK_KEYS"></span>
+					</label>
+				</li>
 				<li style="list-style-type: none">
 					<span>
 						<input id="hz_singleArrowTimeJumpInAlbum" name="hz_singleArrowTimeJumpInAlbum" type="checkbox">
@@ -716,6 +828,7 @@
 					<div class="tip" data-lng="SEARCH_TIP"></div>
 				</div>
 				<span id="sieve_count" data-lng="SIV_RULES_CNT" data-lngattr="title"></span>
+				<span id="sieve_date" data-lng="SIV_DATE_TITLE" data-lngattr="title"></span>
 				<div class="action_buttons">
 					<span data-action="new-rule" data-lng="SIV_BUTT_NEW" data-lngattr="title">+</span>
 					<span data-action="delete-rules" data-lng="SIV_BUTT_DEL" data-lngattr="title">-</span>
@@ -724,32 +837,42 @@
 					<span data-action="export-rules" data-lng="SIV_BUTT_EXP" data-lngattr="title">&uarr;</span>
 					<span data-action="copy-rules" data-lng="SIV_BUTT_COPY" data-lngattr="title">&#x1F4CB;</span>
 					<span data-action="update-rules" data-lng="SIV_BUTT_UPD" data-lngattr="title">&dArr;</span>
+					<span id="sieve_undo_btn" data-action="undo-rules" data-lng="SIV_BUTT_UNDO" data-lngattr="title" class="disabled_action" aria-disabled="true">&#x21A9;</span>
 					<span data-action="show-details" data-lng="DETAILS" data-lngattr="title">&equiv;</span>
 				</div>
 			</div>
 
+			<div id="sieve_conflict_banner" class="warning inline_banner sieve_conflict_banner" role="alert" style="display: none;">
+				<span id="sieve_conflict_text"></span>
+				<button type="button" id="sieve_conflict_review" class="inline_btn" data-lng="SIV_CONFLICT_REVIEW"></button>
+			</div>
 
 			<div id="sieve_tips" style="display:none">
 				<span>
-					<div class="prow tiptop right">
+					<div class="prow tiptop right" data-remote-control="true">
 						<label for="tls_autoUpdateSieve" data-lng="SIV_AUTOUPDATE"></label>
 						<span>
 							<input id="tls_autoUpdateSieve" name="tls_autoUpdateSieve" type="checkbox" checked>
 							<label for="tls_autoUpdateSieve" class="checkbox"></label>
 						</span>
 					</div>
-					<div class="prow tiptop right">
+					<div class="prow tiptop right" data-remote-control="true">
 						<label for="tls_sieveConsent" data-lng="SIV_CONSENT"></label>
 						<span>
 							<input id="tls_sieveConsent" name="tls_sieveConsent" type="checkbox">
 							<label for="tls_sieveConsent" class="checkbox"></label>
 						</span>
 					</div>
-					<div class="prow tiptop right">
+					<div id="sieve_consent_warning" class="consent_warning" data-remote-control="true" data-lng="SIV_CONSENT_WARN"></div>
+					<div class="prow tiptop right" data-remote-control="true">
 						<label for="tls_sieveRepository" data-lng="SIV_REPO"></label>
 						<span>
 							<input id="tls_sieveRepository" name="tls_sieveRepository" type="text">
 						</span>
+					</div>
+					<div class="sieve_update_actions">
+						<button type="button" id="sieve_preview_bundled_btn" class="inline_btn" data-lng="SIV_PREVIEW_BUNDLED"></button>
+						<button type="button" id="sieve_preview_remote_btn" class="inline_btn" data-remote-control="true" data-lng="SIV_PREVIEW_REMOTE"></button>
 					</div>
 					<div class="prow tiptop right">
 						<label for="hz_debugRules" data-lng="DEBUG_RULES"></label>
@@ -869,5 +992,21 @@
 
 		<textarea id="exprt_text" readonly wrap="off"></textarea>
 		<span class="hint" data-lng="EXPR_HINT"></span>
+	</div>
+
+	<div id="sieve_update_modal" role="dialog" aria-labelledby="sieve_upd_title" style="display: none;">
+		<div class="sieve_modal_header">
+			<h3 id="sieve_upd_title" data-lng="SIV_PREVIEW_TITLE"></h3>
+			<b id="sieve_preview_close" title="[Esc]">×</b>
+		</div>
+		<div id="sieve_preview_meta" class="sieve_preview_meta"></div>
+		<div id="sieve_preview_js" class="sieve_preview_js" style="display: none;"></div>
+		<div id="sieve_preview_validation" class="sieve_preview_validation" style="display: none;"></div>
+		<div id="sieve_preview_filters" class="sieve_preview_filters"></div>
+		<div id="sieve_preview_changes" class="sieve_preview_changes"></div>
+		<div class="sieve_modal_footer">
+			<button type="button" id="sieve_preview_apply" class="inline_btn primary_btn" data-lng="SIV_PREVIEW_APPLY"></button>
+			<button type="button" id="sieve_preview_cancel" class="inline_btn" data-lng="SIV_PREVIEW_CANCEL"></button>
+		</div>
 	</div>
 </body>
