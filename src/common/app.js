@@ -1,5 +1,7 @@
 "use strict";
 
+// The interim options scripts still use this name for Promise-based APIs.
+const chrome = browser;
 let cfg;
 
 window.catchEvent = {};
@@ -55,67 +57,17 @@ function buildNodes(element, nodes) {
     return element;
 }
 
-// Port handling
-const Port = {
-    port: null,
-    listener: null,
-
-    connect: function () {
-        if (this.port || !chrome.runtime?.connect) return;
-        try {
-            this.port = chrome.runtime.connect({ name: "imagus" });
-            this.port.onDisconnect.addListener(() => {
-                this.port = null;
-                if (this.listener) {
-                    setTimeout(() => {
-                        if (this.listener && !this.port) {
-                            Port.connect();
-                        }
-                    }, 500);
-                }
-            });
-            if (this.listener) {
-                this.port.onMessage.addListener(this.listener);
-            }
-        } catch (e) {
-            this.port = null;
-        }
+// Options still use this name for the interim settings commands. Sieve rules only use open.
+const Port = Object.freeze({
+    send(message) {
+        if (isExtensionPage || message?.cmd === "open") return browser.runtime.sendMessage(message);
+        console.warn("[BAIM sieve] unsupported Port command", message?.cmd);
+        return Promise.resolve({ error: "unsupported" });
     },
-
-    listen: function (callback) {
-        if (this.listener) {
-            chrome.runtime.onMessage?.removeListener(this.listener);
-            this.port?.onMessage?.removeListener(this.listener);
-        }
-
-        if (typeof callback === "function") {
-            this.listener = callback;
-            if (platform === "firefox" && !isExtensionPage) {
-                if (!this.port) {
-                    this.connect();
-                } else {
-                    this.port.onMessage.addListener(this.listener);
-                }
-            } else {
-                chrome.runtime.onMessage?.addListener(this.listener);
-            }
-        } else {
-            this.listener = null;
-        }
+    listen() {
+        console.warn("[BAIM sieve] unsupported Port.listen");
     },
-
-    send: async function (message, callback) {
-        if (Port.listener || callback) {
-            return chrome.runtime.sendMessage(message, callback || Port.listener);
-        } else {
-            return chrome.runtime.sendMessage(message);
-        }
-    },
-};
-
-if (platform === "firefox" && !isExtensionPage) {
-    Port.connect();
-}
+});
 
 async function readCfg() {
     let resp = await Port.send({ cmd: "cfg_get", keys: ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdateLast", "sieveRepository"] });

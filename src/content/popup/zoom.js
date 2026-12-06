@@ -1,0 +1,240 @@
+"use strict";
+(() => {
+    const runtime = BAIM.content;
+    const PVI = BAIM.pvi;
+    const { win, doc } = runtime.state;
+
+    function keyToResizeMode(key) {
+        if (!key) return runtime.state.RESIZE_MODE.ORIG;
+        switch(key) {
+            case cfg.keys.mOrig:     return runtime.state.RESIZE_MODE.ORIG;
+            case cfg.keys.mFit:      return runtime.state.RESIZE_MODE.FIT;
+            case cfg.keys.mFitW:     return runtime.state.RESIZE_MODE.FITW;
+            case cfg.keys.mFitH:     return runtime.state.RESIZE_MODE.FITH;
+            case cfg.keys.mFitBoth:  return runtime.state.RESIZE_MODE.FITBOTH;
+            case cfg.keys.mZoomLock: return runtime.state.RESIZE_MODE.ZOOMLOCK;
+        }
+    }
+
+    var flip = function (el, ori) {
+        if (!el.scale) el.scale = { h: 1, v: 1 };
+        el.scale[ori ? "h" : "v"] *= -1;
+        ori = el.scale.h !== 1 || el.scale.v !== 1 ? "scale(" + el.scale.h + "," + el.scale.v + ")" : "";
+        if (el.curdeg) ori += " rotate(" + el.curdeg + "deg)";
+        el.style.transform = ori;
+    };
+
+    var rotate = function (deg) {
+        if (!PVI.DIV) return;
+        deg = typeof deg === 'number' ? deg : (deg ? 90 : -90);
+        PVI.DIV.curdeg += deg;
+        PVI.DIV.curdeg %= 360;
+        if (PVI.CAP && PVI.CAP.textContent && PVI.CAP.state !== 0) {
+            PVI.CAP.style.display = PVI.DIV.curdeg ? "none" : "block";
+        }
+        PVI.DIV.style.transform = PVI.DIV.curdeg ? "rotate(" + PVI.DIV.curdeg + "deg)" : "";
+        PVI.DIV.dataset.rotate = PVI.DIV.curdeg;
+        if (deg === 0) return;
+        if (PVI.fullZm) {
+            PVI.m_move();
+        } else {
+            PVI.show();
+        }
+    }
+
+    Object.assign(runtime.zoom, { keyToResizeMode, flip, rotate });
+
+    Object.assign(PVI, {
+        hiResToggle: function(e) {
+            if (PVI.TRG.IMGS_HD_stack) {
+                if (PVI.CAP) PVI.CAP.style.display = "none";
+                PVI.TRG.IMGS_HD = !PVI.TRG.IMGS_HD;
+                const stack = PVI.TRG.IMGS_c || PVI.TRG.IMGS_c_resolved;
+                delete PVI.TRG.IMGS_c;
+                PVI.set(PVI.TRG.IMGS_HD_stack);
+                PVI.TRG.IMGS_HD_stack = stack;
+            }
+            if (e?.shiftKey) {
+                cfg.hz.hiRes = !cfg.hz.hiRes;
+            }
+        },
+
+        switchToHiResInFZ: function () {
+            if (!PVI.fullZm || !PVI.TRG || cfg.hz.hiResOnFZ < 1) return false;
+            if (PVI.TRG.IMGS_HD !== false) return false;
+            if (PVI.IMG.naturalWidth < 800 && PVI.IMG.naturalHeight < 800) return false;
+            var ratio = PVI.IMG.naturalWidth / PVI.IMG.naturalHeight;
+            if ((ratio < 1 ? 1 / ratio : ratio) < cfg.hz.hiResOnFZ) return false;
+            PVI.show("load");
+            PVI.hiResToggle();
+            return true;
+        },
+
+        fzEnable: function (e, mode) {
+            if (!e && PVI.fullZm) return;
+            win.removeEventListener("mouseover", PVI.m_over, true);
+            doc.removeEventListener("wheel", PVI.onPageScroll, true);
+            doc.documentElement.removeEventListener("mouseleave", PVI.m_leave, false);
+            if (!PVI.fullZm && !cfg.hz.fzDefault && (e || !PVI.galleryState)) runtime.show.transitionOnce();
+            PVI.fullZm = PVI.fullZm || cfg.hz.fzMode;
+            if (e?.shiftKey) PVI.fullZm = PVI.fullZm === 1 ? 2 : 1;
+            PVI.switchToHiResInFZ();
+            if (PVI.anim.maxDelay)
+                setTimeout(function () {
+                    if (PVI.fullZm) PVI.DIV.style.transition = "all 0s";
+                }, PVI.anim.maxDelay);
+            if (PVI.state > 2) {
+                if (!mode && cfg.hz.resizeModeType === "memory") {
+                    mode = cfg.hz.resizeMode;
+                }
+                PVI.resizeMode = mode || cfg.hz.resizeModeType || runtime.state.RESIZE_MODE.ORIG;
+                if (PVI.fullZm !== 2) {
+                    PVI.resize(PVI.resizeMode || false);
+                } else {
+                    PVI.resize(PVI.resizeMode || false, [0, 0]);
+                }
+            }
+            if (!PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
+            win.addEventListener("click", PVI.fzClickAct, true);
+            PVI.DIV.addEventListener("click", PVI.fzClickAct, true);
+            PVI.DIV.classList.remove(`fz${PVI.fullZm === 1 ? 2 : 1}`);
+            PVI.DIV.classList.add("fz", `fz${PVI.fullZm}`);
+            if (PVI.frameId) {
+                runtime.messaging.send({ cmd: "to_frame", frameId: PVI.frameId, fullZm: PVI.fullZm });
+            }
+        },
+
+        fzDragEnd: function () {
+            PVI.fullZm = PVI.fullZm > 1 ? 2 : 1;
+            win.removeEventListener("mouseup", PVI.fzDragEnd, true);
+            PVI.setCursor();
+            PVI.DIV.classList.remove("dragging");
+        },
+
+        fzClickAct: function (e) {
+            if (e.button !== 0) return;
+
+            // clicked inside the root element but handler is attached to the window
+            if (PVI.ROOT === e.target) {
+                return;
+            }
+
+            if (runtime.state.mdownstart === false) {
+                runtime.state.mdownstart = null;
+                runtime.dom.pdsp(e);
+                return;
+            }
+
+            if (PVI.GLR.contains(e.target) || PVI.TBAR?.contains(e.target)) {
+                // clicking inside the gallery or toolbar - ignore
+                return;
+            }
+
+            if (PVI.VIDEOJS?.contains(e.target)) {
+                if (e.target.matches("video, .vjs-poster, .vjs-poster *")) {
+                    if ((e.offsetY || e.layerY || 0) < Math.min(PVI.CNT.clientHeight - 40, (2 * PVI.CNT.clientHeight) / 3)) {
+                        PVI.DIV.click();
+
+                    } else if (
+                        (e.offsetY || e.layerY || 0) < PVI.CNT.clientHeight - 40 &&
+                        (e.offsetY || e.layerY || 0) > (2 * PVI.CNT.clientHeight) / 3
+                    ) {
+                        if (PVI.PLAYER.paused()) {
+                            PVI.PLAYER.play();
+                        } else {
+                            PVI.PLAYER.pause();
+                        }
+                    }
+                    runtime.dom.pdsp(e);
+                }
+
+            } else if (PVI.DIV.contains(e.target) && PVI.GLR.childElementCount > 0) {
+                PVI.gallery();
+
+            } else {
+                PVI.reset(true);
+            }
+
+            if (e.target.IMGS_ || e.target === PVI.ROOT) runtime.dom.pdsp(e);
+        },
+
+        resize: function (x, xy_img) {
+            if (PVI.state !== 4 || !PVI.fullZm) return;
+            var s = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src].slice() : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
+            var rot = PVI.DIV.curdeg % 180;
+            runtime.geometry.viewportDimensions();
+            if (rot) s.reverse();
+            let winWI = runtime.state.winW - PVI.DBOX["wpb"] - PVI.DBOX["wm"];
+            let winHI = runtime.state.winH - PVI.DBOX["hpb"] - PVI.DBOX["hm"] - PVI.getCapHeight();
+            if (x === runtime.state.RESIZE_MODE.ZOOMLOCK) {
+                s[0] *= cfg.hz.lockedZoom || 1;
+                s[1] *= cfg.hz.lockedZoom || 1;
+            } else if (x === runtime.state.RESIZE_MODE.FIT || x === false) {
+                if (winWI / winHI < s[0] / s[1]) {
+                    x = winWI > s[0] ? false : runtime.state.RESIZE_MODE.FITW;
+                } else {
+                    x = winHI > s[1] ? false : runtime.state.RESIZE_MODE.FITH;
+                }
+            } else if (x === runtime.state.RESIZE_MODE.FITBOTH) {
+                if (winWI / winHI < s[0] / s[1]) {
+                    x = runtime.state.RESIZE_MODE.FITW;
+                } else {
+                    x = runtime.state.RESIZE_MODE.FITH;
+                }
+            }
+            switch (typeof x === "number" ? "num" : x) {
+                case runtime.state.RESIZE_MODE.FITW:
+                    s[1] *= winWI / s[0];
+                    s[0] = winWI;
+                    if (PVI.fullZm > 1) PVI.y = 0;
+                    break;
+                case runtime.state.RESIZE_MODE.FITH:
+                    s[0] *= winHI / s[1];
+                    s[1] = winHI;
+                    if (PVI.fullZm > 1) PVI.y = 0;
+                    break;
+                case "+":
+                case "-":
+                case "num": {
+                    let k = [parseInt(PVI.DIV.style.width, 10), 0];
+                    k[1] = (k[0] * s[rot ? 0 : 1]) / s[rot ? 1 : 0];
+                    if (xy_img) {
+                        if (PVI.fullZm > 1 && xy_img.length) {
+                            xy_img[0] -= parseFloat(PVI.BOX.style.left) || 0;
+                            xy_img[1] -= parseFloat(PVI.BOX.style.top) || 0;
+                        }
+                        if (xy_img[1] === undefined) {
+                            xy_img[0] = k[0] / 2;
+                            xy_img[1] = k[1] / 2;
+                        }
+                        xy_img[0] /= k[rot ? 1 : 0];
+                        xy_img[1] /= k[rot ? 0 : 1];
+                    }
+                    x = typeof x === "number" ?
+                        Math.max(0.25, Math.min(4, Math.exp(-x * 0.002877))) :
+                        x === "+" ? 1.25 : 1/1.25;
+                    s[0] = x * Math.max(16, k[rot ? 1 : 0]);
+                    s[1] = x * Math.max(16, k[rot ? 0 : 1]);
+                    if (xy_img) {
+                        xy_img[0] *= k[rot ? 1 : 0] - s[0];
+                        xy_img[1] *= k[rot ? 0 : 1] - s[1];
+                    }
+                    runtime.show.transitionOnce();
+                    break;
+                }
+            }
+
+            if (PVI.resizeMode === runtime.state.RESIZE_MODE.ZOOMLOCK) {
+                const natW = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src][0] : PVI.CNT.naturalWidth;
+                const zoom = natW > 0 ? s[rot ? 1 : 0] / natW : 1;
+                if (zoom !== cfg.hz.lockedZoom) {
+                    cfg.hz.lockedZoom = zoom;
+                    runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { lockedZoom: cfg.hz.lockedZoom } } });
+                }
+            }
+            if (!xy_img) xy_img = [true, null];
+            xy_img.push(Math.floor(s[rot ? 1 : 0]), Math.ceil(s[rot ? 0 : 1]));
+            PVI.m_move(xy_img);
+        },
+    });
+})();

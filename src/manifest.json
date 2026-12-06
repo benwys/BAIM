@@ -1,55 +1,75 @@
 {
-	"manifest_version": 3,
-
-	"name": "Imagus Reborn",
-	"version": "2026.11.29",
+	"manifest_version": 2,
+	"name": "BAIM",
+	"short_name": "BAIM",
+	"version": "0.1.0",
 	"description": "__MSG_APP_DESCRIPTION__",
 	"default_locale": "en",
-	"homepage_url": "https://www.reddit.com/r/Imagus",
 	"browser_specific_settings": {
 		"gecko": {
-			"id": "{7653b5cb-d76d-442f-a98f-f3c83a118cf4}",
-			"strict_min_version": "136.0",
+			"id": "baim@born-again-imagus",
+			"strict_min_version": "140.0",
 			"data_collection_permissions": {
-				"required": [ "none" ]
+				"required": ["none"]
 			}
 		}
 	},
 	"icons": {
 		"128": "common/img/icon.png"
 	},
-
-	"action": {
+	"browser_action": {
+		"default_icon": "common/img/icon-18.png",
+		"default_title": "BAIM"
 	},
-
 	"permissions": [
-		"notifications",
-		"alarms",
+		"<all_urls>",
+		"storage",
 		"downloads",
-		"history",
-		"contextMenus",
-		"storage"
+		"menus",
+		"alarms",
+		"clipboardWrite",
+		"cookies"
 	],
-
-	"optional_permissions": [
-		"userScripts"
-	],
-	"host_permissions": [
-		"<all_urls>"
-	],
-
+	"optional_permissions": ["history"],
 	"incognito": "spanning",
-
 	"background": {
-		"scripts": [
-			"lib/acorn.min.js",
-			"background/async_transform.js",
-			"background/service.js"
-		]
+		"page": "background/background.html",
+		"persistent": true
 	},
-
+	"content_scripts": [{
+		"matches": ["<all_urls>"],
+		"all_frames": true,
+		"match_about_blank": true,
+		"run_at": "document_idle",
+		"js": [
+			"common/app.js",
+			"content/core/state.js",
+			"content/core/cfg.js",
+			"content/core/i18n.js",
+			"content/core/messaging.js",
+			"content/util/dom.js",
+			"content/util/geometry.js",
+			"content/util/clipboard.js",
+			"content/sieve/runtime.js",
+			"content/sieve/find.js",
+			"content/sieve/resolve.js",
+			"content/popup/create.js",
+			"content/popup/show.js",
+			"content/popup/caption.js",
+			"content/popup/toolbar.js",
+			"content/popup/zoom.js",
+			"content/popup/gallery.js",
+			"content/popup/toast.js",
+			"content/media/video.js",
+			"content/actions/download.js",
+			"content/actions/open.js",
+			"content/actions/history.js",
+			"content/content.js"
+		]
+	}],
 	"options_ui": {
 		"page": "options/options.html",
 		"open_in_tab": true
-	}
+	},
+	"commands": {}
 }

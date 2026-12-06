@@ -1,4 +1,4 @@
-function transformToAsync(code) {
+export function transformToAsync(code) {
     const asyncFuncNames = new Set();
     let transformed = code;
     let changed = true;
