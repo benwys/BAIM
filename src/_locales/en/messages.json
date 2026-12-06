@@ -726,7 +726,7 @@
     "message": "Community sieve rules and help: <a data-sieve>r/Imagus</a>"
   },
   "IMPR_PLACEHOLDER": {
-    "message": "{\n  JSON data\n}\n\nOR\n\nhttps://pastebin.com/QWERTY"
+    "message": "{\n  Paste JSON data here\n}"
   },
   "TRANSLATOR_ANON": {
     "message": "anonymous"
@@ -991,6 +991,9 @@
   },
   "IMPR_FAILED": {
     "message": "Could not import settings."
+  },
+  "IMPR_NO_URL": {
+    "message": "Importing from URLs is not supported. Paste JSON or pick a local file instead."
   },
   "SIV_REMOTE_PREVIEW_W2": {
     "message": "Remote sieve updates are never applied automatically without a diff preview. You can restore the bundled offline rules instead."

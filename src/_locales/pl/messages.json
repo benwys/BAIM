@@ -726,7 +726,7 @@
     "message": "Społecznościowe reguły i pomoc: <a data-sieve>r/Imagus</a>"
   },
   "IMPR_PLACEHOLDER": {
-    "message": "{\n  Dane JSON\n}\n\nLUB\n\nhttps://pastebin.com/QWERTY"
+    "message": "{\n  Wklej tutaj dane JSON\n}"
   },
   "TRANSLATOR_ANON": {
     "message": "anonimowy"
@@ -991,6 +991,9 @@
   },
   "IMPR_FAILED": {
     "message": "Nie udało się zaimportować ustawień."
+  },
+  "IMPR_NO_URL": {
+    "message": "Importowanie z adresów URL nie jest obsługiwane. Wklej dane JSON lub wybierz plik lokalny."
   },
   "SIV_REMOTE_PREVIEW_W2": {
     "message": "Zdalne aktualizacje reguł nigdy nie są stosowane automatycznie bez podglądu zmian. Możesz zamiast tego przywrócić wbudowane reguły offline."

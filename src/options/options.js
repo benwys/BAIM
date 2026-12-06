@@ -285,7 +285,7 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
         textArea.value = "";
         textArea.focus();
     };
-    $("imprt_text").onclick = async function () {
+    $("imprt_text").onclick = function () {
         var btn = this;
         var val = textArea.value.trim();
         if (!val) {
@@ -293,28 +293,22 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
             return;
         }
         try {
-            if (/^https?:\/\/.+/i.test(val)) {
-                textArea.disabled = true;
-                val = val.replace(/(https:\/\/pastebin\.com\/)([a-zA-Z0-9]+)$/i, "$1raw/$2");
-                let resp = await fetch(val);
-                if (!resp.ok) {
-                    throw new Error(`HTTP error! ${resp.status} ${resp.statusText}`);
-                }
-                textArea.value = await resp.text();
-                textArea.disabled = false;
-                textArea.setSelectionRange(0, 0);
-                textArea.focus();
+            if (/^https?:\/\//i.test(val)) {
+                console.warn("[BAIM options] Rejected URL in import textarea");
+                showOptionsError(_("IMPR_NO_URL"));
+                color_trans(btn, "red");
                 return;
-            } else if (!importer.rawTextOnly) {
+            }
+            if (!importer.rawTextOnly) {
                 val = JSON.parse(val);
             }
         } catch (ex) {
             console.error("[BAIM options] Invalid import input:", ex);
             showOptionsError(ex.message || _("INVALIDFORMAT"));
             color_trans(btn, "red");
-            textArea.disabled = false;
             return;
         }
+        clearOptionsError();
         importer.ondata(val, btn);
     };
     document.addEventListener("mousedown", function (e) {
