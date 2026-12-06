@@ -28,6 +28,7 @@
             }
             if (typeof msg === "string") {
                 PVI.DIV.classList.remove("show");
+                runtime.create.updateBackdrop(false);
                 PVI.HD_cursor(true);
                 PVI.BOX = PVI.LDR;
                 PVI.LDR.style.backgroundColor = PVI.palette[msg];
@@ -66,6 +67,7 @@
                 )
                     PVI.show(null);
                 PVI.BOX.classList.add("show");
+                runtime.create.updateBackdrop(PVI.BOX === PVI.DIV);
                 PVI.setState(PVI.BOX === PVI.LDR ? 3 : 4);
 
                 if (runtime.cfg.current.hz.fzDefault && PVI.state === 4) {
@@ -124,29 +126,36 @@
                 let tbMax = Math.max(bSide, y);
                 let fs = runtime.cfg.current.hz.fullspace || runtime.cfg.current.hz.placement === 2,
                     cap_size = PVI.getCapHeight(),
-                    wBor = box["wm"] + (rot ? box["hpb"] : box["wpb"]),
-                    hBor = box["hm"] + (rot ? box["wpb"] : box["hpb"]) + cap_size,
-                    wImageAreaMin = Math.min(w, (fs ? runtime.state.winW : lrMax) - wBor),
-                    wImageWinMin = Math.min(w, runtime.state.winW - wBor),
-                    hImageWinMin = Math.min(h, runtime.state.winH - hBor),
-                    hImageAreaMin = Math.min(h, (fs ? runtime.state.winH : tbMax) - hBor);
+                    wPad = rot ? box["hpb"] : box["wpb"],
+                    hPad = rot ? box["wpb"] : box["hpb"],
+                    wBor = box["wm"] + wPad,
+                    hBor = box["hm"] + hPad + cap_size,
+                    maxW = runtime.cfg.current.hz.maxW > 0 ? Math.max(1, runtime.cfg.current.hz.maxW - wPad) : Infinity,
+                    maxH = runtime.cfg.current.hz.maxH > 0 ? Math.max(1, runtime.cfg.current.hz.maxH - hPad) : Infinity,
+                    wImageAreaMin = Math.min(w, (fs ? runtime.state.winW : lrMax) - wBor, maxW),
+                    wImageWinMin = Math.min(w, runtime.state.winW - wBor, maxW),
+                    hImageWinMin = Math.min(h, runtime.state.winH - hBor, maxH),
+                    hImageAreaMin = Math.min(h, (fs ? runtime.state.winH : tbMax) - hBor, maxH);
 
                 if (runtime.cfg.current.hz.scaleUp) {
-                    wImageAreaMin = wImageWinMin = runtime.state.winW - wBor;
-                    hImageAreaMin = hImageWinMin = runtime.state.winH - hBor;
+                    wImageAreaMin = wImageWinMin = Math.min(runtime.state.winW - wBor, maxW);
+                    hImageAreaMin = hImageWinMin = Math.min(runtime.state.winH - hBor, maxH);
                 }
 
                 if ((fs = wImageAreaMin / ratio) > hImageWinMin) wImageAreaMin = hImageWinMin * ratio;
                 else hImageWinMin = fs;
                 if ((fs = hImageAreaMin * ratio) > wImageWinMin) hImageAreaMin = wImageWinMin / ratio;
                 else wImageWinMin = fs;
+                let rawW, rawH;
                 if (wImageWinMin > wImageAreaMin) {
-                    w = Math.floor(wImageWinMin);
-                    h = Math.ceil(hImageAreaMin);
+                    rawW = wImageWinMin;
+                    rawH = hImageAreaMin;
                 } else {
-                    w = Math.floor(wImageAreaMin);
-                    h = Math.ceil(hImageWinMin);
+                    rawW = wImageAreaMin;
+                    rawH = hImageWinMin;
                 }
+                w = Math.max(1, Math.min(maxW, Math.floor(rawW)));
+                h = Math.max(1, Math.min(maxH, Math.ceil(rawH)));
 
                 wImageAreaMin = w + wBor;
                 hImageWinMin = h + hBor;
@@ -211,12 +220,14 @@
                     rot = w;
                     w = h;
                     h = rot;
+                    [rawW, rawH] = [rawH, rawW];
                     rot = (wImageAreaMin - hImageWinMin) / 2;
                     left += rot;
                     top -= rot;
                 }
                 PVI.DIV.style.width = Math.floor(w) + "px";
                 PVI.DIV.style.height = Math.ceil(h) + "px";
+                runtime.zoom.updatePixelated(rawW, rawH);
                 PVI.updateCaption();
             } else {
                 if (runtime.cfg.current.hz.placement === 1) {
@@ -488,6 +499,7 @@
             PVI.setState(2);
             PVI.LDR.classList.remove("show");
             PVI.DIV.classList.remove("show");
+            runtime.create.updateBackdrop(false);
             PVI.timers.anim_end = runtime.lifecycle.timeout(() => PVI.reset(null, e.relatedTarget), PVI.anim.maxDelay);
         },
 
@@ -509,6 +521,7 @@
 
             PVI.LDR.classList.remove("show");
             PVI.DIV.classList.remove("show");
+            runtime.create.updateBackdrop(false);
             PVI.DIV.classList.remove("video1", "video2", "album");
             if (PVI.CNT === PVI.IMG) PVI.CNT.removeAttribute("src");
             PVI.TBAR.style.display = "";
@@ -516,6 +529,7 @@
             if (PVI.VIDEOJS) {
                 PVI.PLAYER?.pause();
                 PVI.PLAYER?.poster("");
+                if (PVI.PLAYER) PVI.PLAYER._isAudio = false;
             }
             if (PVI.VIDEOJS) PVI.VIDEOJS.IMGS_src = undefined;
             if (PVI.anim.left || PVI.anim.top) PVI.DIV.style.left = PVI.DIV.style.top = "auto";
@@ -528,11 +542,12 @@
                 delete PVI.IMG.scale;
                 PVI.IMG.style.transform = "";
             }
+            PVI.IMG.style.imageRendering = "";
             PVI.CNT.filename = PVI.VID.filename = PVI.IMG.filename = undefined;
 
             PVI.DIV.curdeg = 0;
             PVI.DIV.style.transform = "";
-            PVI.DIV.dataset.rotate = "";
+            PVI.DIV.dataset.rotate = "0";
             PVI.DIV.classList.remove("fz", "fz1", "fz2");
             PVI.HD_cursor(true);
             if (PVI.fullZm) {

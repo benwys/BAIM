@@ -1,3 +1,92 @@
+:host {
+    color-scheme: light dark;
+    --baim-popup-bg: #f8f8ff;
+    --baim-popup-border: #f2f2f299;
+    --baim-popup-shadow: 0 0 2px #666;
+    --baim-loader-shadow: 0px 0px 5px 1px #a6a6a6;
+    --baim-caption-bg: rgba(0, 0, 0, .6);
+    --baim-caption-fg: #fff;
+    --baim-caption-time: #ccffd0;
+    --baim-toast-bg: rgba(0, 0, 0, 0.6);
+    --baim-toast-fg: #fff;
+    --baim-toolbar-bg: #00000040;
+    --baim-toolbar-hover-bg: #00000070;
+    --baim-toolbar-btn-bg: #ffffff80;
+    --baim-toolbar-btn-fg: #00000082;
+    --baim-toolbar-btn-hover-bg: #b5b5b5;
+    --baim-toolbar-btn-hover-fg: black;
+    --baim-toolbar-btn-active-bg: #ebebeb;
+    --baim-gallery-bg: #dedede;
+    --baim-gallery-item-bg: white;
+}
+
+@media (prefers-color-scheme: dark) {
+    :host(:not([data-theme="light"])) {
+        --baim-popup-bg: #1c1c22;
+        --baim-popup-border: #3a3a46cc;
+        --baim-popup-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+        --baim-loader-shadow: 0px 0px 6px 1px rgba(0, 0, 0, 0.85);
+        --baim-caption-bg: rgba(18, 18, 24, .82);
+        --baim-caption-fg: #f0f0f5;
+        --baim-caption-time: #8ee69a;
+        --baim-toast-bg: rgba(24, 24, 30, 0.9);
+        --baim-toast-fg: #f4f4f8;
+        --baim-toolbar-bg: rgba(20, 20, 26, 0.65);
+        --baim-toolbar-hover-bg: rgba(20, 20, 26, 0.88);
+        --baim-toolbar-btn-bg: rgba(54, 54, 66, 0.82);
+        --baim-toolbar-btn-fg: #d8d8e0;
+        --baim-toolbar-btn-hover-bg: #3f3f4e;
+        --baim-toolbar-btn-hover-fg: #fff;
+        --baim-toolbar-btn-active-bg: #525264;
+        --baim-gallery-bg: #18181d;
+        --baim-gallery-item-bg: #24242c;
+    }
+}
+
+:host([data-theme="light"]) {
+    color-scheme: light;
+}
+
+:host([data-theme="dark"]) {
+    color-scheme: dark;
+    --baim-popup-bg: #1c1c22;
+    --baim-popup-border: #3a3a46cc;
+    --baim-popup-shadow: 0 0 4px rgba(0, 0, 0, 0.8);
+    --baim-loader-shadow: 0px 0px 6px 1px rgba(0, 0, 0, 0.85);
+    --baim-caption-bg: rgba(18, 18, 24, .82);
+    --baim-caption-fg: #f0f0f5;
+    --baim-caption-time: #8ee69a;
+    --baim-toast-bg: rgba(24, 24, 30, 0.9);
+    --baim-toast-fg: #f4f4f8;
+    --baim-toolbar-bg: rgba(20, 20, 26, 0.65);
+    --baim-toolbar-hover-bg: rgba(20, 20, 26, 0.88);
+    --baim-toolbar-btn-bg: rgba(54, 54, 66, 0.82);
+    --baim-toolbar-btn-fg: #d8d8e0;
+    --baim-toolbar-btn-hover-bg: #3f3f4e;
+    --baim-toolbar-btn-hover-fg: #fff;
+    --baim-toolbar-btn-active-bg: #525264;
+    --baim-gallery-bg: #18181d;
+    --baim-gallery-item-bg: #24242c;
+}
+
+#imagus-backdrop {
+    position: fixed;
+    inset: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: #000;
+    z-index: 2147483646;
+    pointer-events: none;
+    display: none;
+    opacity: 0;
+}
+
+#imagus-backdrop.show {
+    display: block;
+    opacity: var(--baim-backdrop-opacity, 0);
+}
+
 #imagus-popup {
     padding: 0;
     visibility: visible;
@@ -16,10 +105,10 @@
     max-height: none;
     --gallery-grid-size: 150px;
     margin: 2px;
-    background: #f8f8ff content-box;
-    border: 4px solid #f2f2f299;
+    background: var(--baim-popup-bg, #f8f8ff) content-box;
+    border: 4px solid var(--baim-popup-border, #f2f2f299);
     border-radius: 2px;
-    box-shadow: 0 0 2px #666;
+    box-shadow: var(--baim-popup-shadow, 0 0 2px #666);
     font: 13px/1.4em "Trebuchet MS", sans-serif;
     opacity: 0;
     pointer-events: none;
@@ -79,7 +168,7 @@
     box-sizing: border-box;
     padding: 5px;
     border-radius: 50%;
-    box-shadow: 0px 0px 5px 1px #a6a6a6;
+    box-shadow: var(--baim-loader-shadow, 0px 0px 5px 1px #a6a6a6);
     width: 38px;
     height: 38px;
     /* animation */
@@ -131,8 +220,8 @@
     box-sizing: border-box;
     text-overflow: ellipsis;
     border-radius: 0 0 3px 3px;
-    background: rgba(0, 0, 0, .6);
-    color: #fff;
+    background: var(--baim-caption-bg, rgba(0, 0, 0, .6));
+    color: var(--baim-caption-fg, #fff);
 }
 
 #imagus-caption.outside:not(.bottom),
@@ -169,7 +258,7 @@
 
 #imagus-caption .time {
     margin-right: 4px;
-    color: #ccffd0;
+    color: var(--baim-caption-time, #ccffd0);
 }
 
 #imagus-caption.light .time {
@@ -208,8 +297,8 @@
 .imagus-message {
     font: 16px "Trebuchet MS", sans-serif;
     padding: 10px 10px;
-    background: rgba(0, 0, 0, 0.6);
-    color: #fff;
+    background: var(--baim-toast-bg, rgba(0, 0, 0, 0.6));
+    color: var(--baim-toast-fg, #fff);
     border-radius: 4px;
     animation: message 2s ease-in forwards;
     height: 40px;
@@ -240,7 +329,7 @@
     padding: 4px;
     z-index: 10;
     display: none;
-    background: #00000040;
+    background: var(--baim-toolbar-bg, #00000040);
     opacity: 0;
     height: 48px;
     transition-property: opacity, height, color, background-color;
@@ -248,7 +337,7 @@
     transition-delay: .5s, .5s, .5s, .5s;
     flex-direction: column;
     gap: 4px;
-    color: black;
+    color: var(--baim-toolbar-btn-hover-fg, black);
     backdrop-filter: blur(6px);
 }
 #imagus-popup:not(.album) > #imagus-toolbar :is([data-action="gallery"], [data-action="goto"]) {
@@ -271,7 +360,7 @@ div:hover > #imagus-toolbar[data-mode="1"] {
 div:hover > #imagus-toolbar:hover {
     opacity: 1;
     height: unset;
-    background: #00000070;
+    background: var(--baim-toolbar-hover-bg, #00000070);
     transition-delay: 0s;
 }
 #imagus-toolbar button:first-child {
@@ -285,19 +374,19 @@ div:hover > #imagus-toolbar:hover {
     align-items: center;
     cursor: pointer;
     transition: inherit;
-    background: #ffffff80;
+    background: var(--baim-toolbar-btn-bg, #ffffff80);
     border-radius: 4px;
     font: 20px sans-serif;
     flex-shrink: 0;
-    color: #00000082;
+    color: var(--baim-toolbar-btn-fg, #00000082);
     border: none;
 }
 #imagus-toolbar:hover button {
-    color: black;
-    background: #b5b5b5;
+    color: var(--baim-toolbar-btn-hover-fg, black);
+    background: var(--baim-toolbar-btn-hover-bg, #b5b5b5);
 }
 #imagus-toolbar:hover button:hover {
-    background: #ebebeb;
+    background: var(--baim-toolbar-btn-active-bg, #ebebeb);
 }
 #imagus-toolbar button span:nth-child(2),
 #imagus-toolbar:hover button span:nth-child(1) {
@@ -343,7 +432,7 @@ div:hover > #imagus-toolbar:hover {
     overscroll-behavior: contain;
     cursor: default;
     z-index: 5;
-    background: #dedede;
+    background: var(--baim-gallery-bg, #dedede);
     gap: 8px;
     padding: 8px;
 }
@@ -359,7 +448,7 @@ div:hover > #imagus-toolbar:hover {
     object-fit: cover;
     cursor: pointer;
     overflow-clip-margin: unset;
-    background: white;
+    background: var(--baim-gallery-item-bg, white);
     margin: 0;
 }
 #imagus-gallery > .vid {

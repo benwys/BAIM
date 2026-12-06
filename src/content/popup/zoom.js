@@ -27,22 +27,41 @@
     var rotate = function (deg) {
         if (!PVI.DIV) return;
         deg = typeof deg === 'number' ? deg : (deg ? 90 : -90);
-        PVI.DIV.curdeg += deg;
-        PVI.DIV.curdeg %= 360;
+        const prevDeg = PVI.DIV.curdeg || 0;
+        const nextDeg = ((prevDeg + deg) % 360 + 360) % 360;
+        PVI.DIV.curdeg = nextDeg;
+        if (deg === 0 && prevDeg === nextDeg && PVI.DIV.dataset.rotate === String(nextDeg)) return;
         if (PVI.CAP && PVI.CAP.textContent && PVI.CAP.state !== 0) {
-            PVI.CAP.style.display = PVI.DIV.curdeg ? "none" : "block";
+            PVI.CAP.style.display = nextDeg ? "none" : "block";
         }
-        PVI.DIV.style.transform = PVI.DIV.curdeg ? "rotate(" + PVI.DIV.curdeg + "deg)" : "";
-        PVI.DIV.dataset.rotate = PVI.DIV.curdeg;
+        PVI.DIV.style.transform = nextDeg ? "rotate(" + nextDeg + "deg)" : "";
+        PVI.DIV.dataset.rotate = String(nextDeg);
         if (deg === 0) return;
         if (PVI.fullZm) {
             PVI.m_move();
         } else {
             PVI.show();
         }
+    };
+
+    function updatePixelated(width, height) {
+        if (!PVI.IMG) return;
+        const enabled = !!runtime.cfg.current?.hz?.pixelated;
+        const isImage = PVI.CNT === PVI.IMG && !PVI.TRG?.IMGS_SVG && PVI.galleryState < 2;
+        const natW = PVI.IMG.naturalWidth;
+        const natH = PVI.IMG.naturalHeight;
+        const w = width ?? parseFloat(PVI.DIV?.style.width);
+        const h = height ?? parseFloat(PVI.DIV?.style.height);
+        const zoomedIn = enabled && isImage && natW > 0 && natH > 0 &&
+            Number.isFinite(w) && Number.isFinite(h) &&
+            (w / natW > 1.001 || h / natH > 1.001);
+        const next = zoomedIn ? "pixelated" : "";
+        if (PVI.IMG.style.imageRendering !== next) {
+            PVI.IMG.style.imageRendering = next;
+        }
     }
 
-    Object.assign(runtime.zoom, { keyToResizeMode, flip, rotate });
+    Object.assign(runtime.zoom, { keyToResizeMode, flip, rotate, updatePixelated });
 
     Object.assign(PVI, {
         hiResToggle: function(e) {
@@ -211,9 +230,10 @@
                         xy_img[0] /= k[rot ? 1 : 0];
                         xy_img[1] /= k[rot ? 0 : 1];
                     }
+                    const zoomStep = 1 + (runtime.cfg.current.hz.zoomStep > 0 ? runtime.cfg.current.hz.zoomStep : 25) / 100;
                     x = typeof x === "number" ?
                         Math.max(0.25, Math.min(4, Math.exp(-x * 0.002877))) :
-                        x === "+" ? 1.25 : 1/1.25;
+                        x === "+" ? zoomStep : 1 / zoomStep;
                     s[0] = x * Math.max(16, k[rot ? 1 : 0]);
                     s[1] = x * Math.max(16, k[rot ? 0 : 1]);
                     if (xy_img) {
@@ -233,8 +253,11 @@
                     runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { lockedZoom: runtime.cfg.current.hz.lockedZoom } } });
                 }
             }
+            const targetW = s[rot ? 1 : 0];
+            const targetH = s[rot ? 0 : 1];
+            updatePixelated(targetW, targetH);
             if (!xy_img) xy_img = [true, null];
-            xy_img.push(Math.floor(s[rot ? 1 : 0]), Math.ceil(s[rot ? 0 : 1]));
+            xy_img.push(Math.floor(targetW), Math.ceil(targetH));
             PVI.m_move(xy_img);
         },
     });

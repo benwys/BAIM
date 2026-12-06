@@ -43,6 +43,7 @@
                     }
                 }
             } catch (error) {
+                console.warn("[BAIM video] Failed to initialize Video.js", error);
                 if (PVI.VID === video) {
                     PVI.videojsLoading = false;
                     PVI.showMsg(error.message);
@@ -107,6 +108,8 @@
                 }
 
                 PVI.PLAYER.on("loadstart", () => {
+                    PVI.PLAYER._isAudio = false;
+                    delete mqSelector.selectedIndexPrevious;
                     PVI.show(true);
                     PVI.PLAYER.muted(false);
                 });
@@ -138,10 +141,9 @@
                         PVI.PLAYER.currentTime(curTime);
                     }
 
+                    PVI.PLAYER._isAudio = PVI.PLAYER.videoHeight() === 0;
                     PVI.content_onready(e);
                     PVI.updateCaption(e);
-
-                    PVI.PLAYER._isAudio = PVI.PLAYER.videoHeight() === 0;
                     PVI.PLAYER.audioPosterMode(PVI.PLAYER._isAudio);
                     PVI.PLAYER.poster(!PVI.PLAYER._isAudio ? "" :
                         `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`,
@@ -158,7 +160,8 @@
                 PVI.PLAYER.on("error", PVI.content_onerror);
 
                 qLevels.on("change", () => {
-                    const level = qLevels[qLevels.selectedIndex];
+                    const idx = qLevels.selectedIndex;
+                    const level = idx >= 0 ? qLevels[idx] : undefined;
                     if (level) setSize(level.width, level.height);
                 });
 
@@ -182,13 +185,18 @@
                     setSize(vWidth, vHeight);
                 });
                 PVI.PLAYER.on("fullscreenchange", () => {
-                    if (!mqSelector.selectedIndexPrevious) {
-                        mqSelector.selectedIndexPrevious = mqSelector.selectedIndex;
-                        mqSelector.options.disableAuto = false;
-                        mqSelector.changeLevel(-1); // auto
+                    if (mqSelector.selectedIndexPrevious === undefined) {
+                        if (mqSelector.qualityLevels?.length && mqSelector.selectedIndex !== undefined) {
+                            mqSelector.selectedIndexPrevious = mqSelector.selectedIndex;
+                            mqSelector.options.disableAuto = false;
+                            mqSelector.changeLevel(-1); // auto
+                        }
                     } else {
-                        mqSelector.changeLevel(mqSelector.selectedIndexPrevious);
+                        const previous = mqSelector.selectedIndexPrevious;
                         delete mqSelector.selectedIndexPrevious;
+                        if (mqSelector.qualityLevels?.length) {
+                            mqSelector.changeLevel(previous);
+                        }
                     }
                 });
                 PVI.PLAYER.on("timeupdate", PVI.updateCaption);
@@ -215,5 +223,13 @@
         isVideo: function() {
             return PVI.CNT === PVI.VID || PVI.CNT === PVI.VIDEOJS;
         },
+    });
+
+    Object.defineProperty(PVI, "isAudio", {
+        get() {
+            return !!(PVI.isVideo() && PVI.PLAYER?._isAudio);
+        },
+        enumerable: true,
+        configurable: true,
     });
 })();

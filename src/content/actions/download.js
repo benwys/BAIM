@@ -31,7 +31,7 @@
             if (src.startsWith("#")) src = PVI.httpPrepend(src.slice(1));
 
             const link = target?.href || target?.IMGS_c_resolved?.URL || "";
-            const type = PVI.isVideo() ? "video" : PVI.CNT?.audio ? "audio" : "img";
+            const type = PVI.isVideo() ? (PVI.isAudio ? "audio" : "video") : PVI.CNT?.audio ? "audio" : "img";
             PVI.showMsg(runtime.i18n._("DOWNLOAD_START"));
             const result = await runtime.messaging.send({
                 cmd: commands.DOWNLOAD,

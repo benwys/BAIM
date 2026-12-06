@@ -6,6 +6,45 @@
 
     const styles = new Map();
     let popupCss;
+    let themeSubscribed = false;
+    let lastAutoBorder = "";
+    let lastAutoBoxShadow = "";
+
+    function normalizeTheme(theme) {
+        return theme === "light" || theme === "dark" ? theme : "system";
+    }
+
+    function applyTheme(theme) {
+        if (!PVI.ROOT) return;
+        const next = normalizeTheme(theme);
+        if (PVI.ROOT.dataset.theme === next) return;
+        PVI.ROOT.dataset.theme = next;
+        if (PVI.DIV) {
+            const syncBorder = !PVI.DIV.style.border || PVI.DIV.style.border === lastAutoBorder;
+            const syncShadow = !PVI.DIV.style.boxShadow || PVI.DIV.style.boxShadow === lastAutoBoxShadow;
+            if (syncBorder) PVI.DIV.style.border = "";
+            if (syncShadow) PVI.DIV.style.boxShadow = "";
+            if (syncBorder || syncShadow) {
+                const computed = win.getComputedStyle(PVI.DIV);
+                if (syncBorder) PVI.DIV.style.border = lastAutoBorder = computed.border;
+                if (syncShadow) PVI.DIV.style.boxShadow = lastAutoBoxShadow = computed.boxShadow;
+            }
+        }
+    }
+
+    function updateBackdrop(visible) {
+        const backdrop = PVI.ROOT?._backdrop;
+        if (!backdrop) return;
+        const raw = Number(runtime.cfg.current?.hz?.backdrop) || 0;
+        const pct = Math.min(90, Math.max(0, raw));
+        if (visible && pct > 0) {
+            backdrop.style.setProperty("--baim-backdrop-opacity", String(pct / 100));
+            backdrop.classList.add("show");
+        } else {
+            backdrop.classList.remove("show");
+            backdrop.style.removeProperty("--baim-backdrop-opacity");
+        }
+    }
 
     function loadCss(name) {
         if (!styles.has(name)) {
@@ -36,19 +75,32 @@
         if (root === PVI.ROOT) appendCss(root.shadowRoot, css);
     }
 
-    Object.assign(runtime.create, { prepareStyles, injectVideoStyle });
+    Object.assign(runtime.create, { prepareStyles, injectVideoStyle, applyTheme, updateBackdrop });
 
     Object.assign(PVI, {
         create: function () {
             if (PVI.DIV || PVI.state < 0 || popupCss === undefined || !runtime.cfg.current) return;
 
+            if (!themeSubscribed && BAIM.bridge?.onPrefsChanged) {
+                themeSubscribed = true;
+                BAIM.bridge.onPrefsChanged(prefs => {
+                    applyTheme(prefs?.ui?.theme ?? runtime.cfg.current?.ui?.theme);
+                });
+            }
+
             PVI.ROOT = doc.createElement("div");
             PVI.ROOT.classList.add("imagus");
+            PVI.ROOT.dataset.theme = normalizeTheme(runtime.cfg.current.ui?.theme);
             PVI.ROOT.style.visibility = "hidden";
             const shadow = PVI.ROOT.attachShadow({ mode: "open" });
             appendCss(shadow, popupCss);
             appendCss(shadow, runtime.cfg.current.hz.customCss);
             doc.documentElement.appendChild(PVI.ROOT);
+
+            const backdrop = doc.createElement("div");
+            backdrop.id = "imagus-backdrop";
+            backdrop.IMGS_ = backdrop.IMGS_c = true;
+            PVI.ROOT._backdrop = backdrop;
 
             var x, y, z, p;
             PVI.HLP = doc.createElement("a");
@@ -64,6 +116,7 @@
             PVI.DIV.id = "imagus-popup";
             PVI.DIV.IMGS_ = PVI.DIV.IMGS_c = PVI.LDR.IMGS_ = PVI.LDR.IMGS_c = PVI.VID.IMGS_ = PVI.VID.IMGS_c = PVI.IMG.IMGS_ = PVI.IMG.IMGS_c = true;
             PVI.DIV.curdeg = 0;
+            PVI.DIV.dataset.rotate = "0";
             PVI.LDR.wh = [35, 35];
             var onLDRLoad = function () {
                 runtime.lifecycle.unlisten(this, "load", onLDRLoad, false);
@@ -128,14 +181,15 @@
             );
 
             let docEl = PVI.ROOT.shadowRoot;
+            docEl.appendChild(backdrop);
             docEl.appendChild(PVI.LDR);
             docEl.appendChild(PVI.DIV);
             PVI.DBOX = {};
             x = win.getComputedStyle(PVI.DIV);
 
             // temporarely until EXT rule is updated
-            PVI.DIV.style.border = x.border;
-            PVI.DIV.style.boxShadow = x.boxShadow;
+            PVI.DIV.style.border = lastAutoBorder = x.border;
+            PVI.DIV.style.boxShadow = lastAutoBoxShadow = x.boxShadow;
 
             y = {
                 mt: "marginTop",
