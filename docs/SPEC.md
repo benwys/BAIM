@@ -133,6 +133,8 @@ src/
     frames.js preload.js bridge.js main.js
     styles.css async_request.js
   options/ options.html options.css options.js SieveUI.js + new: settings-io.js theme.js shortcuts-ui.js sieve-update-ui.js onboarding.html onboarding.js
+  common/app.js      options-only helpers (`buildNodes`, `app`); the legacy `readCfg`/`shortcut`/`Port` go in W2-C
+  player/            W4-A only: extension-origin player frame for strict-CSP pages (docs/spikes/S1-video-iframe.md)
   mass-download/ (optional module, section 7.3)
   lib/ vendored, untouched
 ```
@@ -172,8 +174,13 @@ src/
 - `store.mjs`: `get(keys) → object`, `patch(partial, {origin}) → Promise<void>` (serialized by one promise chain;
   A-01/A-07 from MD), `onChange(cb)`. Values are stored as structured objects, never JSON strings, after migration 1.
   Patches compare per key, and only `sieve` changes trigger a recompile (`D23`).
-- **Change fan-out:** after a `patch`, the background sends `{cmd:"prefs_changed", changed:[keys]}` to all tabs.
-  Content applies runtime-only keys (`hz.lockedZoom`, `hz.galleryGridSize`, `ui.theme`: popup chrome theme, N10) without `reinit`. Other keys trigger `reinit`.
+- **Change fan-out:** after a `patch`, the background sends `{cmd:"prefs_changed", changed:[keys], runtimeOnly, replaced}`
+  to all tabs (`changed` uses dotted paths for `hz.*` and `ui.*`). `runtimeOnly` is true when every changed key is `ui.theme`
+  (popup chrome theme, N10) or a content-written view key (`hz.lockedZoom`, `hz.galleryGridSize`, `hz.resizeMode`,
+  `hz.scaleUp`, `hz.fullspace`, `hz.capWrapByDef`). Content then applies the values without `reinit`. Any other key
+  triggers `reinit`. `replaced` (import "replace" mode, factory reset) cancels pending debounced runtime saves. Content
+  debounces only `lockedZoom` and `galleryGridSize`. (Updated after the post-M1 review: the code was right, and the SPEC
+  listed three keys.)
 
 ### 2.5 Sieve compatibility contract
 
@@ -243,19 +250,21 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 | `hello` | REQ | C→B | `{}` → `{ enabled, isTop, frameId, incognito, prefs:{hz,keys,tls,grantUrls,ui,sieve*}, app:{name,version}, messages }` (*rules without `res` code) |
 | `rule_code` | REQ | C→B | `{ ruleId, field:"res" }` → `{ code }` (cached per frame) |
 | `resolve` | REQ | C→B | `{ url, ruleId, params }` → `{ m, params, noloop? }` or `{ error }` (`D07`). Fetch policy in §6.4 |
-| `resolve_in_page` | REQ | B→C | `{ url, reqId }` → `{ status, body, finalUrl, type }`. Used for private and container tabs (§6.4) |
+| `resolve_in_page` | REQ | B→C | `{ url, postData? }` → `{ status, body, finalUrl, type }` or `{ error }`. Used for private and container tabs (§6.4) |
 | `transform_async` | REQ | C→B | `{ code }` → `{ code }` or `{ error }` |
-| `inject_videojs` | REQ | C→B | `{}` → `{ ok }`. The background runs `tabs.executeScript(sender.tab.id, {frameId, file})` once per frame |
+| `inject_videojs` | REQ | C→B | `{ frameToken }` → `{ ok }`. `frameToken` is a random id per content-script instance (`state.js`). The background runs `tabs.executeScript(sender.tab.id, {frameId, file})` once per `(frameId, frameToken)`, so a navigated frame is injected again |
 | `get_asset` | REQ | C→B | `{ name: "styles.css"|"videojs.css" }` → `{ text }` (allow-list) |
-| `download` | REQ | C→B | `{ url, filenameCtx, referer, priorityExt }` → `{ ok, id }` or `{ error }`. Completion arrives later as `download_state` |
+| `download` | REQ | C→B | `{ url, filenameCtx, referer, priorityExt, blob?, alterDownload? }` → `{ ok, id }` or `{ error }`. Completion arrives later as `download_state`. **Retry:** if the background download fails with a non-`USER_*` error or yields an HTML file, the background sends the same message back as B→C `download` with `alterDownload:true`. Content fetches the file itself and sends it again with `blob` (size cap: post-M1 review issue 3) |
 | `download_state` | NOTIFY | B→C | `{ id, state: "complete"|"interrupted", error? }` |
 | `open` | NOTIFY | C/O→B | `{ url|urls[], active, inWindow, … }` |
+| `options` | NOTIFY | C→B | `{}`: opens the options page (toolbar button and key). The `msg` constant is `OPEN_OPTIONS` |
+| `player_open` | REQ | C→B | Reserved for W4-A (`docs/spikes/S1-video-iframe.md` §3.2): `{ src, type, … }` → `{ token }`. The player frame pairs through `runtime.connect` ports named `player:<token>` and `player-host:<token>` |
 | `history_add` | REQ | C→B | `{ url, toggle }` → `{ ok }` or `{ error:"no_permission" }` |
 | `site_toggle` | REQ | C→B | `{}` → `{ enabled }` (same effect as the toolbar click) |
 | `ignore_url` | REQ | C→B | `{ rule }` → `{ ok }` |
 | `prefs_get` | REQ | C/O→B | `{ keys[] }` → `{ …values }` |
 | `prefs_patch` | REQ | C/O→B | `{ patch, replace?: bool }` → `{ ok }` or `{ error, details }`. `replace` swaps the whole settings set (import "replace" mode, factory reset). Content debounces runtime keys for 500 ms (`D23`) |
-| `prefs_changed` | NOTIFY | B→C/O | `{ changed: [keys] }` |
+| `prefs_changed` | NOTIFY | B→C/O | `{ changed: [keys], runtimeOnly?, replaced? }` (§2.4; the options page gets `changed` only) |
 | `reinit` / `enable` / `disable` | NOTIFY | B→C | `{}` |
 | `ignore_element` | NOTIFY | B→C | `{}` to the menu's `frameId` only |
 | `from_frame` / `to_frame` | NOTIFY | C→B→C | unchanged Reborn relay (`D34` fixes on the receiving side) |
@@ -266,6 +275,9 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 | `md:*` | — | — | reserved namespace for Mass Download (§7.3) |
 
 Deleted: `loadScripts`, `get_status`, `resolve_cache`, `cfg_del` (replaced by import `replace` mode), and the `get_file` of Video.js.
+The interim M1 commands (`cfg_get`, `cfg_del`, `savePrefs`, `update_sieve`, `getLocaleList`, `deinit_tabs`) no longer have
+senders after W1-C and are removed in W2-A. `BAIM.lib.msg.REQUEST`/`NOTIFY` must equal the background's routing tables;
+a unit test checks this.
 
 ## 5. Settings schema and migrations
 
@@ -289,6 +301,10 @@ Deleted: `loadScripts`, `get_status`, `resolve_cache`, `cfg_del` (replaced by im
 | `md` | object | Mass Download settings (§7.3), `md.enabled=false` |
 
 Rules:
+- **Source of defaults:** `BAIM.lib.schema.defaults()` is the only runtime source. `src/data/defaults.json` is the
+  **version-0 seed** that the e2e harness writes (Reborn layout and key encoding: `keys.hz_toggle: "D"` means Reborn's
+  hard-coded `Alt+Shift+D`), and migration 1 maps it. Keys added after Reborn exist only in `defaults()`. A unit test
+  (T-U6) checks that `migrate(defaults.json)` equals `defaults()` for every key that `defaults.json` holds.
 - `migrate()` is a list `[{to: n, run(data) → data}]` applied in order from `schemaVersion` to the latest. It is **pure and idempotent**,
   and runs in the background before `ready`. It is also used by `settings_import`. **Migration 1:** parse JSON-string
   values; move `sieveRepository` into `tls`; translate `active_options_page`; drop `open_settings`, `sieveUpdateNext` and
@@ -557,7 +573,7 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
 | Upstream sieve breaks or is compromised | Pinned snapshot, validator-gated build, review of the diff at each release; C3 never applies without preview |
 | The content split changes behavior | The split is mechanical first, with no logic edits in the same commit series. The e2e suite runs after each move. Fixes land afterwards as separate commits |
 | Sieve rules depend on undocumented `PVI` internals | T-U5 static contract test. `BAIM.pvi` keeps every Reborn field name |
-| Page CSP blocks Video.js workers (`D15`) | Spike W4-S1: player in an extension-origin iframe. Until then, show a localized "blocked by site policy" error instead of an endless spinner |
+| Page CSP blocks Video.js workers (`D15`) | Spike S1 (`docs/spikes/S1-video-iframe.md`). The Firefox 161 probe showed that an extension frame loads under `frame-src 'none'`/`default-src 'none'`, and that `blob:` workers run in it once the manifest CSP has `worker-src 'self' blob:`. The frame is used only when a per-document worker probe fails. Every HLS/DASH path shows a localized error within 5 s. Open: headless VHS playback stalls even without CSP, so the K2 HLS fixture must first play in the harness |
 | Total Cookie Protection affects in-page resolve for private and container tabs | Used only in those modes, with fallback to a background fetch with `credentials:"omit"`, and a toast on failure |
 | Performance regressions from many content files | 25 small classic scripts in the shared sandbox cost about the same as one. Measure the time to first `hello` in e2e (budget < 150 ms over the baseline) |
 
