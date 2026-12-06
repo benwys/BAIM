@@ -1,0 +1,1120 @@
+import "./keys.js";
+import "./filters.js";
+
+export const keys = globalThis.BAIM.md.keys;
+export const filters = globalThis.BAIM.md.filters;
+
+const DEFAULT_CONTENT_SCRIPTS = Object.freeze([
+    "mass-download/keys.js",
+    "mass-download/content-scan.js",
+    "mass-download/content-gallery.js",
+]);
+
+const RETRYABLE_ERRORS = new Set([
+    "SERVER_FAILED",
+    "NETWORK_FAILED",
+    "NETWORK_TIMEOUT",
+    "NETWORK_DISCONNECTED",
+]);
+
+const LEGACY_DIR_TOKENS = Object.freeze({
+    page_domain: "page_host",
+    link_domain: "link_host",
+    file_domain: "file_host",
+});
+
+function isHttpUrl(raw) {
+    return typeof raw === "string" && /^https?:\/\//i.test(raw);
+}
+
+function parseUrlSafe(raw) {
+    if (typeof raw !== "string" || !raw.trim()) return null;
+    try {
+        return new URL(raw.trim());
+    } catch {
+        return null;
+    }
+}
+
+function cleanReferer(raw) {
+    const parsed = parseUrlSafe(raw);
+    if (!parsed || (parsed.protocol !== "http:" && parsed.protocol !== "https:")) return "";
+    parsed.hash = "";
+    return parsed.href;
+}
+
+function clampConcurrency(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 1) return 3;
+    return Math.min(10, Math.floor(n));
+}
+
+function clampMaxRecords(value) {
+    const n = Number(value);
+    if (!Number.isFinite(n) || n < 10) return 500;
+    return Math.min(5000, Math.floor(n));
+}
+
+function normalizeDirTemplate(template) {
+    if (typeof template !== "string") return "";
+    return template.trim().replace(/\{(page_domain|link_domain|file_domain)\}/gi, (_, k) =>
+        `{${LEGACY_DIR_TOKENS[k.toLowerCase()]}}`
+    );
+}
+
+function fallbackSanitizeSegment(raw) {
+    if (typeof raw !== "string") return "";
+    let clean = raw
+        .replace(/[\\/:*?"<>|]+/g, "_")
+        .replace(/[\u0000-\u001f\u007f]+/g, "")
+        .replace(/[. ]+$/g, "")
+        .trim();
+    if (!clean || clean === "." || clean === "..") return "";
+    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(clean)) {
+        clean = `_${clean}`;
+    }
+    return clean.slice(0, 200);
+}
+
+function filenameFromUrlPath(pathname) {
+    if (typeof pathname !== "string" || !pathname) return "";
+    const seg = pathname.slice(pathname.lastIndexOf("/") + 1);
+    if (!seg) return "";
+    try {
+        return decodeURIComponent(seg);
+    } catch {
+        return seg;
+    }
+}
+
+function isHtmlDownload(mime, filename) {
+    if (typeof mime === "string" && /^\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(mime)) {
+        return true;
+    }
+    if (typeof filename === "string" && /\.(?:html?|xhtml)$/i.test(filename.trim())) {
+        return true;
+    }
+    return false;
+}
+
+export function createEngine(deps = {}) {
+    const getDownloadsApi = () => deps.downloads ?? globalThis.browser?.downloads;
+    const getTabsApi = () => deps.tabs ?? globalThis.browser?.tabs;
+    const getRuntimeApi = () => deps.runtime ?? globalThis.browser?.runtime;
+    const getFilenameLib = () => deps.filenameLib ?? globalThis.BAIM?.lib?.filename ?? null;
+    const nowFn = typeof deps.now === "function" ? deps.now : () => Date.now();
+    const sleepFn = typeof deps.sleep === "function"
+        ? deps.sleep
+        : (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+    const createObjectURL = typeof deps.createObjectURL === "function"
+        ? deps.createObjectURL
+        : (blob) => URL.createObjectURL(blob);
+    const revokeObjectURL = typeof deps.revokeObjectURL === "function"
+        ? deps.revokeObjectURL
+        : (url) => URL.revokeObjectURL(url);
+    const contentScripts = Array.isArray(deps.contentScripts)
+        ? deps.contentScripts
+        : DEFAULT_CONTENT_SCRIPTS;
+    const retryBackoffMs = typeof deps.retryBackoffMs === "number" && deps.retryBackoffMs >= 0
+        ? deps.retryBackoffMs : 1200;
+    const maxTransientRetries = typeof deps.maxTransientRetries === "number" && deps.maxTransientRetries >= 0
+        ? Math.floor(deps.maxTransientRetries) : 2;
+
+    const breaker = filters.createCircuitBreaker({
+        failureThreshold: 8,
+        cooldownMs: 30_000,
+        maxHosts: 64,
+        ...(deps.breakerOpts || {}),
+        now: nowFn,
+    });
+    const breather = filters.createDownloadBreather({
+        failureThreshold: 3,
+        pauseMs: 300,
+        budgetMs: 15_000,
+        ...(deps.breatherOpts || {}),
+        now: nowFn,
+    });
+
+    const injectedTabs = new Set();
+    const activeByDownloadId = new Map();
+    const rowsById = new Map();
+    const seenFileKeys = new Set();
+    const retryTimers = new Set();
+
+    let rowOrder = [];
+    let queue = [];
+    let sessionSeq = 0;
+    let taskSeq = 0;
+    let itemIndex = 0;
+    let activeCount = 0;
+    let lastDownloadStartAt = null;
+    let pumping = false;
+    let pumpRequested = false;
+    let currentMdPrefs = null;
+    let progressTabId = null;
+
+    let session = {
+        id: 0,
+        active: false,
+        phase: "idle",
+        tabId: null,
+        startedAt: 0,
+        finishedAt: 0,
+    };
+
+    let stats = {
+        total: 0,
+        queued: 0,
+        inProgress: 0,
+        completed: 0,
+        failed: 0,
+        skipped: 0,
+        canceled: 0,
+    };
+
+    function serializeRow(task) {
+        return {
+            id: task.id,
+            index: task.index,
+            url: task.url,
+            filename: task.targetFilename || task.filename || "",
+            status: task.status,
+            error: task.error,
+            reason: task.reason,
+            attempts: task.attempts,
+            candidateIdx: task.candidateIdx,
+            candidateCount: task.candidates.length,
+            createdAt: task.createdAt,
+            startedAt: task.startedAt,
+            finishedAt: task.finishedAt,
+        };
+    }
+
+    function emitProgress(cmd, payload = {}) {
+        const runtimeApi = getRuntimeApi();
+        if (!runtimeApi?.sendMessage) return;
+        Promise.resolve(runtimeApi.sendMessage({ channel: "md-progress", cmd, ...payload }))
+            .catch((err) => {
+                if (/Receiving end does not exist|message port closed/i.test(err?.message || "")) return;
+                console.warn("[BAIM md] Progress broadcast failed:", err);
+            });
+    }
+
+    function emitStats() {
+        emitProgress("md:progressStats", {
+            sessionId: session.id,
+            active: session.active,
+            phase: session.phase,
+            stats: { ...stats },
+        });
+    }
+
+    function evictOverflowRows() {
+        const limit = clampMaxRecords(currentMdPrefs?.maxProgressRecords);
+        if (rowOrder.length <= limit) return;
+        const evictionPriority = { skipped: 0, canceled: 1, completed: 2, failed: 3 };
+        while (rowOrder.length > limit) {
+            let victimIdx = -1;
+            let bestRank = Infinity;
+            for (let i = 0; i < rowOrder.length; i++) {
+                const task = rowsById.get(rowOrder[i]);
+                if (!task) {
+                    victimIdx = i;
+                    break;
+                }
+                const rank = evictionPriority[task.status];
+                if (rank !== undefined && rank < bestRank) {
+                    bestRank = rank;
+                    victimIdx = i;
+                    if (rank === 0) break;
+                }
+            }
+            if (victimIdx === -1) break; // all rows are live
+            const [removedId] = rowOrder.splice(victimIdx, 1);
+            rowsById.delete(removedId);
+        }
+    }
+
+    function buildTargetFilename(task, candidateUrl, mdPrefs) {
+        const filenameLib = getFilenameLib();
+        const parsedUrl = parseUrlSafe(candidateUrl);
+        const parsedPage = parseUrlSafe(task.pageUrl || task.referer || "");
+        const sanitize = filenameLib?.sanitizeSegment || fallbackSanitizeSegment;
+
+        const rawBaseName = task.filename ||
+            (isHttpUrl(candidateUrl) ? filenameFromUrlPath(parsedUrl?.pathname) : "") ||
+            `media_${task.index}`;
+        const sanitizedBase = sanitize(rawBaseName) || `media_${task.index}`;
+        const urlExt = filters.extFromUrl(candidateUrl);
+        const mimeExt = filters.extFromMime(task.mime || "");
+        const ext = filters.normalizeExt(task.ext || urlExt || mimeExt || "");
+
+        let stem = sanitizedBase;
+        if (ext && stem.toLowerCase().endsWith(`.${ext}`)) {
+            stem = stem.slice(0, -(ext.length + 1)) || `media_${task.index}`;
+        }
+
+        const expandCtx = {
+            name: stem,
+            ext,
+            index: String(task.index),
+            album: task.album || "",
+            title: task.title || "",
+            page_host: parsedPage?.hostname?.toLowerCase() || "",
+            link_host: task.linkHost || "",
+            file_host: parsedUrl?.hostname?.toLowerCase() || "",
+            date: new Date(nowFn()),
+        };
+
+        const dirTemplate = normalizeDirTemplate(mdPrefs?.saveDir || "");
+        let directory = "";
+        if (dirTemplate) {
+            if (filenameLib?.expand) {
+                directory = filenameLib.expand(dirTemplate, expandCtx);
+            } else {
+                directory = dirTemplate
+                    .split("/")
+                    .map((seg) => sanitize(seg))
+                    .filter(Boolean)
+                    .join("/");
+            }
+        }
+
+        const finalName = filenameLib?.withExtension
+            ? filenameLib.withExtension(sanitizedBase, ext)
+            : (ext && !sanitizedBase.toLowerCase().endsWith(`.${ext}`) ? `${sanitizedBase}.${ext}` : sanitizedBase);
+
+        return [directory, finalName].filter(Boolean).join("/");
+    }
+
+    function transitionStatus(task, nextStatus, { error = null, reason = null } = {}) {
+        const prev = task.status;
+        if (prev === nextStatus) return;
+
+        if (prev === "queued") stats.queued = Math.max(0, stats.queued - 1);
+        else if (prev === "in_progress") stats.inProgress = Math.max(0, stats.inProgress - 1);
+        else if (prev === "completed") stats.completed = Math.max(0, stats.completed - 1);
+        else if (prev === "failed") stats.failed = Math.max(0, stats.failed - 1);
+        else if (prev === "skipped") stats.skipped = Math.max(0, stats.skipped - 1);
+        else if (prev === "canceled") stats.canceled = Math.max(0, stats.canceled - 1);
+
+        task.status = nextStatus;
+        task.error = error;
+        task.reason = reason;
+        if (nextStatus === "in_progress") {
+            task.startedAt = nowFn();
+        } else if (nextStatus === "completed" || nextStatus === "failed" || nextStatus === "skipped" || nextStatus === "canceled") {
+            task.finishedAt = nowFn();
+        }
+
+        if (nextStatus === "queued") stats.queued += 1;
+        else if (nextStatus === "in_progress") stats.inProgress += 1;
+        else if (nextStatus === "completed") stats.completed += 1;
+        else if (nextStatus === "failed") stats.failed += 1;
+        else if (nextStatus === "skipped") stats.skipped += 1;
+        else if (nextStatus === "canceled") stats.canceled += 1;
+
+        emitProgress("md:progressRow", { sessionId: session.id, row: serializeRow(task) });
+        emitStats();
+    }
+
+    function findNextOpenCandidate(task, startIdx = task.candidateIdx + 1) {
+        for (let i = startIdx; i < task.candidates.length; i++) {
+            if (!breaker.isOpen(task.candidates[i])) return i;
+        }
+        return -1;
+    }
+
+    function checkSessionComplete() {
+        if (!session.active) return;
+        if (queue.length === 0 && activeCount === 0 && retryTimers.size === 0 && session.phase !== "scanning") {
+            session.active = false;
+            session.phase = "done";
+            session.finishedAt = nowFn();
+            emitProgress("md:progressComplete", {
+                sessionId: session.id,
+                stats: { ...stats },
+            });
+        }
+    }
+
+    function scheduleRetry(task) {
+        const expectedSessionId = session.id;
+        const timer = setTimeout(() => {
+            retryTimers.delete(timer);
+            if (!session.active || session.id !== expectedSessionId) {
+                if (task.status === "queued") transitionStatus(task, "canceled", { reason: "stopped" });
+                checkSessionComplete();
+                return;
+            }
+            if (task.status === "queued") {
+                queue.push(task.id);
+                pumpQueue();
+            }
+        }, retryBackoffMs);
+        retryTimers.add(timer);
+    }
+
+    function handleTaskFailure(task, errorCode, { allowTransientRetry = false } = {}) {
+        if (!session.active) {
+            transitionStatus(task, "canceled", { reason: "stopped" });
+            return;
+        }
+
+        if (allowTransientRetry && RETRYABLE_ERRORS.has(errorCode) && task.transientRetries < maxTransientRetries) {
+            task.transientRetries += 1;
+            transitionStatus(task, "queued", { error: errorCode, reason: "transient_retry" });
+            scheduleRetry(task);
+            return;
+        }
+
+        breaker.recordFailure(task.url);
+        breather.noteFailure();
+
+        const nextIdx = findNextOpenCandidate(task, task.candidateIdx + 1);
+        if (nextIdx >= 0) {
+            task.candidateIdx = nextIdx;
+            task.url = task.candidates[nextIdx];
+            task.transientRetries = 0;
+            transitionStatus(task, "queued", { error: errorCode, reason: "fallback_candidate" });
+            queue.push(task.id);
+            return;
+        }
+
+        transitionStatus(task, "failed", { error: errorCode || "download_failed" });
+    }
+
+    async function removeBadDownload(downloadId) {
+        const downloadsApi = getDownloadsApi();
+        if (!downloadsApi) return;
+        if (typeof downloadsApi.cancel === "function") {
+            await Promise.resolve(downloadsApi.cancel(downloadId)).catch(() => {});
+        }
+        if (typeof downloadsApi.removeFile === "function") {
+            await Promise.resolve(downloadsApi.removeFile(downloadId)).catch(() => {});
+        }
+        if (typeof downloadsApi.erase === "function") {
+            await Promise.resolve(downloadsApi.erase({ id: downloadId })).catch(() => {});
+        }
+    }
+
+    async function startTaskDownload(task) {
+        const downloadsApi = getDownloadsApi();
+        if (!downloadsApi?.download) {
+            activeCount = Math.max(0, activeCount - 1);
+            transitionStatus(task, "failed", { error: "downloads_api_unavailable" });
+            pumpQueue();
+            return;
+        }
+
+        const candidateUrl = task.url;
+        const objectUrl = task.blob ? createObjectURL(task.blob) : undefined;
+        const downloadUrl = objectUrl || candidateUrl;
+        const targetFilename = buildTargetFilename(task, candidateUrl, currentMdPrefs);
+        task.targetFilename = targetFilename;
+        task.attempts += 1;
+
+        const options = {
+            url: downloadUrl,
+            conflictAction: "uniquify",
+            incognito: Boolean(task.incognito),
+        };
+        if (targetFilename) options.filename = targetFilename;
+        if (task.cookieStoreId) options.cookieStoreId = task.cookieStoreId;
+        if (!objectUrl && isHttpUrl(candidateUrl) && isHttpUrl(task.referer)) {
+            options.headers = [{ name: "Referer", value: task.referer }];
+        }
+
+        let downloadId;
+        try {
+            downloadId = await downloadsApi.download(options);
+        } catch (err) {
+            if (objectUrl) revokeObjectURL(objectUrl);
+            activeCount = Math.max(0, activeCount - 1);
+            handleTaskFailure(task, err?.message || "download_failed", { allowTransientRetry: false });
+            pumpQueue();
+            return;
+        }
+
+        task.downloadId = downloadId;
+        task._objectUrl = objectUrl || null;
+        activeByDownloadId.set(downloadId, task);
+
+        if (!session.active) {
+            activeByDownloadId.delete(downloadId);
+            if (task._objectUrl) {
+                revokeObjectURL(task._objectUrl);
+                task._objectUrl = null;
+            }
+            activeCount = Math.max(0, activeCount - 1);
+            await Promise.resolve(downloadsApi.cancel?.(downloadId)).catch(() => {});
+            transitionStatus(task, "canceled", { reason: "stopped" });
+            checkSessionComplete();
+            return;
+        }
+
+        // Fast cached downloads can complete before downloads.download resolves.
+        if (typeof downloadsApi.search === "function") {
+            try {
+                const items = await downloadsApi.search({ id: downloadId });
+                const item = Array.isArray(items) ? items[0] : null;
+                if (item && item.state && item.state !== "in_progress") {
+                    await onDownloadChange({
+                        id: downloadId,
+                        state: { current: item.state },
+                        error: { current: item.error },
+                        mime: { current: item.mime },
+                        filename: { current: item.filename },
+                    });
+                }
+            } catch (err) {
+                console.warn("[BAIM md] Could not inspect initial download state:", downloadId, err);
+            }
+        }
+    }
+
+    async function pumpQueue() {
+        if (pumping) {
+            pumpRequested = true;
+            return;
+        }
+        pumping = true;
+        try {
+            do {
+                pumpRequested = false;
+                while (session.active && queue.length > 0) {
+                    const maxConc = clampConcurrency(currentMdPrefs?.concurrency);
+                    const effectiveConc = breather.concurrencyLimit(maxConc);
+                    if (activeCount >= effectiveConc) break;
+
+                    const configuredDelay = Math.max(0, Number(currentMdPrefs?.delayMs) || 0);
+                    const breatherPause = breather.consumePause();
+                    const requiredGap = Math.max(configuredDelay, breatherPause);
+                    if (requiredGap > 0 && lastDownloadStartAt !== null) {
+                        const elapsed = nowFn() - lastDownloadStartAt;
+                        if (elapsed < requiredGap) {
+                            await sleepFn(requiredGap - elapsed);
+                            if (!session.active) break;
+                        }
+                    }
+
+                    if (activeCount >= breather.concurrencyLimit(clampConcurrency(currentMdPrefs?.concurrency))) {
+                        break;
+                    }
+
+                    const taskId = queue.shift();
+                    if (!taskId) break;
+                    const task = rowsById.get(taskId);
+                    if (!task || task.status !== "queued") continue;
+
+                    if (breaker.isOpen(task.url)) {
+                        const altIdx = findNextOpenCandidate(task, task.candidateIdx + 1);
+                        if (altIdx >= 0) {
+                            task.candidateIdx = altIdx;
+                            task.url = task.candidates[altIdx];
+                        } else {
+                            transitionStatus(task, "failed", { error: "circuit_open" });
+                            continue;
+                        }
+                    }
+
+                    activeCount += 1;
+                    transitionStatus(task, "in_progress");
+                    lastDownloadStartAt = nowFn();
+                    startTaskDownload(task);
+                }
+            } while (pumpRequested && session.active && queue.length > 0);
+
+            checkSessionComplete();
+        } finally {
+            pumping = false;
+        }
+    }
+
+    async function onDownloadChange(delta) {
+        const id = delta?.id;
+        if (id === undefined || id === null || !activeByDownloadId.has(id)) {
+            return false;
+        }
+        const task = activeByDownloadId.get(id);
+        const state = delta.state?.current;
+        const error = delta.error?.current;
+        const mime = delta.mime?.current || "";
+        const filename = delta.filename?.current || "";
+
+        // Reject HTML error/login pages delivered for a media download
+        if (isHtmlDownload(mime, filename) && (state === "complete" || state === "in_progress" || !state)) {
+            activeByDownloadId.delete(id);
+            if (task._objectUrl) {
+                revokeObjectURL(task._objectUrl);
+                task._objectUrl = null;
+            }
+            activeCount = Math.max(0, activeCount - 1);
+            await removeBadDownload(id);
+
+            const nextIdx = findNextOpenCandidate(task, task.candidateIdx + 1);
+            if (session.active && nextIdx >= 0) {
+                task.candidateIdx = nextIdx;
+                task.url = task.candidates[nextIdx];
+                task.transientRetries = 0;
+                transitionStatus(task, "queued", { reason: "html_fallback" });
+                queue.push(task.id);
+            } else {
+                transitionStatus(task, "skipped", { reason: "html_content" });
+            }
+            pumpQueue();
+            return true;
+        }
+
+        if (state !== "complete" && state !== "interrupted") {
+            return true;
+        }
+
+        activeByDownloadId.delete(id);
+        if (task._objectUrl) {
+            revokeObjectURL(task._objectUrl);
+            task._objectUrl = null;
+        }
+        activeCount = Math.max(0, activeCount - 1);
+
+        if (state === "complete") {
+            breaker.recordSuccess(task.url);
+            breather.noteSuccess();
+            transitionStatus(task, "completed");
+        } else if (error === "USER_CANCELED" || !session.active) {
+            transitionStatus(task, "canceled", { error: error || null, reason: "canceled" });
+        } else {
+            handleTaskFailure(task, error || "interrupted", { allowTransientRetry: true });
+        }
+
+        pumpQueue();
+        return true;
+    }
+
+    function ensureSessionStarted(context, mdPrefs, phase = "downloading") {
+        currentMdPrefs = mdPrefs;
+        if (!session.active) {
+            sessionSeq += 1;
+            session = {
+                id: sessionSeq,
+                active: true,
+                phase,
+                tabId: context?.tabId ?? null,
+                startedAt: nowFn(),
+                finishedAt: 0,
+            };
+            seenFileKeys.clear();
+            breather.reset();
+            lastDownloadStartAt = null;
+        } else if (phase === "scanning") {
+            session.phase = "scanning";
+        }
+    }
+
+    function enqueueItems(rawItems, context, mdPrefs) {
+        if (!Array.isArray(rawItems) || rawItems.length === 0) {
+            return { ok: true, enqueued: 0, skipped: 0, duplicates: 0, sessionId: session.id };
+        }
+        ensureSessionStarted(context, mdPrefs, session.phase === "scanning" ? "scanning" : "downloading");
+
+        const pageUrl = context?.pageUrl || "";
+        const baseReferer = cleanReferer(context?.referer || pageUrl);
+        let enqueued = 0;
+        let skipped = 0;
+        let duplicates = 0;
+
+        for (let i = 0; i < rawItems.length; i++) {
+            const raw = rawItems[i];
+            const item = typeof raw === "string" ? { url: raw } : (raw && typeof raw === "object" ? raw : null);
+            if (!item) continue;
+
+            const rawCandidates = Array.isArray(item.candidates) && item.candidates.length > 0
+                ? item.candidates
+                : [item.url];
+            const seenCands = new Set();
+            const absCandidates = [];
+            for (const c of rawCandidates) {
+                const abs = keys.ensureAbsoluteUrl(c, pageUrl);
+                if (!abs) continue;
+                const ck = keys.candidateKey(abs) || abs;
+                if (!seenCands.has(ck)) {
+                    seenCands.add(ck);
+                    absCandidates.push(abs);
+                }
+            }
+            if (absCandidates.length === 0) {
+                skipped += 1;
+                continue;
+            }
+
+            const fKey = keys.fileKey(absCandidates[0], pageUrl);
+            if (fKey && seenFileKeys.has(fKey)) {
+                duplicates += 1;
+                continue;
+            }
+            if (fKey) seenFileKeys.add(fKey);
+
+            // Filter candidates; keep all that pass md filter criteria
+            const validCandidates = [];
+            let firstRejectReason = "filtered";
+            for (const cUrl of absCandidates) {
+                const check = filters.checkMediaFilter({
+                    url: cUrl,
+                    mime: item.mime,
+                    size: item.size,
+                    filename: item.filename,
+                    alt: item.alt,
+                    title: item.title,
+                    text: item.text,
+                }, mdPrefs);
+                if (check.ok) {
+                    validCandidates.push(cUrl);
+                } else if (validCandidates.length === 0 && firstRejectReason === "filtered") {
+                    firstRejectReason = check.reason;
+                }
+            }
+
+            const task = {
+                id: `md-${session.id}-${++taskSeq}`,
+                index: ++itemIndex,
+                fileKey: fKey,
+                candidates: validCandidates.length > 0 ? validCandidates : [absCandidates[0]],
+                candidateIdx: 0,
+                url: validCandidates.length > 0 ? validCandidates[0] : absCandidates[0],
+                filename: typeof item.filename === "string" ? item.filename : "",
+                targetFilename: "",
+                mime: typeof item.mime === "string" ? item.mime : "",
+                size: typeof item.size === "number" && Number.isFinite(item.size) ? item.size : null,
+                ext: typeof item.ext === "string" ? item.ext : "",
+                album: typeof item.album === "string" ? item.album : "",
+                title: typeof item.title === "string" ? item.title : "",
+                linkHost: typeof item.linkHost === "string" ? item.linkHost : "",
+                pageUrl,
+                referer: cleanReferer(item.referer || baseReferer),
+                tabId: context?.tabId ?? null,
+                incognito: Boolean(context?.incognito),
+                cookieStoreId: context?.cookieStoreId || undefined,
+                blob: item.blob || null,
+                status: validCandidates.length > 0 ? "queued" : "skipped",
+                error: null,
+                reason: validCandidates.length > 0 ? null : firstRejectReason,
+                downloadId: null,
+                _objectUrl: null,
+                attempts: 0,
+                transientRetries: 0,
+                createdAt: nowFn(),
+                startedAt: 0,
+                finishedAt: validCandidates.length > 0 ? 0 : nowFn(),
+            };
+
+            rowsById.set(task.id, task);
+            rowOrder.push(task.id);
+            stats.total += 1;
+
+            if (task.status === "queued") {
+                stats.queued += 1;
+                queue.push(task.id);
+                enqueued += 1;
+            } else {
+                stats.skipped += 1;
+                skipped += 1;
+            }
+
+            evictOverflowRows();
+            emitProgress("md:progressRow", { sessionId: session.id, row: serializeRow(task) });
+        }
+
+        emitStats();
+        pumpQueue();
+        return { ok: true, enqueued, skipped, duplicates, sessionId: session.id };
+    }
+
+    function enqueueGroups(groups, context, mdPrefs) {
+        const merged = filters.mergeIntersectingGroups(groups);
+        const items = merged.map((groupUrls) => {
+            const ranked = groupUrls
+                .map((url, idx) => ({ url, idx, score: filters.scoreCandidateUrl(url) }))
+                .sort((a, b) => (b.score !== a.score ? b.score - a.score : a.idx - b.idx))
+                .map((entry) => entry.url);
+            return { url: ranked[0], candidates: ranked };
+        });
+        return enqueueItems(items, context, mdPrefs);
+    }
+
+    async function ensureInjected(tabId) {
+        if (injectedTabs.has(tabId)) return { ok: true };
+        const tabsApi = getTabsApi();
+        if (!tabsApi?.executeScript) {
+            return { error: "tabs_api_unavailable", message: "tabs.executeScript is not available" };
+        }
+        for (const file of contentScripts) {
+            try {
+                await tabsApi.executeScript(tabId, {
+                    frameId: 0,
+                    file: file.startsWith("/") ? file : `/${file}`,
+                });
+            } catch (err) {
+                console.warn("[BAIM md] Could not inject content script", file, err);
+                return { error: "inject_failed", message: err?.message || `Failed to inject ${file}` };
+            }
+        }
+        injectedTabs.add(tabId);
+        return { ok: true };
+    }
+
+    async function openProgressTabIfConfigured(mdPrefs) {
+        if (!mdPrefs?.showProgressTab) return;
+        const tabsApi = getTabsApi();
+        const runtimeApi = getRuntimeApi();
+        if (!tabsApi?.create || !runtimeApi?.getURL) return;
+        const url = runtimeApi.getURL("options/mass-download-progress.html");
+        if (progressTabId !== null) {
+            try {
+                await tabsApi.get(progressTabId);
+                return;
+            } catch {
+                progressTabId = null;
+            }
+        }
+        try {
+            const tab = await tabsApi.create({ url, active: false });
+            progressTabId = tab?.id ?? null;
+        } catch (err) {
+            console.warn("[BAIM md] Could not open progress tab:", err);
+        }
+    }
+
+    async function stopAll(reason = "stopped") {
+        session.active = false;
+        session.phase = "idle";
+        session.finishedAt = nowFn();
+
+        for (const timer of retryTimers) clearTimeout(timer);
+        retryTimers.clear();
+
+        while (queue.length > 0) {
+            const taskId = queue.shift();
+            const task = rowsById.get(taskId);
+            if (task && task.status === "queued") {
+                transitionStatus(task, "canceled", { reason });
+            }
+        }
+
+        const downloadsApi = getDownloadsApi();
+        const activeDownloads = [...activeByDownloadId.entries()];
+        activeByDownloadId.clear();
+        activeCount = 0;
+
+        for (const [downloadId, task] of activeDownloads) {
+            if (task._objectUrl) {
+                revokeObjectURL(task._objectUrl);
+                task._objectUrl = null;
+            }
+            if (downloadsApi?.cancel) {
+                await Promise.resolve(downloadsApi.cancel(downloadId)).catch(() => {});
+            }
+            transitionStatus(task, "canceled", { reason });
+        }
+
+        const tabsApi = getTabsApi();
+        if (session.tabId !== null && tabsApi?.sendMessage) {
+            await Promise.resolve(tabsApi.sendMessage(session.tabId, { cmd: "md:stopScan" }, { frameId: 0 }))
+                .catch(() => {});
+        }
+
+        emitStats();
+        return { ok: true };
+    }
+
+    function retryItem(taskId, mdPrefs) {
+        const task = rowsById.get(taskId);
+        if (!task) return { error: "not_found", message: "Download item not found" };
+        if (task.status !== "failed" && task.status !== "canceled") {
+            return { error: "invalid_state", message: `Cannot retry item in state ${task.status}` };
+        }
+        currentMdPrefs = mdPrefs || currentMdPrefs;
+        breaker.reset(task.url);
+        breather.noteSuccess();
+        task.transientRetries = 0;
+        if (!session.active) {
+            session.active = true;
+            session.phase = "downloading";
+        }
+        transitionStatus(task, "queued", { error: null, reason: "manual_retry" });
+        queue.push(task.id);
+        pumpQueue();
+        return { ok: true, id: task.id };
+    }
+
+    function clearRows(all = false) {
+        if (all && session.active) {
+            return { error: "session_active", message: "Stop active downloads before clearing all rows" };
+        }
+        if (all) {
+            rowsById.clear();
+            rowOrder = [];
+            seenFileKeys.clear();
+            itemIndex = 0;
+            stats = { total: 0, queued: 0, inProgress: 0, completed: 0, failed: 0, skipped: 0, canceled: 0 };
+            emitProgress("md:progressReset", { sessionId: session.id });
+            return { ok: true };
+        }
+        const keptOrder = [];
+        for (const id of rowOrder) {
+            const task = rowsById.get(id);
+            if (!task) continue;
+            if (task.status === "queued" || task.status === "in_progress") {
+                keptOrder.push(id);
+            } else {
+                rowsById.delete(id);
+            }
+        }
+        rowOrder = keptOrder;
+        emitProgress("md:progressReset", { sessionId: session.id, rows: rowOrder.map((id) => serializeRow(rowsById.get(id))) });
+        return { ok: true };
+    }
+
+    function getStatus(compact = false) {
+        return {
+            ok: true,
+            sessionId: session.id,
+            active: session.active,
+            phase: session.phase,
+            stats: { ...stats },
+            ...(compact ? {} : { rows: rowOrder.map((id) => serializeRow(rowsById.get(id))).filter(Boolean) }),
+        };
+    }
+
+    function getLog() {
+        return {
+            ok: true,
+            session: { ...session },
+            stats: { ...stats },
+            throttled: breather.isThrottled(),
+            rows: rowOrder.map((id) => serializeRow(rowsById.get(id))).filter(Boolean),
+        };
+    }
+
+    async function handleMessage(message, sender, prefs) {
+        if (!prefs?.md?.enabled) {
+            return { error: "md_disabled" };
+        }
+        const mdPrefs = prefs.md;
+        currentMdPrefs = mdPrefs;
+        const cmd = message?.cmd;
+
+        if (cmd === "md:start") {
+            const tabsApi = getTabsApi();
+            let targetTab = sender?.tab || null;
+            if (!targetTab && typeof message.tabId === "number" && tabsApi?.get) {
+                try { targetTab = await tabsApi.get(message.tabId); } catch { targetTab = null; }
+            }
+            if (!targetTab && tabsApi?.query) {
+                const activeTabs = await tabsApi.query({ active: true, currentWindow: true });
+                targetTab = activeTabs?.[0] || null;
+            }
+            if (!targetTab?.id) return { error: "no_tab", message: "No active tab for Mass Download" };
+
+            const injected = await ensureInjected(targetTab.id);
+            if (injected.error) return injected;
+
+            ensureSessionStarted({ tabId: targetTab.id, pageUrl: targetTab.url }, mdPrefs, "scanning");
+            await openProgressTabIfConfigured(mdPrefs);
+
+            if (!tabsApi?.sendMessage) {
+                if (queue.length === 0 && activeCount === 0) {
+                    session.active = false;
+                    session.phase = "idle";
+                }
+                return { error: "tabs_api_unavailable" };
+            }
+            const startPayload = {
+                cmd: "md:beginScan",
+                sessionId: session.id,
+                md: mdPrefs,
+            };
+            try {
+                const reply = await tabsApi.sendMessage(targetTab.id, startPayload, { frameId: 0 });
+                return { ok: true, sessionId: session.id, tabReply: reply || null };
+            } catch (err) {
+                // Tab may have navigated since last injection; re-inject once and retry.
+                if (injectedTabs.has(targetTab.id) && /Receiving end does not exist/i.test(err?.message || "")) {
+                    injectedTabs.delete(targetTab.id);
+                    const reinjected = await ensureInjected(targetTab.id);
+                    if (!reinjected.error) {
+                        try {
+                            const retryReply = await tabsApi.sendMessage(targetTab.id, startPayload, { frameId: 0 });
+                            return { ok: true, sessionId: session.id, tabReply: retryReply || null };
+                        } catch (retryErr) {
+                            err = retryErr;
+                        }
+                    }
+                }
+                if (queue.length === 0 && activeCount === 0) {
+                    session.active = false;
+                    session.phase = "idle";
+                }
+                console.warn("[BAIM md] Could not start scan in tab:", targetTab.id, err);
+                return { error: "scan_start_failed", message: err?.message || "Failed to contact page" };
+            }
+        }
+
+        if (cmd === "md:stop") {
+            return stopAll("user_stopped");
+        }
+
+        if (cmd === "md:enqueueItems") {
+            const tab = sender?.tab || {};
+            const context = {
+                tabId: message.tabId ?? tab.id ?? null,
+                pageUrl: message.pageUrl || tab.url || "",
+                referer: message.referer || message.pageUrl || tab.url || "",
+                incognito: message.incognito ?? Boolean(tab.incognito),
+                cookieStoreId: message.cookieStoreId || tab.cookieStoreId || undefined,
+            };
+            const res = enqueueItems(message.items, context, mdPrefs);
+            if (res.enqueued > 0 && message.openProgress !== false) {
+                await openProgressTabIfConfigured(mdPrefs);
+            }
+            return res;
+        }
+
+        if (cmd === "md:enqueueGroups") {
+            const tab = sender?.tab || {};
+            const context = {
+                tabId: message.tabId ?? tab.id ?? null,
+                pageUrl: message.pageUrl || tab.url || "",
+                referer: message.referer || message.pageUrl || tab.url || "",
+                incognito: message.incognito ?? Boolean(tab.incognito),
+                cookieStoreId: message.cookieStoreId || tab.cookieStoreId || undefined,
+            };
+            return enqueueGroups(message.groups, context, mdPrefs);
+        }
+
+        if (cmd === "md:scanDone") {
+            if (session.active && session.phase === "scanning") {
+                session.phase = queue.length > 0 || activeCount > 0 ? "downloading" : "done";
+                checkSessionComplete();
+                emitStats();
+            }
+            return { ok: true, sessionId: session.id, stats: { ...stats } };
+        }
+
+        if (cmd === "md:reportSkipped") {
+            const items = Array.isArray(message.items) ? message.items : [message];
+            for (const entry of items) {
+                if (!entry) continue;
+                const task = {
+                    id: `md-${session.id}-${++taskSeq}`,
+                    index: ++itemIndex,
+                    fileKey: "",
+                    candidates: [typeof entry.url === "string" ? entry.url : ""],
+                    candidateIdx: 0,
+                    url: typeof entry.url === "string" ? entry.url : "",
+                    filename: typeof entry.filename === "string" ? entry.filename : "",
+                    targetFilename: "",
+                    mime: "",
+                    size: null,
+                    ext: "",
+                    album: "",
+                    title: "",
+                    linkHost: "",
+                    pageUrl: "",
+                    referer: "",
+                    tabId: sender?.tab?.id ?? null,
+                    incognito: false,
+                    cookieStoreId: undefined,
+                    blob: null,
+                    status: "skipped",
+                    error: null,
+                    reason: typeof entry.reason === "string" ? entry.reason : "skipped",
+                    downloadId: null,
+                    _objectUrl: null,
+                    attempts: 0,
+                    transientRetries: 0,
+                    createdAt: nowFn(),
+                    startedAt: 0,
+                    finishedAt: nowFn(),
+                };
+                rowsById.set(task.id, task);
+                rowOrder.push(task.id);
+                stats.total += 1;
+                stats.skipped += 1;
+                evictOverflowRows();
+                emitProgress("md:progressRow", { sessionId: session.id, row: serializeRow(task) });
+            }
+            emitStats();
+            return { ok: true };
+        }
+
+        if (cmd === "md:getStatus") {
+            return getStatus(Boolean(message.compact));
+        }
+
+        if (cmd === "md:getLog") {
+            return getLog();
+        }
+
+        if (cmd === "md:retryItem") {
+            return retryItem(message.id, mdPrefs);
+        }
+
+        if (cmd === "md:clearCompleted") {
+            return clearRows(false);
+        }
+
+        if (cmd === "md:clearAll") {
+            return clearRows(true);
+        }
+
+        if (cmd === "md:registerProgressTab") {
+            progressTabId = sender?.tab?.id ?? message.tabId ?? null;
+            return getStatus(false);
+        }
+
+        return { error: "unknown_md_command", message: `Unsupported Mass Download command: ${cmd}` };
+    }
+
+    function onTabRemoved(tabId) {
+        injectedTabs.delete(tabId);
+        if (progressTabId === tabId) progressTabId = null;
+    }
+
+    async function onDisabled() {
+        injectedTabs.clear();
+        await stopAll("md_disabled");
+        breaker.reset();
+        breather.reset();
+    }
+
+    return Object.freeze({
+        handleMessage,
+        onDownloadChange,
+        onTabRemoved,
+        onDisabled,
+        ensureInjected,
+        getStatus,
+        getLog,
+        stopAll,
+        breaker,
+        breather,
+    });
+}
+
+const defaultEngine = createEngine();
+
+export function handleMessage(message, sender, prefs) {
+    return defaultEngine.handleMessage(message, sender, prefs);
+}
+
+export function onDownloadChange(delta) {
+    return defaultEngine.onDownloadChange(delta);
+}
+
+export function onTabRemoved(tabId) {
+    return defaultEngine.onTabRemoved(tabId);
+}
+
+export function onDisabled() {
+    return defaultEngine.onDisabled();
+}

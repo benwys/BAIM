@@ -27,6 +27,7 @@
     const NOTIFY = Object.freeze(new Set([
         "download_state",
         "open",
+        "options",
         "prefs_changed",
         "reinit",
         "enable",
@@ -47,6 +48,7 @@
         DOWNLOAD: "download",
         DOWNLOAD_STATE: "download_state",
         OPEN: "open",
+        OPEN_OPTIONS: "options",
         HISTORY_ADD: "history_add",
         SITE_TOGGLE: "site_toggle",
         IGNORE_URL: "ignore_url",
