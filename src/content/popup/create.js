@@ -34,15 +34,21 @@
 
     function updateBackdrop(visible) {
         const backdrop = PVI.ROOT?._backdrop;
-        if (!backdrop) return;
-        const raw = Number(runtime.cfg.current?.hz?.backdrop) || 0;
-        const pct = Math.min(90, Math.max(0, raw));
-        if (visible && pct > 0) {
-            backdrop.style.setProperty("--baim-backdrop-opacity", String(pct / 100));
-            backdrop.classList.add("show");
-        } else {
-            backdrop.classList.remove("show");
-            backdrop.style.removeProperty("--baim-backdrop-opacity");
+        if (backdrop) {
+            const raw = Number(runtime.cfg.current?.hz?.backdrop) || 0;
+            const pct = Math.min(90, Math.max(0, raw));
+            if (visible && pct > 0) {
+                backdrop.style.setProperty("--baim-backdrop-opacity", String(pct / 100));
+                backdrop.classList.add("show");
+            } else {
+                backdrop.classList.remove("show");
+                backdrop.style.removeProperty("--baim-backdrop-opacity");
+            }
+        }
+        if (!visible || PVI.galleryState === 2) {
+            runtime.toolbar?.hideInfo?.();
+        } else if (PVI.INFO && !PVI.INFO.hidden) {
+            runtime.toolbar?.refreshInfo?.();
         }
     }
 
@@ -172,7 +178,16 @@
                 );
             } else if (runtime.cfg.current.hz.hideIdleCursor >= 0) PVI.IMG.style.cursor = "none";
 
-            runtime.lifecycle.listen(PVI.DIV, "mousedown", runtime.mouse.onMouseDown, true);
+            runtime.lifecycle.listen(PVI.DIV, "mousedown", function (e) {
+                if (PVI.INFO?.contains(e.target)) return;
+                if (e.button === 0 && PVI.fullZm && PVI.TBAR?.contains(e.target)) return;
+                return runtime.mouse.onMouseDown(e);
+            }, true);
+            runtime.lifecycle.listen(PVI.DIV, "click", function (e) {
+                if (PVI.INFO?.contains(e.target)) {
+                    e.stopImmediatePropagation();
+                }
+            }, true);
             runtime.lifecycle.listen(PVI.DIV, "dragstart",
                 function (e) {
                     runtime.dom.pdsp(e, false);
@@ -252,22 +267,58 @@
             runtime.lifecycle.listen(PVI.GLR, 'click', PVI.galleryClick, true);
 
             // create popup toolbar
-            const BOTTONS = {
-                "X": { tag: "button", text: "≡", attrs: { "data-action": "hide", title: runtime.i18n._("HIDE_TOOLBAR") }, nodes: [
+            const LEGACY_DEFAULT_TOOLBAR = "XSOCTIG#RP";
+            const DEFAULT_TOOLBAR = "X+-FHVLR?SOCTIG#PZ";
+            const makeBtn = (action, title, text, extraAttrs, nodes) => {
+                const ariaLabel = title.split("\n")[0].trim() || title;
+                const def = {
+                    tag: "button",
+                    attrs: {
+                        type: "button",
+                        "data-action": action,
+                        title,
+                        "aria-label": ariaLabel,
+                        ...extraAttrs,
+                    },
+                };
+                if (nodes) def.nodes = nodes;
+                else def.text = text;
+                return def;
+            };
+            const BUTTONS = {
+                "X": makeBtn("toolbarHide", runtime.i18n._("HIDE_TOOLBAR"), "≡", null, [
                     { tag: "span", text: "≡" },
                     { tag: "span", text: "⨉" },
-                ]},
-                "S": { tag: "button", text: "S", attrs: { "data-action": "download", title: runtime.i18n._("SAVE") } },
-                "O": { tag: "button", text: "O", attrs: { "data-action": "open", title: runtime.i18n._("OPEN_IN_NEW_TAB") } },
-                "C": { tag: "button", text: "C", attrs: { "data-action": "copy", title: runtime.i18n._("COPY_URL") } },
-                "T": { tag: "button", text: "T", attrs: { "data-action": "copy_caption", title: runtime.i18n._("COPY_CAPTION") } },
-                "I": { tag: "button", text: "I", attrs: { "data-action": "copy_image", title: runtime.i18n._("COPY_IMG") } },
-                "G": { tag: "button", text: "G", attrs: { "data-action": "gallery", title: runtime.i18n._("GALLERY") } },
-                "#": { tag: "button", text: "#", attrs: { "data-action": "goto", title: runtime.i18n._("GOTO_SEARCH") } },
-                "R": { tag: "button", text: "↻", attrs: { "data-action": "rotate", title: runtime.i18n._("ROTATE_RIGHT") } },
-                "P": { tag: "button", text: "P", attrs: { "data-action": "preferences", title: runtime.i18n._("PREFERENCES") } },
+                ]),
+                "+": makeBtn("zoomIn", runtime.i18n._("TOOLBAR_ZOOM_IN"), "+"),
+                "-": makeBtn("zoomOut", runtime.i18n._("TOOLBAR_ZOOM_OUT"), "−"),
+                "F": makeBtn("fitCycle", runtime.i18n._("TOOLBAR_FIT_CYCLE"), "⤢"),
+                "H": makeBtn("flipH", runtime.i18n._("SC_FLIPH"), "⇄"),
+                "V": makeBtn("flipV", runtime.i18n._("SC_FLIPV"), "⇅"),
+                "L": makeBtn("rotL", runtime.i18n._("SC_ROTL"), "↺"),
+                "R": makeBtn("rotR", runtime.i18n._("ROTATE_RIGHT"), "↻"),
+                "?": makeBtn("infoToggle", runtime.i18n._("TOOLBAR_INFO"), "ℹ", {
+                    "aria-expanded": "false",
+                    "aria-controls": "imagus-info",
+                }),
+                "S": makeBtn("hz_save", runtime.i18n._("SAVE"), "S"),
+                "O": makeBtn("openTab", runtime.i18n._("OPEN_IN_NEW_TAB"), "O"),
+                "C": makeBtn("hz_copy", runtime.i18n._("COPY_URL"), "C"),
+                "T": makeBtn("copyCaption", runtime.i18n._("COPY_CAPTION"), "T"),
+                "I": makeBtn("copyImg", runtime.i18n._("COPY_IMG"), "I"),
+                "G": makeBtn("gallery", runtime.i18n._("GALLERY"), "G"),
+                "#": makeBtn("albumGoto", runtime.i18n._("GOTO_SEARCH"), "#"),
+                "B": makeBtn("send", runtime.i18n._("SC_SENDTO"), "↗"),
+                "P": makeBtn("prefs", runtime.i18n._("PREFERENCES"), "P"),
+                "Z": makeBtn("hz_reset", runtime.i18n._("TOOLBAR_CLOSE"), "✕"),
             };
-            const btns = runtime.cfg.current.hz.toolbarButtons.toUpperCase().split("").map(b => BOTTONS[b] || null).filter(Boolean);
+            const rawBtns = typeof runtime.cfg.current.hz.toolbarButtons === "string"
+                ? runtime.cfg.current.hz.toolbarButtons
+                : DEFAULT_TOOLBAR;
+            const effectiveBtns = rawBtns.toUpperCase() === LEGACY_DEFAULT_TOOLBAR
+                ? DEFAULT_TOOLBAR
+                : rawBtns.toUpperCase();
+            const btns = effectiveBtns.split("").map(b => BUTTONS[b] || null).filter(Boolean);
             runtime.dom.buildNodes(PVI.DIV, [{
                 tag: "div",
                 attrs: { id: "imagus-toolbar", "data-mode": runtime.cfg.current.hz.toolbar },
@@ -276,6 +327,36 @@
             PVI.TBAR = PVI.DIV.querySelector("#imagus-toolbar");
             runtime.lifecycle.listen(PVI.TBAR, "click", PVI.tbarClick);
             runtime.lifecycle.listen(PVI.TBAR, "mousedown", PVI.tbarClick);
+
+            // create media info panel
+            const infoLabel = runtime.i18n._("TOOLBAR_INFO");
+            runtime.dom.buildNodes(PVI.DIV, [{
+                tag: "section",
+                attrs: {
+                    id: "imagus-info",
+                    role: "region",
+                    "aria-label": infoLabel,
+                    hidden: "",
+                },
+                nodes: [
+                    { tag: "div", attrs: { class: "baim-info-title" }, text: infoLabel },
+                    {
+                        tag: "dl",
+                        attrs: { class: "baim-info-list" },
+                        nodes: [
+                            { tag: "dt", text: runtime.i18n._("INFO_TYPE") },
+                            { tag: "dd", attrs: { "data-info": "type" } },
+                            { tag: "dt", text: runtime.i18n._("INFO_DIMENSIONS") },
+                            { tag: "dd", attrs: { "data-info": "dimensions" } },
+                            { tag: "dt", text: runtime.i18n._("INFO_SIZE") },
+                            { tag: "dd", attrs: { "data-info": "size" } },
+                            { tag: "dt", text: runtime.i18n._("INFO_URL") },
+                            { tag: "dd", attrs: { "data-info": "url" } },
+                        ],
+                    },
+                ],
+            }]);
+            PVI.INFO = PVI.DIV.querySelector("#imagus-info");
 
             // append message container
             PVI.MSG.id = "imagus-message-area";

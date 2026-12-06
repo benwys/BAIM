@@ -18,6 +18,10 @@
     --baim-toolbar-btn-active-bg: #ebebeb;
     --baim-gallery-bg: #dedede;
     --baim-gallery-item-bg: white;
+    --baim-info-bg: rgba(250, 250, 255, 0.94);
+    --baim-info-fg: #181820;
+    --baim-info-muted: #555866;
+    --baim-info-border: rgba(0, 0, 0, 0.16);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -40,6 +44,10 @@
         --baim-toolbar-btn-active-bg: #525264;
         --baim-gallery-bg: #18181d;
         --baim-gallery-item-bg: #24242c;
+        --baim-info-bg: rgba(22, 22, 28, 0.94);
+        --baim-info-fg: #f0f0f5;
+        --baim-info-muted: #a8a8b8;
+        --baim-info-border: rgba(255, 255, 255, 0.16);
     }
 }
 
@@ -67,6 +75,10 @@
     --baim-toolbar-btn-active-bg: #525264;
     --baim-gallery-bg: #18181d;
     --baim-gallery-item-bg: #24242c;
+    --baim-info-bg: rgba(22, 22, 28, 0.94);
+    --baim-info-fg: #f0f0f5;
+    --baim-info-muted: #a8a8b8;
+    --baim-info-border: rgba(255, 255, 255, 0.16);
 }
 
 #imagus-backdrop {
@@ -319,7 +331,6 @@
 }
 
 #imagus-toolbar {
-    interpolate-size: allow-keywords;
     box-sizing: border-box;
     position: absolute;
     right: 8px;
@@ -331,16 +342,21 @@
     display: none;
     background: var(--baim-toolbar-bg, #00000040);
     opacity: 0;
-    height: 48px;
-    transition-property: opacity, height, color, background-color;
+    width: 40px;
+    height: 40px;
+    max-width: calc(100% - 16px);
+    max-height: calc(100% - 16px);
+    transition-property: opacity, color, background-color;
     transition-duration: .1s;
-    transition-delay: .5s, .5s, .5s, .5s;
-    flex-direction: column;
+    transition-delay: .5s;
+    flex-direction: row-reverse;
+    flex-wrap: wrap;
+    align-content: flex-start;
     gap: 4px;
     color: var(--baim-toolbar-btn-hover-fg, black);
     backdrop-filter: blur(6px);
 }
-#imagus-popup:not(.album) > #imagus-toolbar :is([data-action="gallery"], [data-action="goto"]) {
+#imagus-popup:not(.album) > #imagus-toolbar :is([data-action="gallery"], [data-action="albumGoto"], [data-action="goto"]) {
     display: none;
 }
 #imagus-popup.fz > #imagus-toolbar {
@@ -355,20 +371,25 @@
 }
 div:hover > #imagus-toolbar[data-mode="1"] {
     opacity: 1;
-    transition: opacity .1s 0s, height .1s .5s, color .1s .5s, background-color .1s .5s;
+    transition: opacity .1s 0s, color .1s .5s, background-color .1s .5s;
 }
-div:hover > #imagus-toolbar:hover {
+div:hover > #imagus-toolbar:hover,
+#imagus-toolbar:hover,
+#imagus-toolbar:focus-within {
     opacity: 1;
-    height: unset;
+    width: auto;
+    height: auto;
+    overflow: auto;
     background: var(--baim-toolbar-hover-bg, #00000070);
     transition-delay: 0s;
 }
 #imagus-toolbar button:first-child {
-    font-size: 22px;
+    font-size: 20px;
 }
 #imagus-toolbar button {
-    width: 40px;
-    height: 40px;
+    width: 32px;
+    height: 32px;
+    padding: 0;
     display: flex;
     justify-content: center;
     align-items: center;
@@ -376,49 +397,108 @@ div:hover > #imagus-toolbar:hover {
     transition: inherit;
     background: var(--baim-toolbar-btn-bg, #ffffff80);
     border-radius: 4px;
-    font: 20px sans-serif;
+    font: 16px/1 sans-serif;
     flex-shrink: 0;
     color: var(--baim-toolbar-btn-fg, #00000082);
     border: none;
 }
-#imagus-toolbar:hover button {
+#imagus-toolbar:hover button,
+#imagus-toolbar:focus-within button {
     color: var(--baim-toolbar-btn-hover-fg, black);
     background: var(--baim-toolbar-btn-hover-bg, #b5b5b5);
 }
-#imagus-toolbar:hover button:hover {
+#imagus-toolbar:hover button:hover,
+#imagus-toolbar button:focus-visible,
+#imagus-toolbar button[aria-expanded="true"] {
     background: var(--baim-toolbar-btn-active-bg, #ebebeb);
 }
+#imagus-toolbar button:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -2px;
+}
 #imagus-toolbar button span:nth-child(2),
-#imagus-toolbar:hover button span:nth-child(1) {
+#imagus-toolbar:hover button span:nth-child(1),
+#imagus-toolbar:focus-within button span:nth-child(1) {
     display: none;
 }
-#imagus-toolbar:hover button span:nth-child(2) {
+#imagus-toolbar:hover button span:nth-child(2),
+#imagus-toolbar:focus-within button span:nth-child(2) {
     display: block;
 }
 #imagus-toolbar button:active {
     scale: 0.95;
 }
 [data-rotate="90"] #imagus-toolbar {
-    left: -40px;
+    left: unset;
     bottom: unset;
-    right: unset;
+    right: calc(100% - 8px);
     rotate: -90deg;
     transform-origin: top right;
 }
 [data-rotate="180"] #imagus-toolbar {
-    left: 6px;
+    left: 8px;
     top: unset;
-    bottom: 6px;
+    bottom: 8px;
     right: unset;
     rotate: 180deg;
     transform-origin: center;
 }
 [data-rotate="270"] #imagus-toolbar {
-    top: calc(100% - 6px);
+    top: calc(100% - 8px);
     bottom: unset;
-    right: 6px;
+    right: 8px;
     rotate: 90deg;
     transform-origin: top right;
+}
+
+#imagus-info {
+    box-sizing: border-box;
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 11;
+    min-width: 220px;
+    max-width: min(420px, calc(100% - 16px));
+    max-height: calc(100% - 64px);
+    overflow: auto;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: var(--baim-info-bg, rgba(250, 250, 255, 0.94));
+    color: var(--baim-info-fg, #181820);
+    border: 1px solid var(--baim-info-border, rgba(0, 0, 0, 0.16));
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    backdrop-filter: blur(8px);
+    font: 12px/1.45 system-ui, -apple-system, sans-serif;
+    user-select: text;
+    cursor: text;
+}
+#imagus-info[hidden],
+#imagus-popup:not(.show) > #imagus-info {
+    display: none;
+}
+#imagus-info .baim-info-title {
+    font-weight: 600;
+    margin: 0 0 6px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--baim-info-border, rgba(0, 0, 0, 0.16));
+}
+#imagus-info .baim-info-list {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 3px 10px;
+    margin: 0;
+}
+#imagus-info dt {
+    color: var(--baim-info-muted, #555866);
+    font-weight: 600;
+    white-space: nowrap;
+}
+#imagus-info dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    word-break: break-word;
+    max-height: 4.5em;
+    overflow-y: auto;
 }
 
 #imagus-gallery {
