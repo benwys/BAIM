@@ -4,12 +4,11 @@
     const PVI = BAIM.pvi;
 
     async function transformToAsync(code) {
-        const m = /\bXMLHttpRequest\b[\s\S]+\.open\([^(),]+,[^(),]+,/.exec(code);
-        if (!runtime.cfg.current.hz.asyncRules || !m) return code;
+        if (!runtime.cfg.current?.hz.asyncRules || !code.includes("XMLHttpRequest")) return code;
 
         const result = await runtime.messaging.send({ cmd: "transform_async", code });
-        if (result?.error) {
-            throw new Error(result.error);
+        if (!result || result.error) {
+            throw new Error(result?.message || result?.error || "The async sieve transform did not respond");
         }
 
         return result.code;
@@ -25,13 +24,7 @@
                 if (error) throw new Error(error);
                 const AsyncFunction = (async function () {}).constructor;
                 const debug = runtime.cfg.current?.hz.debugRules ? "debugger;\n" : "";
-                let run;
-                try {
-                    run = AsyncFunction("$", debug + await transformToAsync(code));
-                } catch (error) {
-                    if (runtime.cfg.current?.hz.debugRules) PVI.showMsg(error.message);
-                    run = AsyncFunction("$", debug + code);
-                }
+                const run = AsyncFunction("$", debug + await transformToAsync(code));
                 return { run, accumulates: /\b(?:this|that)\s*(?:\.\s*res\b|\[\s*["']res["']\s*\])/.test(code) };
             })();
             compiledResolvers.set(rule, compiled);
@@ -212,6 +205,9 @@
         toFunction: function (rule, param, inline) {
             if (typeof rule[param] !== "function" && (inline ? /^:\s*\S/ : /^:\n\s*\S/).test(rule[param])) {
                 try {
+                    if (param === "to" && rule[param].includes("XMLHttpRequest")) {
+                        console.warn("[BAIM sieve] Synchronous XHR in a to rule is not converted");
+                    }
                     rule[param] = Function(
                         (runtime.cfg.current.hz.debugRules ? "debugger;\n" : "") +
                         "var $ = arguments; " +

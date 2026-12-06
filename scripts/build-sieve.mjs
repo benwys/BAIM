@@ -75,7 +75,7 @@ function loadValidatorAndTransform() {
 
     // Load async_transform.js into the same VM context so it sees vendored acorn.
     const txRaw = fs.readFileSync(txPath, "utf8")
-        .replace(/^\s*export\s+function\s+transformToAsync\b/m, "function transformToAsync");
+        .replace(/^\s*export\s+function\s+(?=(?:transformToAsync|needsAsyncTransform)\b)/gm, "function ");
     vm.runInContext(`${txRaw}\nglobalThis.__transformToAsync = transformToAsync;`, ctx, { filename: txPath });
 
     if (!ctx.acorn?.parse || !ctx.BAIM?.lib?.sieveValidate?.validate) {
