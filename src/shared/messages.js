@@ -1,0 +1,69 @@
+"use strict";
+
+(function (root) {
+    const baim = root.BAIM && typeof root.BAIM === "object" ? root.BAIM : (root.BAIM = {});
+    const lib = baim.lib && typeof baim.lib === "object" ? baim.lib : (baim.lib = {});
+
+    const REQUEST = Object.freeze(new Set([
+        "hello",
+        "rule_code",
+        "resolve",
+        "resolve_in_page",
+        "transform_async",
+        "inject_videojs",
+        "get_asset",
+        "download",
+        "history_add",
+        "site_toggle",
+        "ignore_url",
+        "prefs_get",
+        "prefs_patch",
+        "sieve_check",
+        "sieve_preview",
+        "sieve_apply",
+    ]));
+
+    const NOTIFY = Object.freeze(new Set([
+        "download_state",
+        "open",
+        "prefs_changed",
+        "reinit",
+        "enable",
+        "disable",
+        "ignore_element",
+        "from_frame",
+        "to_frame",
+    ]));
+
+    const msg = Object.freeze({
+        HELLO: "hello",
+        RULE_CODE: "rule_code",
+        RESOLVE: "resolve",
+        RESOLVE_IN_PAGE: "resolve_in_page",
+        TRANSFORM_ASYNC: "transform_async",
+        INJECT_VIDEOJS: "inject_videojs",
+        GET_ASSET: "get_asset",
+        DOWNLOAD: "download",
+        DOWNLOAD_STATE: "download_state",
+        OPEN: "open",
+        HISTORY_ADD: "history_add",
+        SITE_TOGGLE: "site_toggle",
+        IGNORE_URL: "ignore_url",
+        PREFS_GET: "prefs_get",
+        PREFS_PATCH: "prefs_patch",
+        PREFS_CHANGED: "prefs_changed",
+        REINIT: "reinit",
+        ENABLE: "enable",
+        DISABLE: "disable",
+        IGNORE_ELEMENT: "ignore_element",
+        FROM_FRAME: "from_frame",
+        TO_FRAME: "to_frame",
+        SIEVE_CHECK: "sieve_check",
+        SIEVE_PREVIEW: "sieve_preview",
+        SIEVE_APPLY: "sieve_apply",
+        REQUEST,
+        NOTIFY,
+    });
+
+    lib.msg = msg;
+})(globalThis);
