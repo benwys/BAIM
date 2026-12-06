@@ -1,0 +1,15 @@
+{
+  "name": "baim",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Born Again Imagus - Firefox add-on",
+  "type": "module",
+  "scripts": {
+    "check": "node scripts/check.mjs",
+    "lint": "web-ext lint --source-dir src --self-hosted",
+    "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest"
+  },
+  "devDependencies": {
+    "web-ext": "^10.9.0"
+  }
+}
