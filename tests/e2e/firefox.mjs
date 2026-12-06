@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -8,25 +7,49 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);
 
-function loadPuppeteer() {
+async function mainCheckoutFromGitFile() {
+  let gitFile;
   try {
-    return require('puppeteer-core').default;
+    gitFile = await readFile(join(root, '.git'), 'utf8');
+  } catch (error) {
+    if (error.code === 'ENOENT' || error.code === 'EISDIR') return;
+    throw error;
+  }
+
+  const gitdir = /^gitdir:[ \t]+([^\r\n]+)\r?\n?$/.exec(gitFile)?.[1];
+  if (!gitdir) return;
+  const worktreesDir = dirname(resolve(root, gitdir));
+  const metadataDir = dirname(worktreesDir);
+  if (basename(worktreesDir) === 'worktrees' && basename(metadataDir) === '.git') {
+    return dirname(metadataDir);
+  }
+}
+
+function resolvePackage(path) {
+  try {
+    return require.resolve(path);
   } catch (error) {
     if (error.code !== 'MODULE_NOT_FOUND') throw error;
   }
+}
 
-  try {
-    const gitDir = execFileSync('git', ['-C', root, 'rev-parse', '--git-common-dir'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-    const checkout = dirname(resolve(root, gitDir));
-    return createRequire(join(checkout, 'package.json'))('puppeteer-core').default;
-  } catch (error) {
-    throw new Error('Install the project dependencies with npm ci to run the Firefox tests.', {
-      cause: error,
-    });
+async function loadPuppeteer() {
+  const override = process.env.BAIM_NODE_MODULES;
+  if (override) {
+    const entry = resolvePackage(resolve(override, 'puppeteer-core'));
+    if (!entry) throw new Error(`Cannot find puppeteer-core in BAIM_NODE_MODULES=${override}`);
+    return require(entry).default;
   }
+
+  let entry = resolvePackage('puppeteer-core');
+  if (!entry) {
+    const checkout = await mainCheckoutFromGitFile();
+    if (checkout) entry = resolvePackage(join(checkout, 'node_modules', 'puppeteer-core'));
+  }
+  if (!entry) {
+    throw new Error('Install the project dependencies with npm ci or set BAIM_NODE_MODULES to an existing node_modules directory.');
+  }
+  return require(entry).default;
 }
 
 export async function readExtension(directory) {
@@ -88,7 +111,7 @@ return Array.from(album.querySelectorAll('li a'), link =>
 export async function launchFirefox(profile, extension, fixtures) {
   await seedProfile(profile, extension, fixtures);
   const executablePath = process.env.BAIM_FIREFOX || '/usr/bin/firefox';
-  const puppeteer = loadPuppeteer();
+  const puppeteer = await loadPuppeteer();
   return puppeteer.launch({
     browser: 'firefox',
     executablePath,

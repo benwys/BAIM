@@ -10,6 +10,8 @@ npm run -s test:e2e -- --ext /path/to/unpacked/add-on
 
 `BAIM_TEST_EXT` also selects an unpacked add-on directory. `--ext` takes precedence. Use `BAIM_FIREFOX` to select a different Firefox executable. The default add-on directory is `src/`. The suite uses the Reborn preference schema and popup DOM. Other builds may need their own selectors or fixture rules.
 
+Set `BAIM_NODE_MODULES` to use a specific dependency directory. By default, the runner looks for Puppeteer in the current checkout and then in the main checkout's `node_modules`, using the worktree's `.git` file to locate it.
+
 ## Browser and fixtures
 
 Puppeteer starts Firefox headless over WebDriver BiDi and temporarily installs the selected add-on. Every run gets a disposable profile. For add-ons that declare `userScripts` as optional, the runner seeds Firefox's `extension-preferences.json` under the add-on's Gecko ID before install and verifies the grant and script registration from the options page. The real extension code registers the scripts.
