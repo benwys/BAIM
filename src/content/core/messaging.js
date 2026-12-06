@@ -3,11 +3,47 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
 
-    function send(message) {
+    function sendNow(message) {
         return browser.runtime.sendMessage(message).catch(error => {
             console.warn("[BAIM] Background message failed", message.cmd, error);
             return { error: "message_failed", message: error.message };
         });
+    }
+
+    const softSaveKeys = new Set(["lockedZoom", "galleryGridSize"]);
+    let runtimeSave;
+
+    function takeRuntimeSave() {
+        const save = runtimeSave;
+        runtimeSave = undefined;
+        if (save) runtime.lifecycle.cancelTimer(save.timer);
+        return save;
+    }
+
+    function flushRuntimePrefs() {
+        const save = takeRuntimeSave();
+        if (save) sendNow({ cmd: "prefs_patch", patch: { hz: save.hz } }).then(save.finish);
+    }
+
+    function cancelRuntimePrefs() {
+        takeRuntimeSave()?.finish({ error: "prefs_replaced" });
+    }
+
+    function send(message) {
+        if (message.cmd !== "prefs_patch" || message.replace || !message.patch?.hz ||
+            Object.keys(message.patch).length !== 1) return sendNow(message);
+
+        const keys = Object.keys(message.patch.hz);
+        if (!keys.length || !keys.every(key => softSaveKeys.has(key))) return sendNow(message);
+        if (!runtimeSave) {
+            const save = { hz: {} };
+            save.promise = new Promise(resolve => { save.finish = resolve; });
+            runtimeSave = save;
+        }
+        Object.assign(runtimeSave.hz, message.patch.hz);
+        runtime.lifecycle.cancelTimer(runtimeSave.timer);
+        runtimeSave.timer = runtime.lifecycle.timeout(flushRuntimePrefs, 500);
+        return runtimeSave.promise;
     }
 
     function receive(message) {
@@ -17,7 +53,26 @@
         PVI.onMessage(message).catch(error => console.error("[BAIM] Content message failed", message?.cmd, error));
     }
 
-    Object.assign(runtime.messaging, { send, receive });
+    const livePrefs = new Set(["hz.lockedZoom", "hz.galleryGridSize", "ui.theme"]);
+
+    async function applyLivePrefs(changed) {
+        const current = runtime.cfg.current;
+        if (!current) return;
+        const paths = changed.map(path => path.split("."));
+        const keys = [...new Set(paths.map(([group]) => group))];
+        const values = await send({ cmd: "prefs_get", keys });
+        if (values.error || runtime.cfg.current !== current) return;
+        for (const [group, key] of paths) {
+            if (group === "hz" && runtimeSave && Object.hasOwn(runtimeSave.hz, key)) continue;
+            if (values[group] && Object.hasOwn(values[group], key)) {
+                current[group] ??= {};
+                current[group][key] = values[group][key];
+            }
+        }
+        runtime.bridge.prefsChanged();
+    }
+
+    Object.assign(runtime.messaging, { send, receive, flushRuntimePrefs });
 
     Object.assign(PVI, {
         onMessage: async function (d) {
@@ -44,16 +99,9 @@
                 if (result.error) PVI.showMsg(result.message || result.error);
 
             } else if (d.cmd === "reinit" || d.cmd === "prefs_changed") {
-                const runtimeKeys = new Set(["hz.lockedZoom", "hz.galleryGridSize"]);
-                if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => runtimeKeys.has(key)))) {
-                    const result = await runtime.messaging.send({ cmd: "prefs_get", keys: ["hz"] });
-                    if (runtime.cfg.current?.hz && result.hz) {
-                        for (const key of d.changed) {
-                            const name = key.slice(3);
-                            if (Object.hasOwn(result.hz, name)) runtime.cfg.current.hz[name] = result.hz[name];
-                        }
-                        runtime.bridge.prefsChanged();
-                    }
+                if (d.replaced) cancelRuntimePrefs();
+                if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => livePrefs.has(key)))) {
+                    await applyLivePrefs(d.changed);
                     return;
                 }
                 await runtime.lifecycle.reinit();

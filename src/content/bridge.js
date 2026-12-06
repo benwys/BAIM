@@ -29,8 +29,8 @@
     function getPrefs() {
         const current = runtime.cfg.current;
         if (!current) return null;
-        const { hz, tls, keys, grantUrls } = current;
-        return structuredClone({ hz, tls, keys, grantUrls });
+        const { hz, tls, keys, grantUrls, ui } = current;
+        return structuredClone({ hz, tls, keys, grantUrls, ui });
     }
 
     function subscribe(listeners, callback) {

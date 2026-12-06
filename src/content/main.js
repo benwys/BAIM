@@ -6,6 +6,8 @@
     const listeners = new Map();
     const timers = new Set();
     const frames = new Set();
+    const watched = new Set();
+    const watchLimit = 256;
 
     function captureOf(options) {
         return typeof options === "boolean" ? options : !!options?.capture;
@@ -66,26 +68,63 @@
 
     const fullZoomClick = event => PVI.fzClickAct(event);
 
-    function observeAttributes() {
-        PVI.mutObserver = new MutationObserver(mutations => {
-            for (const mutation of mutations) {
-                const { target, attributeName, oldValue } = mutation;
-                if (target !== PVI.TRG) {
-                    if (!PVI.TRG || !target.contains(PVI.TRG) && !PVI.TRG.contains(target)) {
-                        PVI.attrObserver(target, attributeName === "style", oldValue || "");
-                    }
-                    continue;
+    function onAttributeChanges(mutations) {
+        for (const mutation of mutations) {
+            const { target, attributeName, oldValue } = mutation;
+            if (!watched.has(target)) continue;
+            if (target !== PVI.TRG) {
+                if (!PVI.TRG || !target.contains(PVI.TRG) && !PVI.TRG.contains(target)) {
+                    PVI.attrObserver(target, attributeName === "style", oldValue || "");
                 }
-                if (attributeName === "style") {
-                    const image = target.style.backgroundImage;
-                    if (!image || oldValue?.includes(image)) continue;
-                } else if (!target.getAttribute(attributeName)) {
-                    continue;
-                }
-                PVI.nodeToReset = target;
+                continue;
             }
-        });
+            if (attributeName === "style") {
+                const image = target.style.backgroundImage;
+                if (!image || oldValue?.includes(image)) continue;
+            } else if (!target.getAttribute(attributeName)) {
+                continue;
+            }
+            PVI.nodeToReset = target;
+        }
+    }
+
+    function observeAttributes() {
+        PVI.mutObserver = new MutationObserver(onAttributeChanges);
         PVI.mutObserverConf = { attributes: true, attributeOldValue: true, attributeFilter: ["href", "src", "style", "alt", "title"] };
+    }
+
+    function removeListeners(target, entries) {
+        for (const { type, handler, capture } of entries) target.removeEventListener(type, handler, capture);
+        if (target instanceof ShadowRoot) delete target.host.IMGS_m_over;
+    }
+
+    function watchAttributes(node) {
+        if (!PVI.mutObserver || !node?.isConnected) return;
+        const alreadyWatched = watched.delete(node);
+        watched.add(node);
+        let pruned = false;
+        for (const other of watched) {
+            if (other.isConnected && (watched.size <= watchLimit || other === PVI.TRG)) continue;
+            watched.delete(other);
+            PVI.resetNode(other);
+            pruned = true;
+        }
+        if (pruned) {
+            // MutationObserver has no unobserve operation. Preserve queued records
+            // for the remaining targets before rebuilding the observer registrations.
+            onAttributeChanges(PVI.mutObserver.takeRecords());
+            PVI.mutObserver.disconnect();
+            for (const target of watched) PVI.mutObserver.observe(target, PVI.mutObserverConf);
+        } else if (!alreadyWatched) {
+            PVI.mutObserver.observe(node, PVI.mutObserverConf);
+        }
+
+        for (const [target, entries] of listeners) {
+            if (target instanceof ShadowRoot && !target.host.isConnected) {
+                removeListeners(target, entries);
+                listeners.delete(target);
+            }
+        }
     }
 
     function init(settings) {
@@ -99,6 +138,7 @@
         PVI.freeze = !cfg.hz.deactivate;
         cfg._freezeTriggerEventKey = cfg.hz.actTrigger.toLowerCase() + "Key";
         PVI.convertSieveRegexes();
+        runtime.cfg.sieveIndex = BAIM.lib.sieveIndex.build(cfg.sieve);
         runtime.bridge.prefsChanged();
 
         if (!cfg.hz.deactivate && cfg.hz.actTrigger === "0") {
@@ -108,6 +148,7 @@
         runtime.geometry.viewportDimensions();
         observeAttributes();
         listen(win, "keydown", PVI.key_action, !PVI.iFrame);
+        listen(win, "pagehide", runtime.messaging.flushRuntimePrefs);
         listen(doc, "wheel", PVI.onPageScroll, { capture: true, passive: true });
         if (!PVI.iFrame) listen(doc.documentElement, "mouseleave", PVI.m_leave);
         listen(doc, "visibilitychange", PVI.onVisibilityChange, true);
@@ -133,15 +174,19 @@
             console.warn("[BAIM] Could not reset hover state", error);
         }
         runtime.mouse.restoreCursor();
+        runtime.mouse.restoreDocumentCursor();
+        runtime.mouse.cancelPointerMove();
+        runtime.messaging.flushRuntimePrefs();
         if (PVI.TRG && PVI.lastTRGStyle.outline !== null) PVI.TRG.style.outline = PVI.lastTRGStyle.outline;
         PVI.lastTRGStyle = { cursor: null, outline: null };
         PVI.preload(false);
         PVI.mutObserver?.disconnect();
         PVI.mutObserver = null;
-        for (const [target, entries] of listeners) {
-            for (const { type, handler, capture } of entries) target.removeEventListener(type, handler, capture);
-            if (target instanceof ShadowRoot) delete target.host.IMGS_m_over;
+        for (const target of watched) {
+            if (target.getRootNode() !== doc) PVI.resetNode(target);
         }
+        watched.clear();
+        for (const [target, entries] of listeners) removeListeners(target, entries);
         listeners.clear();
         for (const id of timers) win.clearTimeout(id);
         timers.clear();
@@ -165,12 +210,12 @@
         PVI.state = null;
         PVI.galleryState = 0;
         PVI.timers = {};
-        PVI.stack = {};
+        PVI.stack = runtime.state.createStack();
         PVI.resolving = [];
         runtime.resolve.resetChains();
         runtime.state.wheelRAF = runtime.state.albumDeltaTimer = runtime.state.mdownstart = null;
         runtime.state.wheelDeltaAccum = runtime.state.albumDeltaAccum = 0;
-        runtime.cfg.current = undefined;
+        runtime.cfg.current = runtime.cfg.sieveIndex = undefined;
         runtime.bridge.galleryChanged();
     }
 
@@ -178,7 +223,7 @@
         return runtime.cfg.refresh();
     }
 
-    runtime.lifecycle = { init, deinit, reinit, listen, unlisten, timeout, interval, cancelTimer, animationFrame, cancelFrame, fullZoomClick };
+    runtime.lifecycle = { init, deinit, reinit, listen, unlisten, watchAttributes, timeout, interval, cancelTimer, animationFrame, cancelFrame, fullZoomClick };
     BAIM.debug ??= {};
     Object.defineProperty(BAIM.debug, "listenerCount", {
         value: () => [...listeners.values()].reduce((total, entries) => total + entries.length, 0),

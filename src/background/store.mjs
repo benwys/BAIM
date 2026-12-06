@@ -22,7 +22,7 @@ export function patch(partial, { origin, replace = false } = {}) {
         }
         const after = { ...before, ...changes };
         for (const key of removed) delete after[key];
-        if (changed.length) {
+        if (changed.length || origin === "replace") {
             for (const subscriber of subscribers) subscriber({ changed, after, origin });
         }
         return after;

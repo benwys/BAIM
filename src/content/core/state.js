@@ -51,6 +51,43 @@
         },
     });
 
+    function createStack() {
+        const limit = 500;
+        const recent = new Map();
+
+        function touch(key) {
+            recent.delete(key);
+            recent.set(key, true);
+        }
+
+        // Sieve code uses bracket access and enumerates this object.
+        return new Proxy(Object.create(null), {
+            get(target, key) {
+                if (Object.hasOwn(target, key)) touch(key);
+                return target[key];
+            },
+            set(target, key, value) {
+                target[key] = value;
+                touch(key);
+                if (recent.size > limit) {
+                    for (const oldKey of recent.keys()) {
+                        if (oldKey === PVI.TRG?.IMGS_album || oldKey === PVI.IMG?.src) continue;
+                        delete target[oldKey];
+                        recent.delete(oldKey);
+                        break;
+                    }
+                }
+                return true;
+            },
+            deleteProperty(target, key) {
+                recent.delete(key);
+                return Reflect.deleteProperty(target, key);
+            },
+        });
+    }
+
+    runtime.state.createStack = createStack;
+
     const PVI = BAIM.pvi = {
         TRG: null,
         DIV: null,
@@ -58,7 +95,7 @@
         CAP: null,
         HLP: doc.createElement("a"),
         anim: {},
-        stack: {},
+        stack: createStack(),
         timers: {},
         resolving: [],
         res: undefined,

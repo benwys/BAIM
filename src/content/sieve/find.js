@@ -42,10 +42,15 @@
             BAIM.lib.grants.evaluate(runtime.cfg.elementGrants, url) === "block";
     }
 
+    function ruleCandidates(url) {
+        return BAIM.lib.sieveIndex.candidates(runtime.cfg.sieveIndex, { url });
+    }
+
     Object.assign(runtime.find, { checkBG, checkIMG, isUrlIgnored });
 
     Object.assign(PVI, {
         find: function (trg, x, y, srcOnly) {
+            const { sieve } = runtime.cfg.current;
             var i = 0,
                 n = trg,
                 ret = false,
@@ -98,7 +103,9 @@
                 }
                 URL = n.href.replace(PVI.rgxHTTPs, "");
                 if (imgs && (URL === imgs.imgSRC || URL === imgs.imgBG)) break;
-                for (i = 0; (rule = runtime.cfg.current.sieve[i]); ++i) {
+                for (const ruleId of ruleCandidates(URL)) {
+                    i = ruleId;
+                    rule = sieve[i];
                     if (!(rule.link && rule.link.test(URL))) {
                         if (!rule.img) continue;
                         tmp_el = rule.img.test(URL);
@@ -164,14 +171,20 @@
             if (!ret && ret !== null) {
                 imgs = PVI.getImages(trg) || imgs;
                 if (imgs && (imgs.imgSRC || imgs.imgBG)) {
+                    let candidates;
                     if (typeof use_img === "object") {
-                        i = use_img[0];
+                        candidates = [use_img[0]];
                         use_img[0] = true;
                     } else {
-                        i = 0;
                         use_img = [];
+                        candidates = ruleCandidates(imgs.imgSRC || imgs.imgBG);
+                        if (imgs.imgSRC && imgs.imgBG) {
+                            candidates = [...new Set([...candidates, ...ruleCandidates(imgs.imgBG)])].sort((a, b) => a - b);
+                        }
                     }
-                    for (; (rule = runtime.cfg.current.sieve[i]); ++i) {
+                    for (const ruleId of candidates) {
+                        i = ruleId;
+                        rule = sieve[i];
                         let mImg = "";
                         if (
                             use_img[0] ||

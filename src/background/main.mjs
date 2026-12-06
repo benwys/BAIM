@@ -80,7 +80,7 @@ async function applyPrefs(partial, sender, replace = false, legacy = false) {
         partial = { sieve: bundledSieve, sieveBase: bundledSieve, ...partial };
     }
     await patch(before => mergeSettings(replace ? {} : before, partial), {
-        origin: sender?.tab ? "content" : "options",
+        origin: replace ? "replace" : sender?.tab ? "content" : "options",
         replace,
     });
     return { ok: true };
@@ -94,20 +94,22 @@ function onPrefsChange({ changed, after, origin }) {
     if (changed.includes("sieve")) sieve = compileSieve(prefs.sieve);
     if (changed.includes("grants")) siteGrants = compileGrants(prefs.grants);
 
-    const keys = changed.flatMap(key => key === "hz"
-        ? Object.keys({ ...previous.hz, ...prefs.hz })
-            .filter(name => JSON.stringify(previous.hz[name]) !== JSON.stringify(prefs.hz[name]))
-            .map(name => `hz.${name}`)
-        : key);
-    if (!keys.length) return;
+    const keys = changed.flatMap(key => {
+        if (key !== "hz" && key !== "ui") return key;
+        return Object.keys({ ...previous[key], ...prefs[key] })
+            .filter(name => JSON.stringify(previous[key][name]) !== JSON.stringify(prefs[key][name]))
+            .map(name => `${key}.${name}`);
+    });
+    const replaced = origin === "replace";
+    if (!keys.length && !replaced) return;
     if (keys.includes("hz.grantUrlsEnabled")) reportFailure(updateMenus(prefs.hz.grantUrlsEnabled));
     if (keys.includes("grants")) reportFailure(refreshTabStates());
-    const contentKeys = keys.filter(key => key.startsWith("hz.") || ["tls", "keys", "grants", "grantUrls", "sieve"].includes(key));
-    if (origin !== "toggle" && contentKeys.length) {
-        const runtimeOnly = origin === "content" && contentKeys.every(key =>
-            key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3))
-        );
-        reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly }));
+    const contentKeys = keys.filter(key => key === "ui.theme" || key.startsWith("hz.") ||
+        ["tls", "keys", "grants", "grantUrls", "sieve"].includes(key));
+    if (origin !== "toggle" && (contentKeys.length || replaced)) {
+        const runtimeOnly = contentKeys.every(key => key === "ui.theme" ||
+            origin === "content" && key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3)));
+        reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly, replaced }));
     }
     reportFailure(browser.runtime.sendMessage({ cmd: msg.PREFS_CHANGED, changed: keys }), true);
 }
@@ -148,7 +150,8 @@ function hello(sender) {
         frameId,
         incognito: !!sender.tab.incognito,
         prefs: {
-            hz: prefs.hz, keys: prefs.keys, tls: prefs.tls, grantUrls: prefs.grantUrls, sieve: sieve.rules,
+            hz: prefs.hz, keys: prefs.keys, tls: prefs.tls, grantUrls: prefs.grantUrls,
+            ui: { theme: prefs.ui.theme }, sieve: sieve.rules,
         },
         app,
         messages,
@@ -306,7 +309,9 @@ async function refreshHistoryPermission() {
 
 async function initialize() {
     [bundledSieve, transformAsync] = await Promise.all([asset("data/sieve.json"), loadTransform()]);
+    let reopenOptions;
     prefs = await patch(before => {
+        reopenOptions = before.open_settings === true || before.open_settings === "true";
         const migrated = schema.migrate(before, { bundledSieve }).data;
         // An explicitly stored empty sieve is a valid user preference.
         let storedSieve = before.sieve;
@@ -329,6 +334,7 @@ async function initialize() {
     if (!(await browser.alarms.get(sieveAlarm))) {
         browser.alarms.create(sieveAlarm, { periodInMinutes: 60 });
     }
+    return reopenOptions;
 }
 
 const ready = initialize();
@@ -336,6 +342,9 @@ ready.catch(error => {
     console.error("[BAIM] Background initialization failed", error);
     reportFailure(browser.browserAction.setBadgeText({ text: "!" }));
 });
+reportFailure(ready.then(reopenOptions => {
+    if (reopenOptions) return browser.runtime.openOptionsPage();
+}, () => {}));
 
 browser.runtime.onMessage.addListener((message, sender) => {
     const handler = REQUEST.get(message?.cmd);

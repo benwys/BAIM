@@ -39,10 +39,56 @@
     };
 
     let cursorWait;
+    let documentCursor;
+    let pointerFrame;
+    let queuedPointer;
+
+    function cancelPointerMove() {
+        if (pointerFrame !== undefined) runtime.lifecycle.cancelFrame(pointerFrame);
+        pointerFrame = queuedPointer = undefined;
+    }
+
+    function queuePointerMove(event) {
+        queuedPointer = { event, target: PVI.TRG, state: PVI.state, fullZoom: PVI.fullZm };
+        if (pointerFrame !== undefined) return;
+        pointerFrame = runtime.lifecycle.animationFrame(() => {
+            pointerFrame = undefined;
+            flushPointerMove();
+        });
+    }
+
+    function flushPointerMove() {
+        const latest = queuedPointer;
+        cancelPointerMove();
+        if (latest && PVI.TRG === latest.target && PVI.state === latest.state && PVI.fullZm === latest.fullZoom) {
+            PVI.m_move(latest.event, true);
+        }
+    }
+
+    function finishDrag() {
+        runtime.lifecycle.unlisten(win, "mouseup", finishDrag, true);
+        flushPointerMove();
+        PVI.fzDragEnd();
+    }
+
+    function setCursorStyle(style, cursor, priority = "") {
+        if (style && (style.getPropertyValue("cursor") !== cursor || style.getPropertyPriority("cursor") !== priority)) {
+            style.setProperty("cursor", cursor, priority);
+        }
+    }
+
+    function restoreDocumentCursor() {
+        if (!documentCursor) return;
+        const style = doc.documentElement.style;
+        if (style.cursor === documentCursor.applied && style.getPropertyPriority("cursor") === "important") {
+            setCursorStyle(style, documentCursor.value, documentCursor.priority);
+        }
+        documentCursor = undefined;
+    }
     function restoreCursor() {
         runtime.lifecycle.cancelTimer(PVI.timers.cursor_wait);
         if (!cursorWait) return;
-        cursorWait.target.style.cursor = cursorWait.cursor;
+        setCursorStyle(cursorWait.target.style, cursorWait.cursor, cursorWait.priority);
         cursorWait = null;
     }
 
@@ -63,13 +109,13 @@
             if (PVI.isVideo() && e.target?.closest(".vjs-control-bar")) return;
 
             if (PVI.fullZm) {
-                if (e.ctrlKey || PVI.CAP.contains(e.target) || PVI.fullZm === 2) {
+                if (e.ctrlKey || PVI.CAP?.contains(e.target) || PVI.fullZm === 2) {
                     runtime.state.mdownstart = true;
                     runtime.dom.pdsp(e);
                     PVI.fullZm = 3;
                     PVI.setCursor("grabbing");
                     PVI.DIV.classList.add("dragging");
-                    runtime.lifecycle.listen(win, "mouseup", PVI.fzDragEnd, true);
+                    runtime.lifecycle.listen(win, "mouseup", finishDrag, true);
                 }
                 return;
             }
@@ -130,8 +176,9 @@
             runtime.lifecycle.cancelTimer(PVI.timers.cursor_hide);
             restoreCursor();
             if (e.target?.style) {
-                cursorWait = { target: e.target, cursor: e.target.style.cursor };
-                e.target.style.cursor = "progress";
+                const { style } = e.target;
+                cursorWait = { target: e.target, cursor: style.cursor, priority: style.getPropertyPriority("cursor") };
+                setCursorStyle(style, "progress");
                 PVI.timers.cursor_wait = runtime.lifecycle.timeout(restoreCursor, 300);
             }
         }
@@ -204,7 +251,9 @@
         }
     };
 
-    Object.assign(runtime.mouse, { savePointerPos, releaseFreeze, onMouseDown, onContextMenu, restoreCursor });
+    Object.assign(runtime.mouse, {
+        savePointerPos, releaseFreeze, onMouseDown, onContextMenu, restoreCursor, restoreDocumentCursor, cancelPointerMove,
+    });
 
     Object.assign(PVI, {
         attrObserver: function (target, isStyle, oldValue) {
@@ -245,7 +294,7 @@
         },
 
         listen_attr_changes: function (node) {
-            PVI.mutObserver?.observe(node, PVI.mutObserverConf);
+            runtime.lifecycle.watchAttributes(node);
         },
 
         resetAllNodes: function () {
@@ -290,14 +339,15 @@
         HD_cursor: function (reset) {
             if (!PVI.TRG || (!reset && (runtime.cfg.current.hz.capWH || PVI.TRG.IMGS_HD === undefined))) return;
             if (reset) {
-                if (PVI.DIV) PVI.DIV.style.cursor = "";
+                setCursorStyle(PVI.DIV?.style, "");
                 if (PVI.lastTRGStyle.cursor !== null) {
-                    PVI.TRG.style.cursor = PVI.lastTRGStyle.cursor;
+                    setCursorStyle(PVI.TRG.style, PVI.lastTRGStyle.cursor);
                     PVI.lastTRGStyle.cursor = null;
                 }
             } else {
                 if (PVI.lastTRGStyle.cursor === null) PVI.lastTRGStyle.cursor = PVI.TRG.style.cursor;
-                PVI.DIV.style.cursor = PVI.TRG.style.cursor = "crosshair";
+                setCursorStyle(PVI.TRG.style, "crosshair");
+                setCursorStyle(PVI.DIV?.style, "crosshair");
             }
         },
 
@@ -356,7 +406,7 @@
                         ls.outline = null;
                     }
                     if (ls.cursor !== null) {
-                        e.relatedTarget.style.cursor = ls.cursor;
+                        setCursorStyle(e.relatedTarget.style, ls.cursor);
                         ls.cursor = null;
                     }
                 }
@@ -387,6 +437,7 @@
             }
 
             if (e.target?.clientWidth > runtime.state.topWinW * 0.8 && e.target?.clientHeight > runtime.state.topWinH * 0.8 && !e.target.shadowRoot) return;
+            if (trg.IMGS_album && !Array.isArray(PVI.stack[trg.IMGS_album])) PVI.resetNode(trg);
             if (trg.IMGS_c && trg.IMGS_c !== true) {
                 cache = trg.IMGS_c;
             }
@@ -426,7 +477,7 @@
                 if (runtime.cfg.current.hz.markOnHovered && (isFrozen || runtime.cfg.current.hz.delay >= 25))
                     if (runtime.cfg.current.hz.markOnHovered === "cr" || runtime.cfg.current.hz.markOnHovered === "both") {
                         PVI.lastTRGStyle.cursor = trg.style.cursor;
-                        trg.style.cursor = "zoom-in";
+                        setCursorStyle(trg.style, "zoom-in");
                     }
                     if (runtime.cfg.current.hz.markOnHovered === "styled" || runtime.cfg.current.hz.markOnHovered === "both") {
                         PVI.showHVR(true);
@@ -453,19 +504,24 @@
             }
         },
 
-        m_move: function (e) {
-            if (e && PVI.x === e.clientX && PVI.y === e.clientY || doc.fullscreenElement || PVI.state < 0) return;
-            runtime.zoom.rotate(0);
+        m_move: function (e, onAnimationFrame = false) {
+            if (!PVI.DIV || doc.fullscreenElement || PVI.state < 0) return;
+            if (e?.type === "mousemove" && !onAnimationFrame) {
+                queuePointerMove(e);
+                return;
+            }
+            const hasCoordinates = Number.isFinite(e?.clientX) && Number.isFinite(e?.clientY);
+            if (hasCoordinates && PVI.x === e.clientX && PVI.y === e.clientY && PVI.fullZm !== 3) return;
             let trg = e?.target;
-            while (trg?.shadowRoot && trg !== PVI.TRG && e.clientX && e.clientY) {
+            while (trg?.shadowRoot && trg !== PVI.TRG && hasCoordinates) {
                 const newTrg = trg.shadowRoot.elementsFromPoint(e.clientX, e.clientY)?.[0];
                 if (!newTrg || newTrg === trg) break;
                 trg = newTrg;
             }
 
             if (PVI.fullZm) {
-                const target = e?.clientX >= 0 && PVI.ROOT.shadowRoot.elementsFromPoint(e.clientX, e.clientY)?.[0] || trg;
-                if (PVI.shouldScroll(e, target) && (PVI.TRG.IMGS_album || PVI.isVideo() && (!runtime.cfg.current.hz.scrollVideoWithCtrl || e?.ctrlKey))) {
+                const target = hasCoordinates && PVI.ROOT.shadowRoot.elementsFromPoint(e.clientX, e.clientY)?.[0] || trg;
+                if (PVI.shouldScroll(e, target) && (PVI.TRG?.IMGS_album || PVI.isVideo() && (!runtime.cfg.current.hz.scrollVideoWithCtrl || e?.ctrlKey))) {
                     PVI.setCursor();
                 } else if (trg) {
                     if (PVI.fullZm !== 3) {
@@ -473,7 +529,7 @@
                     }
                 }
                 // that's keydown event
-                if (trg && !e.clientX) {
+                if (trg && !hasCoordinates) {
                     e.preventDefault();
                     return;
                 }
@@ -499,9 +555,9 @@
                     } else x = null;
                 } else {
                     if (PVI.BOX === PVI.DIV) {
-                        if (PVI.TRG.IMGS_SVG) {
-                            h = PVI.stack[PVI.IMG.src];
-                            h = h[1] / h[0];
+                        if (PVI.TRG?.IMGS_SVG) {
+                            const dimensions = PVI.stack[PVI.IMG.src];
+                            if (dimensions?.[0]) h = dimensions[1] / dimensions[0];
                         }
                         w = e[2] || parseInt(PVI.DIV.style.width, 10);
                         h = parseInt(w * (h || PVI.CNT.naturalHeight / PVI.CNT.naturalWidth), 10);
@@ -532,6 +588,7 @@
                 }
                 return;
             }
+            if (!hasCoordinates) return;
             runtime.mouse.savePointerPos(e);
             if (PVI.freeze && !runtime.cfg.current.hz.deactivate && !e[runtime.cfg.current._freezeTriggerEventKey]) return;
             if (PVI.state < 3) {
@@ -557,8 +614,18 @@
         },
 
         setCursor: function (cursor) {
-            win.document.documentElement.style.setProperty("cursor", cursor || "", "important");
-            PVI.DIV.style.setProperty("cursor", cursor || "");
+            if (cursor) {
+                const style = doc.documentElement.style;
+                if (!documentCursor || style.cursor !== documentCursor.applied ||
+                    style.getPropertyPriority("cursor") !== "important") {
+                    documentCursor = { value: style.cursor, priority: style.getPropertyPriority("cursor") };
+                }
+                documentCursor.applied = cursor;
+                setCursorStyle(style, cursor, "important");
+            } else {
+                restoreDocumentCursor();
+            }
+            setCursorStyle(PVI.DIV?.style, cursor || "");
         },
 
         onWinResize: function () {

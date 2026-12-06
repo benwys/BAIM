@@ -49,6 +49,7 @@
 			"shared/grants.js",
 			"shared/shortcuts.js",
 			"shared/filename.js",
+			"shared/sieve-index.js",
 			"shared/messages.js",
 			"content/core/state.js",
 			"content/core/cfg.js",
