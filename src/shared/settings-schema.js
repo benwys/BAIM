@@ -27,6 +27,7 @@
     const VALID_VOL_ORIENT = new Set(["horizontal", "vertical"]);
     const VALID_ACT_TRIGGER = new Set(["0", "m2", "shift", "ctrl", "alt"]);
     const VALID_MD_ALBUM_MODE = new Set(["visible", "current", "all"]);
+    const VALID_SIEVE_SOURCE = new Set(["bundled", "remote", "file"]);
 
     const LEGACY_KEY_MAP = Object.freeze({
         Esc: "Escape",
@@ -245,12 +246,20 @@
             grantUrls: [],
             sieve: {},
             sieveBase: {},
+            sieveBackup: null,
+            sieveMeta: {
+                source: "bundled",
+                date: "",
+                sha256: "",
+                appliedAt: 0,
+            },
             sieveUpdate: {
                 lastCheck: 0,
                 lastApplied: 0,
                 etag: "",
                 lastModified: "",
                 available: false,
+                conflicts: [],
             },
             saveRules: [],
             ui: {
@@ -448,6 +457,38 @@
         }
         if (dropped > 0) {
             notes.push(`Dropped ${dropped} invalid saveRules entry(ies)`);
+        }
+        return out;
+    }
+
+    function sanitizeSieveBackup(rawBackup, notes) {
+        if (rawBackup === undefined || rawBackup === null) return null;
+        if (!isPlainObject(rawBackup)) {
+            notes.push("Reset invalid sieveBackup value to null");
+            return null;
+        }
+        return sanitizeSieveObject(rawBackup, notes);
+    }
+
+    function sanitizeSieveMeta(rawMeta, defMeta) {
+        const out = mergeTypedObject(defMeta, rawMeta);
+        if (!VALID_SIEVE_SOURCE.has(out.source)) out.source = defMeta.source;
+        if (typeof out.appliedAt !== "number" || !Number.isFinite(out.appliedAt) || out.appliedAt < 0) {
+            out.appliedAt = defMeta.appliedAt;
+        }
+        if (isPlainObject(rawMeta) && hasOwn(rawMeta, "upstreamCommit") && typeof rawMeta.upstreamCommit === "string") {
+            out.upstreamCommit = rawMeta.upstreamCommit;
+        }
+        return out;
+    }
+
+    function sanitizeConflictsList(rawConflicts) {
+        if (!Array.isArray(rawConflicts)) return [];
+        const out = [];
+        for (let i = 0; i < rawConflicts.length; i++) {
+            if (typeof rawConflicts[i] === "string") {
+                out.push(rawConflicts[i]);
+            }
         }
         return out;
     }
@@ -687,12 +728,14 @@
         const grants = sanitizeGrantsList(raw.grants, "grants", notes);
         const grantUrls = sanitizeGrantsList(raw.grantUrls, "grantUrls", notes);
 
-        // 5. Sieve, sieveBase, sieveUpdate
+        // 5. Sieve, sieveBase, sieveBackup, sieveMeta, sieveUpdate
         const sieve = sanitizeSieveObject(raw.sieve, notes);
         let sieveBase = sanitizeSieveObject(raw.sieveBase, notes);
         if (Object.keys(sieveBase).length === 0 && opts && isPlainObject(opts.bundledSieve)) {
             sieveBase = deepClone(opts.bundledSieve);
         }
+        const sieveBackup = sanitizeSieveBackup(raw.sieveBackup, notes);
+        const sieveMeta = sanitizeSieveMeta(raw.sieveMeta, def.sieveMeta);
 
         const rawSieveUpdate = isPlainObject(raw.sieveUpdate) ? deepClone(raw.sieveUpdate) : {};
         if (
@@ -704,6 +747,7 @@
             rawSieveUpdate.lastApplied = raw.sieveUpdateLast;
         }
         const sieveUpdate = mergeTypedObject(def.sieveUpdate, rawSieveUpdate);
+        sieveUpdate.conflicts = sanitizeConflictsList(sieveUpdate.conflicts);
 
         // 6. Drop obsolete top-level keys (noted if present)
         const droppedTop = [];
@@ -720,7 +764,8 @@
         const rawUi = isPlainObject(raw.ui) ? deepClone(raw.ui) : {};
         if (hasOwn(raw, "active_options_page")) {
             if (typeof raw.active_options_page === "string" && raw.active_options_page && !hasOwn(rawUi, "optionsSection")) {
-                rawUi.optionsSection = raw.active_options_page;
+                const section = raw.active_options_page.replace(/^#/, "");
+                rawUi.optionsSection = section || def.ui.optionsSection;
                 notes.push(`Translated active_options_page ("${raw.active_options_page}") to ui.optionsSection`);
             }
         }
@@ -745,6 +790,8 @@
             grantUrls,
             sieve,
             sieveBase,
+            sieveBackup,
+            sieveMeta,
             sieveUpdate,
             saveRules,
             ui,
@@ -788,7 +835,10 @@
         if (Object.keys(sieveBase).length === 0 && opts && isPlainObject(opts.bundledSieve)) {
             sieveBase = deepClone(opts.bundledSieve);
         }
+        const sieveBackup = sanitizeSieveBackup(input.sieveBackup, notes);
+        const sieveMeta = sanitizeSieveMeta(input.sieveMeta, def.sieveMeta);
         const sieveUpdate = mergeTypedObject(def.sieveUpdate, input.sieveUpdate);
+        sieveUpdate.conflicts = sanitizeConflictsList(sieveUpdate.conflicts);
         const saveRules = sanitizeSaveRules(input.saveRules, notes);
         const ui = mergeTypedObject(def.ui, input.ui);
         if (!VALID_THEME.has(ui.theme)) ui.theme = def.ui.theme;
@@ -805,6 +855,8 @@
             grantUrls,
             sieve,
             sieveBase,
+            sieveBackup,
+            sieveMeta,
             sieveUpdate,
             saveRules,
             ui,
@@ -1059,6 +1111,27 @@
         if (hasOwn(data, "sieveBase")) {
             validateSieveMap(data.sieveBase, "sieveBase", errors);
         }
+        if (hasOwn(data, "sieveBackup") && data.sieveBackup !== null) {
+            validateSieveMap(data.sieveBackup, "sieveBackup", errors);
+        }
+        if (hasOwn(data, "sieveMeta")) {
+            if (!isPlainObject(data.sieveMeta)) {
+                errors.push("sieveMeta must be a plain object");
+            } else {
+                const sm = data.sieveMeta;
+                if (hasOwn(sm, "source") && !VALID_SIEVE_SOURCE.has(sm.source)) {
+                    errors.push('sieveMeta.source must be "bundled", "remote", or "file"');
+                }
+                for (const strKey of ["date", "sha256", "upstreamCommit"]) {
+                    if (hasOwn(sm, strKey) && sm[strKey] !== null && sm[strKey] !== undefined && typeof sm[strKey] !== "string") {
+                        errors.push(`sieveMeta.${strKey} must be a string or null`);
+                    }
+                }
+                if (hasOwn(sm, "appliedAt") && sm.appliedAt !== null && (typeof sm.appliedAt !== "number" || !Number.isFinite(sm.appliedAt) || sm.appliedAt < 0)) {
+                    errors.push("sieveMeta.appliedAt must be a non-negative number or null");
+                }
+            }
+        }
 
         if (hasOwn(data, "sieveUpdate")) {
             if (!isPlainObject(data.sieveUpdate)) {
@@ -1077,6 +1150,17 @@
                 }
                 if (hasOwn(su, "available") && typeof su.available !== "boolean") {
                     errors.push("sieveUpdate.available must be a boolean");
+                }
+                if (hasOwn(su, "conflicts")) {
+                    if (!Array.isArray(su.conflicts)) {
+                        errors.push("sieveUpdate.conflicts must be an array");
+                    } else {
+                        for (let i = 0; i < su.conflicts.length; i++) {
+                            if (typeof su.conflicts[i] !== "string") {
+                                errors.push(`sieveUpdate.conflicts[${i}] must be a string`);
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1221,6 +1305,12 @@
         }
         if (!hasOwn(parsed, "sieveBase")) {
             delete out.sieveBase;
+        }
+        if (!hasOwn(parsed, "sieveBackup")) {
+            delete out.sieveBackup;
+        }
+        if (!hasOwn(parsed, "sieveMeta")) {
+            delete out.sieveMeta;
         }
         if (!hasOwn(parsed, "sieveUpdate")) {
             delete out.sieveUpdate;
