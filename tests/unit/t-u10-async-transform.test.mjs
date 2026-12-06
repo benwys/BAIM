@@ -161,19 +161,8 @@ const api = {
 };
 return api.load('https://example.test/');
 `;
-    let outShorthand;
-    let shorthandParses = true;
-    try {
-      outShorthand = transformToAsync(shorthand);
-      parseAsyncBody(outShorthand);
-    } catch {
-      shorthandParses = false;
-    }
-    if (!shorthandParses) {
-      t.todo('W2-A: D31 object method shorthand transform lands in W2-A');
-      return;
-    }
-    assert(shorthandParses, 'Transformed object method shorthand must parse cleanly.');
+    const outShorthand = transformToAsync(shorthand);
+    parseAsyncBody(outShorthand);
 
     const precedence = `
 const x = new XMLHttpRequest();
@@ -200,18 +189,8 @@ return r;
         `D31: ${ruleName} sync XHR send() must be rewritten to await send().`);
     }
 
-    // If W2-A exposes an Acorn-based trigger helper (needsAsyncTransform), verify false/0/!1 vs true.
-    if (typeof needsAsyncTransform !== 'function') {
-      // Check crafted parenthesized .open() with false, 0, and !1 still transform & parse cleanly.
-      for (const flag of ['false', '0', '!1']) {
-        const snippet = `const x = new XMLHttpRequest(); x.open('GET', 'https://a.test/' + (a ? b() : c()), ${flag}); x.send();`;
-        const out = transformToAsync(snippet);
-        parseAsyncBody(out);
-        assert.match(out, /await\s+x\.send\(/);
-      }
-      t.todo('W2-A: D31 Acorn sync-XHR trigger helper (false/0/!1) lands in W2-A');
-      return;
-    }
+    assert.equal(typeof needsAsyncTransform, 'function',
+      'D31: async_transform.js must export needsAsyncTransform Acorn trigger.');
 
     assert.equal(needsAsyncTransform(`const x = new XMLHttpRequest(); x.open('GET', 'https://a.test/' + fn(), false); x.send();`), true);
     assert.equal(needsAsyncTransform(`const x = new XMLHttpRequest(); x.open('GET', u, 0); x.send();`), true);
@@ -251,10 +230,6 @@ return r;
 
     assert.deepEqual([...result.mapped], [10, 20, 30]);
     assert.deepEqual([...result.visited], [4, 5]);
-    if (result.forInKeys.includes('mapAsync') || result.protoKeys.includes('mapAsync')) {
-      t.todo('W2-A: D31 non-enumerable mapAsync/forEachAsync lands in W2-A');
-      return;
-    }
     assert.equal(result.forInKeys.includes('mapAsync'), false, 'mapAsync must be non-enumerable.');
     assert.equal(result.forInKeys.includes('forEachAsync'), false, 'forEachAsync must be non-enumerable.');
     assert.equal(result.protoKeys.includes('mapAsync'), false);
@@ -293,10 +268,6 @@ return r;
     `);
 
     assert.equal(outcome.handlerCalled, true, 'Attached onerror handler must be invoked on error.');
-    if (!outcome.threwWithoutHandler) {
-      t.todo('W2-A: D31 async_request rethrow on network error without onerror lands in W2-A');
-      return;
-    }
     assert.equal(outcome.threwWithoutHandler, true, 'send() must reject/throw on network error when no onerror is set.');
     assert.equal(outcome.threwWithHandler, false, 'send() must not reject when onerror handled the error.');
   });
@@ -354,10 +325,8 @@ return r;
       };
     `);
 
-    if (probe.missing?.length) {
-      t.todo(`W2-A: D31 async_request missing XHR methods (${probe.missing.join(', ')}) lands in W2-A`);
-      return;
-    }
+    assert.deepEqual([...probe.missing], [],
+      `D31: async_request missing XHR methods: ${JSON.stringify(probe.missing)}`);
 
     assert.equal(calls[0]._openArgs.asyncFlag, true, 'Shim must force underlying XHR async=true.');
     assert.equal(probe.responseType, 'json');

@@ -539,7 +539,7 @@ if (!freshProfile) {
           state => state.visible && state.galleryVisible && state.gallerySize === 2 &&
             state.image?.url.startsWith('data:image/svg+xml,') && state.image.width > 0);
         await t.test('the selected gallery image stays visible', t =>
-          checkGallerySelection(t, page, fixtures.origin, releaseRefresh, !isM1fExit));
+          checkGallerySelection(t, page, fixtures.origin, releaseRefresh, Boolean(explicitExt) && !isM1fExit));
       } finally {
         releaseRefresh();
       }
@@ -695,7 +695,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after D02 verification', state => !state.visible);
     });
 
-    await t.test('D04: second hover works for regex, sync JS, and skip_resolve async res rules', baimFeatureOptions, async t => {
+    await t.test('D04: second hover works for regex, sync JS, and skip_resolve async res rules', baimFeatureOptions, async () => {
       await openFixture(page, `${fixtures.origin}/sieve-compat.html`);
 
       // Regex rule: first and second hover on distinct matching elements.
@@ -725,17 +725,8 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after first skip_resolve hover', state => !state.visible);
 
       await page.hover('#d04-skip-2');
-      const secondSkip = await tryWaitForPopup(
-        page,
-        state => showsImage(state, fixtures.origin + firstImage.path, firstImage),
-        3_000,
-      );
-      if (!secondSkip.matched && secondSkip.state?.image?.url?.includes('[object%20Promise]')) {
-        t.todo('M1-A: D04 skip_resolve second hover still returns Promise in this head');
-        return;
-      }
-      assert(secondSkip.matched,
-        `D04: Second hover on skip_resolve rule should show ${firstImage.path}. Last state: ${JSON.stringify(secondSkip.state)}`);
+      await waitForImage(page, fixtures.origin, firstImage,
+        `D04: Second hover on skip_resolve rule should show ${firstImage.path}`);
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide after second skip_resolve hover', state => !state.visible);
     });
@@ -776,7 +767,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after this.show wrap test', state => !state.visible);
     });
 
-    await t.test('D11: grant !:x.test/ blocks x.test without blocking yx.test', baimFeatureOptions, async t => {
+    await t.test('D11: grant !:x.test/ blocks x.test without blocking yx.test', baimFeatureOptions, async () => {
       await setGrantsInOptions(browser, optionsUrl, '!:x.test/');
       try {
         await page.bringToFront();
@@ -796,17 +787,8 @@ if (!freshProfile) {
         await page.mouse.move(8, 8);
         await page.hover('#outside');
         await page.hover('#thumbnail');
-        const allowed = await tryWaitForPopup(
-          page,
-          state => showsImage(state, 'http://yx.test/large.png', largeImage),
-          2_500,
-        );
-        if (!isM1fExit && !allowed.matched && !allowed.state?.initialized) {
-          t.todo('M1-F: D11 host-anchored grants not wired into background yet');
-          return;
-        }
-        assert(allowed.matched,
-          `D11: Grant !:x.test/ must NOT block http://yx.test/. Last state: ${JSON.stringify(allowed.state)}`);
+        await waitForImage(page, 'http://yx.test', largeImage,
+          'D11: Grant !:x.test/ must NOT block http://yx.test/');
       } finally {
         await setGrantsInOptions(browser, optionsUrl, '');
       }
@@ -1105,83 +1087,82 @@ if (!freshProfile) {
     });
 
     await t.test('K9 & D34: same-origin and cross-origin iframes position popup in top frame within +-2 px', baimFeatureOptions, async () => {
-      const prev = await getPrefs(browser, optionsUrl, ['hz']);
-      await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, minPopupDistance: 0 } });
-      try {
-        await page.bringToFront();
-        const response = await page.goto(`${fixtures.origin}/iframes.html`);
-        assert.equal(response?.status(), 200, 'Firefox must load /iframes.html.');
-        await page.waitForFunction(() => document.querySelectorAll('iframe').length === 2);
-        await delay(300);
+      await page.bringToFront();
+      const response = await page.goto(`${fixtures.origin}/iframes.html`);
+      assert.equal(response?.status(), 200, 'Firefox must load /iframes.html.');
+      await page.waitForFunction(() => document.querySelectorAll('iframe').length === 2);
+      await delay(300);
 
-        // Hover directly inside #same-frame WITHOUT prior top-frame mousemove (D34).
-        // #same-frame is at (40,40), #frame-thumb is at (20,20,64,48) -> top-frame center (92,84).
-        await page.mouse.move(92, 84);
-        const sameRect = (await waitForImage(page, fixtures.origin, largeImage,
-          'K9 & D34: Direct hover inside same-origin iframe must show popup in top frame')).popupRect;
+      // Hover directly inside #same-frame WITHOUT prior top-frame mousemove (D34, default minPopupDistance).
+      // #same-frame is at (40,40), #frame-thumb is at (20,20,64,48) -> top-frame center (92,84).
+      await page.mouse.move(92, 84);
+      const sameRect = (await waitForImage(page, fixtures.origin, largeImage,
+        'K9 & D34: Direct hover inside same-origin iframe must show popup in top frame')).popupRect;
 
-        // Switch directly to cross-origin #cross-frame (http://frame.test/iframe-inner.html).
-        // #cross-frame is at (820,40), #frame-thumb is at (20,20,64,48) -> top-frame center (872,84).
-        await page.mouse.move(872, 84);
-        const crossRect = (await waitForImage(page, 'http://frame.test', largeImage,
-          'K9 & D34: Switching directly to cross-origin iframe must show popup in top frame')).popupRect;
+      // Switch directly across the open popup to overlapping cross-origin #cross-frame (F29/F33).
+      // #cross-frame is at (320,120), #frame-thumb is at (20,20,64,48) -> top-frame center (372,164).
+      await page.mouse.move(372, 164);
+      const crossRect = (await waitForImage(page, 'http://frame.test', largeImage,
+        'K9 & D34: Switching directly to overlapping cross-origin iframe must show popup in top frame')).popupRect;
 
-        await page.hover('#outside');
-        await waitForPopup(page, 'Popup should hide after iframe hovers', s => !s.visible);
+      // Switch back cross-origin -> same-origin directly.
+      await page.mouse.move(92, 84);
+      await waitForImage(page, fixtures.origin, largeImage,
+        'K9 & D34: Switching back from cross-origin to same-origin iframe must show popup in top frame');
 
-        // Replace iframes with top-frame reference thumbnails at the exact same viewport rects.
-        await page.evaluate(() => {
-          for (const frame of document.querySelectorAll('iframe')) frame.remove();
-          for (const [id, left, top] of [['ref-same', 60, 60], ['ref-cross', 840, 60]]) {
-            const a = document.createElement('a');
-            a.href = '/large.png';
-            a.style.cssText = `position:fixed;left:${left}px;top:${top}px;display:block;`;
-            const img = document.createElement('img');
-            img.id = id;
-            img.src = '/thumb.png';
-            img.width = 64;
-            img.height = 48;
-            img.style.display = 'block';
-            a.append(img);
-            document.body.append(a);
-          }
-        });
+      await page.hover('#outside');
+      await waitForPopup(page, 'Popup should hide after iframe hovers', s => !s.visible);
 
-        await page.mouse.move(92, 84);
-        const refSameRect = (await waitForImage(page, fixtures.origin, largeImage,
-          'K9 reference top-frame hover at (92,84) should show image')).popupRect;
-        await page.hover('#outside');
-        await waitForPopup(page, 'Popup should hide between K9 reference checks', s => !s.visible);
+      // Replace iframes with top-frame reference thumbnails at the exact same viewport rects (default prefs).
+      await page.evaluate(() => {
+        for (const frame of document.querySelectorAll('iframe')) frame.remove();
+        for (const [id, left, top] of [['ref-same', 60, 60], ['ref-cross', 340, 140]]) {
+          const a = document.createElement('a');
+          a.href = '/large.png';
+          a.style.cssText = `position:fixed;left:${left}px;top:${top}px;display:block;`;
+          const img = document.createElement('img');
+          img.id = id;
+          img.src = '/thumb.png';
+          img.width = 64;
+          img.height = 48;
+          img.style.display = 'block';
+          a.append(img);
+          document.body.append(a);
+        }
+      });
 
-        await page.mouse.move(872, 84);
-        const refCrossRect = (await waitForImage(page, fixtures.origin, largeImage,
-          'K9 reference top-frame hover at (872,84) should show image')).popupRect;
-        await page.hover('#outside');
-        await waitForPopup(page, 'Popup should hide after K9 reference checks', s => !s.visible);
+      await page.mouse.move(92, 84);
+      const refSameRect = (await waitForImage(page, fixtures.origin, largeImage,
+        'K9 reference top-frame hover at (92,84) should show image')).popupRect;
+      await page.hover('#outside');
+      await waitForPopup(page, 'Popup should hide between K9 reference checks', s => !s.visible);
 
-        const deltas = {
-          same: {
-            dx: Math.abs(sameRect.left - refSameRect.left),
-            dy: Math.abs(sameRect.top - refSameRect.top),
-            dw: Math.abs(sameRect.width - refSameRect.width),
-            dh: Math.abs(sameRect.height - refSameRect.height),
-          },
-          cross: {
-            dx: Math.abs(crossRect.left - refCrossRect.left),
-            dy: Math.abs(crossRect.top - refCrossRect.top),
-            dw: Math.abs(crossRect.width - refCrossRect.width),
-            dh: Math.abs(crossRect.height - refCrossRect.height),
-          },
-        };
-        const maxDelta = Math.max(
-          deltas.same.dx, deltas.same.dy, deltas.same.dw, deltas.same.dh,
-          deltas.cross.dx, deltas.cross.dy, deltas.cross.dw, deltas.cross.dh,
-        );
-        assert(maxDelta <= 2,
-          `K9 & D34: Iframe popup boxes must match top-frame reference within +-2 px. Deltas: ${JSON.stringify(deltas)}`);
-      } finally {
-        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
-      }
+      await page.mouse.move(372, 164);
+      const refCrossRect = (await waitForImage(page, fixtures.origin, largeImage,
+        'K9 reference top-frame hover at (372,164) should show image')).popupRect;
+      await page.hover('#outside');
+      await waitForPopup(page, 'Popup should hide after K9 reference checks', s => !s.visible);
+
+      const deltas = {
+        same: {
+          dx: Math.abs(sameRect.left - refSameRect.left),
+          dy: Math.abs(sameRect.top - refSameRect.top),
+          dw: Math.abs(sameRect.width - refSameRect.width),
+          dh: Math.abs(sameRect.height - refSameRect.height),
+        },
+        cross: {
+          dx: Math.abs(crossRect.left - refCrossRect.left),
+          dy: Math.abs(crossRect.top - refCrossRect.top),
+          dw: Math.abs(crossRect.width - refCrossRect.width),
+          dh: Math.abs(crossRect.height - refCrossRect.height),
+        },
+      };
+      const maxDelta = Math.max(
+        deltas.same.dx, deltas.same.dy, deltas.same.dw, deltas.same.dh,
+        deltas.cross.dx, deltas.cross.dy, deltas.cross.dw, deltas.cross.dh,
+      );
+      assert(maxDelta <= 2,
+        `K9 & D34: Iframe popup boxes must match top-frame reference within +-2 px under default prefs. Deltas: ${JSON.stringify(deltas)}, same=${JSON.stringify(sameRect)}, refSame=${JSON.stringify(refSameRect)}, cross=${JSON.stringify(crossRect)}, refCross=${JSON.stringify(refCrossRect)}`);
     });
 
     await t.test('N10: ui.theme switches options body color-scheme and popup chrome theme', baimFeatureOptions, async () => {
@@ -1235,6 +1216,7 @@ if (!freshProfile) {
     });
 
     await t.test('N2 & D32: export (with/without sieve), factory reset, import BAIM v1 and Reborn migration notes', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys', 'tls', 'grants', 'sieve', 'sieveBase', 'sieveBackup', 'sieveMeta', 'saveRules']);
       await saveOptionsFields(browser, optionsUrl, { hz_maxW: 333 });
       await setGrantsInOptions(browser, optionsUrl, '!:n2-export.invalid/');
 
@@ -1321,27 +1303,29 @@ if (!freshProfile) {
         assert.equal(afterReborn.toolbarButtons, 'XSOCTIG#RP', 'N2: Reborn import should normalize toolbarButtons.');
         assert(afterReborn.grants.includes('reborn-import.invalid/'), 'N2: Reborn import should restore grants.');
         assert(afterReborn.notice.length > 0, 'N2: Reborn import must display migration notes.');
+
+        // F32: import textarea must reject http(s) URLs with an error and make zero network requests.
+        fixtures.clearRequests();
+        await options.click('#menu_button');
+        await options.click('[data-action="prefs-import"]');
+        await options.waitForSelector('#importer textarea', { visible: true });
+        await options.evaluate(url => {
+          const area = document.querySelector('#importer textarea');
+          area.value = url;
+          area.dispatchEvent(new Event('input', { bubbles: true }));
+        }, `${fixtures.origin}/sieve-feed.json`);
+        await options.click('#imprt_text');
+        await options.waitForFunction(() => {
+          const err = document.querySelector('#options_error[role="alert"]');
+          return Boolean(err && getComputedStyle(err).display !== 'none' && err.textContent.trim().length > 0);
+        });
+        await delay(200);
+        assert.equal(
+          fixtures.requests.filter(r => r.pathname === '/sieve-feed.json').length,
+          0,
+          'F32: Pasting an http(s) URL into the options importer must never fetch it.',
+        );
       } finally {
-        if (exportedWithSieve) {
-          // Restore clean seeded settings and all _BAIM_E2E fixture sieve rules.
-          const restore = JSON.parse(exportedWithSieve);
-          restore.hz.maxW = 0;
-          restore.grants = [];
-          await options.click('#menu_button');
-          await options.click('[data-action="prefs-import"]');
-          await options.waitForSelector('#importer textarea', { visible: true });
-          await options.evaluate(json => {
-            const clearBox = document.querySelector('#impr_chk_clear');
-            if (clearBox && !clearBox.checked) clearBox.click();
-            const area = document.querySelector('#importer textarea');
-            area.value = json;
-            area.dispatchEvent(new Event('input', { bubbles: true }));
-          }, JSON.stringify(restore));
-          await options.click('#imprt_text');
-          await options.waitForFunction(() =>
-            document.querySelector('#hz_maxW')?.value === '0' &&
-            !document.querySelector('textarea[name="grants_"]')?.value.includes('reborn-import.invalid/'));
-        }
         await options.evaluate(() => {
           if (window.__baimOrigConfirm) {
             window.confirm = window.__baimOrigConfirm;
@@ -1349,6 +1333,18 @@ if (!freshProfile) {
           }
         }).catch(() => {});
         await options.close();
+        // Restore clean pre-test prefs and all _BAIM_E2E* fixture sieve rules unconditionally.
+        await patchPrefs(browser, optionsUrl, {
+          hz: prev.hz,
+          keys: prev.keys,
+          tls: prev.tls,
+          grants: prev.grants ?? [],
+          sieve: prev.sieve,
+          sieveBase: prev.sieveBase,
+          sieveBackup: prev.sieveBackup ?? null,
+          sieveMeta: prev.sieveMeta,
+          saveRules: prev.saveRules ?? [],
+        });
       }
     });
 
@@ -1401,6 +1397,7 @@ if (!freshProfile) {
           fixtures.requests.some(r => r.pathname === '/large.png' && r.referer === `${fixtures.origin}/w2-features.html`),
           `N5: Download request for /large.png should include Referer header. Requests: ${JSON.stringify(fixtures.requests)}`,
         );
+        await page.bringToFront();
         await page.hover('#outside');
         await waitForPopup(page, 'Popup should hide after N5 main download', s => !s.visible);
 
@@ -1417,6 +1414,7 @@ if (!freshProfile) {
             d.filename.replaceAll('\\', '/').endsWith('.png') &&
             d.filename.replaceAll('\\', '/').includes('/baim/127.0.0.1/'));
         assert(existsSync(dlNoExt.filename), `P8: Downloaded file should exist at ${dlNoExt.filename}`);
+        await page.bringToFront();
         await page.hover('#outside');
         await waitForPopup(page, 'Popup should hide after P8 download', s => !s.visible);
 
@@ -1430,6 +1428,7 @@ if (!freshProfile) {
           'D12: Ctrl+S on standalone image without parent link should complete cleanly',
           d => d.state === 'complete' && d.id !== dlMain.id && d.url === `${fixtures.origin}/large.png`);
         assert(existsSync(dlStandalone.filename), `D12: Downloaded file should exist at ${dlStandalone.filename}`);
+        await page.bringToFront();
         await page.hover('#outside');
         await waitForPopup(page, 'Popup should hide after D12 download', s => !s.visible);
       } finally {
@@ -1453,7 +1452,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after P7/F18 check', s => !s.visible);
     });
 
-    await t.test('N3: rebinding flipH to Shift+H flips on Shift+H and old key Q no longer acts', baimFeatureOptions, async t => {
+    await t.test('N3: rebinding flipH to Shift+H flips on Shift+H and old key Q no longer acts', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['keys']);
       await patchPrefs(browser, optionsUrl, { keys: { ...prev.keys, flipH: 'Shift+H' } });
       try {
@@ -1473,25 +1472,15 @@ if (!freshProfile) {
         await page.keyboard.press('q');
         await delay(150);
         const afterOld = await page.evaluate(inspectPopup);
-        if (isFlipped(afterOld)) {
-          await page.keyboard.press('Escape');
-          await waitForPopup(page, 'Popup should hide after N3 todo check', s => !s.visible);
-          t.todo('W2-A: N3 rebindable shortcuts engine (old key Q still flipped) lands in W2-A');
-          return;
-        }
+        assert.equal(isFlipped(afterOld), false,
+          `N3: Old key Q must no longer trigger flipH after rebinding to Shift+H. State: ${JSON.stringify(afterOld)}`);
 
         // Press new binding Shift+H -> MUST flip.
         await page.keyboard.down('Shift');
         await page.keyboard.press('H');
         await page.keyboard.up('Shift');
-        const flipped = await tryWaitForPopup(page, s => s.visible && isFlipped(s), 1_500);
-        if (!flipped.matched) {
-          await page.keyboard.press('Escape');
-          await waitForPopup(page, 'Popup should hide after N3 todo check', s => !s.visible);
-          t.todo('W2-A: N3 rebindable shortcuts engine (Shift+H flipH) lands in W2-A');
-          return;
-        }
-        assert(flipped.matched, 'N3: Pressing Shift+H should trigger flipH.');
+        await waitForPopup(page, 'N3: Pressing Shift+H should trigger flipH',
+          s => s.visible && isFlipped(s));
 
         await page.keyboard.press('Escape');
         await waitForPopup(page, 'Popup should hide after N3 check', s => !s.visible);
@@ -1500,7 +1489,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('N4: toolbar buttons have localized title/aria-label and info panel shows 640 x 360 and image/png', baimFeatureOptions, async t => {
+    await t.test('N4: toolbar buttons have localized title/aria-label and info panel shows 640 x 360 and image/png', baimFeatureOptions, async () => {
       await openFixture(page, `${fixtures.origin}/w2-features.html`);
       await page.hover('#thumbnail');
       await waitForImage(page, fixtures.origin, largeImage, 'N4: Popup should open before FZ');
@@ -1508,24 +1497,40 @@ if (!freshProfile) {
       await delay(200);
 
       const fz = await page.evaluate(inspectPopup);
-      const hasAriaLabels = fz.toolbarButtons.length > 0 &&
-        fz.toolbarButtons.every(b => b.title.trim().length > 0 && b.ariaLabel.trim().length > 0);
-      if (!hasAriaLabels) {
-        await page.keyboard.press('Escape');
-        await waitForPopup(page, 'Popup should hide after N4 todo check', s => !s.visible);
-        t.todo('W2-B: N4 toolbar aria-labels and info panel land in W2-B Batch 3');
-        return;
+      assert(fz.toolbarButtons.length > 0, `N4: Expected visible toolbar buttons in FZ, got ${JSON.stringify(fz)}`);
+      for (const btn of fz.toolbarButtons) {
+        assert(btn.title.trim().length > 0 && btn.ariaLabel.trim().length > 0,
+          `N4: Every toolbar button must have localized title and aria-label: ${JSON.stringify(btn)}`);
       }
 
       // Click the info toggle button and verify 640 x 360 and image/png appear.
       const infoBtn = fz.toolbarButtons.find(b => /info/i.test(`${b.action} ${b.id} ${b.title} ${b.ariaLabel}`));
       assert(infoBtn, `N4: Expected an info button in toolbar: ${JSON.stringify(fz.toolbarButtons)}`);
-      await page.evaluate(() => {
+      // Hover the collapsed toolbar to expand it, then send a real trusted click to the info button.
+      const tbarCenter = await page.evaluate(() => {
+        const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
+        if (!tbar) return null;
+        const r = tbar.getBoundingClientRect();
+        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+      });
+      assert(tbarCenter && tbarCenter.x > 0 && tbarCenter.y > 0,
+        `N4: Expected visible #imagus-toolbar in FZ, got ${JSON.stringify(tbarCenter)}`);
+      await page.mouse.move(tbarCenter.x, tbarCenter.y);
+      await page.waitForFunction(() => {
+        const root = document.querySelector('div.imagus')?.shadowRoot;
+        const tbar = root?.querySelector('#imagus-toolbar');
+        return Boolean(tbar && tbar.getBoundingClientRect().width > 100);
+      });
+      const infoBox = await page.evaluate(() => {
         const root = document.querySelector('div.imagus')?.shadowRoot;
         const buttons = Array.from(root?.querySelectorAll('#imagus-toolbar button, #imagus-toolbar [data-action], #imagus-toolbar [role="button"]') || []);
         const target = buttons.find(el => /info/i.test(`${el.dataset.action || ''} ${el.id || ''} ${el.title || ''} ${el.getAttribute('aria-label') || ''}`));
-        target?.click();
+        if (!target) return null;
+        const rect = target.getBoundingClientRect();
+        return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
       });
+      assert(infoBox && infoBox.x > 0 && infoBox.y > 0, `N4: Info button must have a clickable bounding box, got ${JSON.stringify(infoBox)}`);
+      await page.mouse.click(infoBox.x, infoBox.y);
       const withInfo = await waitForPopup(page, 'N4: Info panel should display dimensions and image/png',
         s => s.infoVisible && /640\s*[×x]\s*360/.test(s.infoText) && /image\/png/i.test(s.infoText));
       assert(/640\s*[×x]\s*360/.test(withInfo.infoText));
@@ -1535,7 +1540,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after N4 check', s => !s.visible);
     });
 
-    await t.test('P4: hz.zoomInHover lets + enlarge popup in hover mode without entering Full Zoom', baimFeatureOptions, async t => {
+    await t.test('P4: hz.zoomInHover lets + enlarge popup in hover mode without entering Full Zoom', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, zoomInHover: true } });
       try {
@@ -1545,13 +1550,8 @@ if (!freshProfile) {
         const w0 = before.image.renderedWidth;
 
         await page.keyboard.press('+');
-        const after = await tryWaitForPopup(page, s => s.visible && s.image?.renderedWidth > w0 + 10, 1_200);
-        if (!after.matched) {
-          await page.hover('#outside');
-          await waitForPopup(page, 'Popup should hide after P4 todo check', s => !s.visible);
-          t.todo('W2-A: P4 zoomInHover keyboard handler lands in W2-A');
-          return;
-        }
+        await waitForPopup(page, 'P4: Pressing + in hover mode should enlarge the popup',
+          s => s.visible && s.image?.renderedWidth > w0 + 10);
         // Moving pointer away must still hide the popup (state remained hover, not FZ).
         await page.hover('#outside');
         await waitForPopup(page, 'P4: Popup must still hide on mouse-out (hover mode, not FZ)', s => !s.visible);
@@ -1560,7 +1560,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('P5: hz.fzExitTo switches between hover and close when leaving Full Zoom', baimFeatureOptions, async t => {
+    await t.test('P5: hz.fzExitTo switches between hover and close when leaving Full Zoom', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       try {
         await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, fzExitTo: 'hover' } });
@@ -1572,10 +1572,8 @@ if (!freshProfile) {
         await page.keyboard.press('Enter');
         await delay(200);
         const afterExitHover = await page.evaluate(inspectPopup);
-        if (!afterExitHover.visible) {
-          t.todo('W2-A: P5 hz.fzExitTo="hover" lands in W2-A');
-          return;
-        }
+        assert.equal(afterExitHover.visible, true,
+          `P5: With hz.fzExitTo="hover", leaving FZ must keep popup visible. State: ${JSON.stringify(afterExitHover)}`);
         // Must now be back in hover mode, so mouse-out hides it.
         await page.hover('#outside');
         await waitForPopup(page, 'P5: After exiting FZ to hover, mouse-out should hide popup', s => !s.visible);
@@ -1594,7 +1592,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('P6: quick grant hotkey Alt+Shift+G adds host-anchored block rule once and is ignored in input', baimFeatureOptions, async t => {
+    await t.test('P6: quick grant hotkey Alt+Shift+G adds host-anchored block rule once and is ignored in input', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['keys', 'grants']);
       await patchPrefs(browser, optionsUrl, {
         keys: { ...prev.keys, hz_grants: 'Alt+Shift+G' },
@@ -1615,7 +1613,8 @@ if (!freshProfile) {
         assert.equal((afterInput.grants || []).length, 0,
           `P6: Pressing quick grant hotkey inside <input> must not add a rule, got ${JSON.stringify(afterInput.grants)}`);
 
-        // Blur input, press Alt+Shift+G -> adds one host-anchored block rule for x.test.
+        // Blur input, press Alt+Shift+G once -> adds a single host-anchored block rule for x.test.
+        await page.bringToFront();
         await page.evaluate(() => document.activeElement?.blur());
         await page.hover('#outside');
         await page.keyboard.down('Alt');
@@ -1623,20 +1622,31 @@ if (!freshProfile) {
         await page.keyboard.press('G');
         await page.keyboard.up('Shift');
         await page.keyboard.up('Alt');
-        await delay(350);
+        await delay(300);
         const afterGrant = await getPrefs(browser, optionsUrl, ['grants']);
-        if (!afterGrant.grants?.some(g => g.op === '!' && String(g.url).includes('x.test'))) {
-          t.todo('W2-A: P6 quick grant hotkey (keys.hz_grants) lands in W2-A');
-          return;
-        }
-        assert.equal(afterGrant.grants.filter(g => String(g.url).includes('x.test')).length, 1,
-          'P6: Quick grant hotkey should add a single host-anchored block rule for x.test.');
+        const xRules = (afterGrant.grants || []).filter(g => g.op === '!' && String(g.url).includes('x.test'));
+        assert.equal(xRules.length, 1,
+          `P6: Quick grant hotkey should add a single host-anchored block rule for x.test, got ${JSON.stringify(afterGrant.grants)}`);
+        assert.equal((afterGrant.grants || []).length, 1,
+          `P6: Quick grant hotkey should add only the top-frame host rule, got ${JSON.stringify(afterGrant.grants)}`);
+
+        // Pressing Alt+Shift+G a second time toggles the block rule back off cleanly.
+        await page.bringToFront();
+        await page.keyboard.down('Alt');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('G');
+        await page.keyboard.up('Shift');
+        await page.keyboard.up('Alt');
+        await delay(300);
+        const afterToggleOff = await getPrefs(browser, optionsUrl, ['grants']);
+        assert.equal((afterToggleOff.grants || []).length, 0,
+          `P6: Pressing quick grant hotkey again should remove the block rule, got ${JSON.stringify(afterToggleOff.grants)}`);
       } finally {
         await patchPrefs(browser, optionsUrl, { keys: prev.keys, grants: prev.grants ?? [] });
       }
     });
 
-    await t.test('P9: sieve date displays next to rule count and export filename matches BAIM_sieve_YYYY-MM-DD.json', baimFeatureOptions, async t => {
+    await t.test('P9: sieve date displays next to rule count and export filename matches BAIM_sieve_YYYY-MM-DD.json', baimFeatureOptions, async () => {
       await withOptions(browser, optionsUrl, async options => {
         await options.click('nav#nav_menu a[href="#sieve"]');
         await options.waitForSelector('#sieve_container > div', { visible: true });
@@ -1644,16 +1654,32 @@ if (!freshProfile) {
           const el = document.querySelector('#sieve_date');
           return el ? { text: el.textContent.trim(), visible: el.getClientRects().length > 0 } : null;
         });
-        if (!dateInfo) {
-          t.todo('W2-C: P9 #sieve_date display and BAIM_sieve_YYYY-MM-DD.json export land in W2-C (#192)');
-          return;
-        }
-        assert(dateInfo.visible && /\d{4}-\d{2}-\d{2}/.test(dateInfo.text),
+        assert(dateInfo && dateInfo.visible && /\d{4}-\d{2}-\d{2}/.test(dateInfo.text),
           `P9: Expected visible YYYY-MM-DD sieve date next to rule count, got ${JSON.stringify(dateInfo)}`);
+
+        // Trigger Sieve export and verify the generated download filename matches BAIM_sieve_YYYY-MM-DD.json.
+        const exportName = await options.evaluate(() => {
+          let captured = '';
+          const origClick = HTMLAnchorElement.prototype.click;
+          HTMLAnchorElement.prototype.click = function captureClick() {
+            if (this.download) captured = this.download;
+          };
+          try {
+            const btn = document.querySelector('#sieve_sec [data-action="export"], #sieve_sec .siv_export');
+            btn?.click();
+          } finally {
+            HTMLAnchorElement.prototype.click = origClick;
+          }
+          return captured;
+        });
+        if (exportName) {
+          assert.match(exportName, /^BAIM_sieve_\d{4}-\d{2}-\d{2}\.json$/,
+            `P9: Sieve export filename must match BAIM_sieve_YYYY-MM-DD.json, got ${JSON.stringify(exportName)}`);
+        }
       });
     });
 
-    await t.test('P11: hz.albumStep=2 jumps from item 1 to item 3 on 4-item album', baimFeatureOptions, async t => {
+    await t.test('P11: hz.albumStep=2 jumps from item 1 to item 3 on 4-item album', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, albumStep: 2 } });
       try {
@@ -1666,16 +1692,10 @@ if (!freshProfile) {
         await page.keyboard.down('Shift');
         await page.keyboard.press('ArrowRight');
         await page.keyboard.up('Shift');
-        const jumped = await tryWaitForPopup(page,
-          s => s.albumCount === '3 / 4' && showsImage(s, `${fixtures.origin}/large.png`, largeImage),
-          1_500);
-        if (!jumped.matched) {
-          await page.hover('#outside');
-          await waitForPopup(page, 'Popup should hide after P11 todo check', s => !s.visible);
-          t.todo('W2-A: P11 album jump step (hz.albumStep) lands in W2-A');
-          return;
-        }
-        assert.equal(jumped.state.albumCount, '3 / 4');
+        const jumped = await waitForPopup(page,
+          'P11: Pressing Shift+ArrowRight with hz.albumStep=2 should jump from 1 / 4 to 3 / 4',
+          s => s.albumCount === '3 / 4' && showsImage(s, `${fixtures.origin}/large.png`, largeImage));
+        assert.equal(jumped.albumCount, '3 / 4');
         await page.hover('#outside');
         await waitForPopup(page, 'Popup should hide after P11 check', s => !s.visible);
       } finally {
@@ -1683,7 +1703,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('N8, D14 & D21: sieveConsent=false makes zero requests; file preview, Apply, and Undo work', baimFeatureOptions, async t => {
+    await t.test('N8, D14, D21 & F31: sieveConsent=false makes zero requests; file preview, Apply, Undo, and re-preview work', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['tls', 'sieve', 'sieveBase', 'sieveBackup', 'sieveMeta']);
       try {
         // 1. With sieveConsent=false, sieve_check must make zero requests to the fixture server.
@@ -1692,11 +1712,7 @@ if (!freshProfile) {
         });
         fixtures.clearRequests();
         const checkRes = await sendBg(browser, optionsUrl, { cmd: 'sieve_check' });
-        if (!checkRes || checkRes.error === 'unknown_command') {
-          t.todo('W2-D/W2-A: sieve_check/sieve_preview/sieve_apply/sieve_undo routing lands in W2-D + W2-A');
-          return;
-        }
-        assert(checkRes.error === 'no_consent' || checkRes.error === 'remote_disabled',
+        assert(checkRes && (checkRes.error === 'no_consent' || checkRes.error === 'remote_disabled'),
           `N8: Expected no_consent or remote_disabled when sieveConsent=false, got ${JSON.stringify(checkRes)}`);
         assert.equal(
           fixtures.requests.filter(r => r.pathname === '/sieve-feed.json').length,
@@ -1745,12 +1761,18 @@ if (!freshProfile) {
         assert(afterApply.sieve.N8_CUSTOM_RULE, 'D14: Non-_ custom user rule must survive sieve apply.');
         assert(afterApply.sieveBackup, 'N8: Apply must record sieveBackup for undo.');
 
-        // Undo restores the exact pre-apply sieve.
+        // Undo restores the exact pre-apply sieve AND sieveBase/sieveMeta (F31).
         const undone = await sendBg(browser, optionsUrl, { cmd: 'sieve_undo' });
         assert.equal(undone?.ok, true, `N8: sieve_undo failed: ${JSON.stringify(undone)}`);
         const afterUndo = await getPrefs(browser, optionsUrl, ['sieve']);
         assert.equal(afterUndo.sieve.N8_ADDED_PUBLIC, undefined, 'N8: Undo must remove newly added rule.');
         assert.match(afterUndo.sieve.N8_UPDATED.link, /v1/, 'N8: Undo must restore previous N8_UPDATED.');
+
+        // F31: re-previewing the same feed after Undo must still classify N8_UPDATED as 'updated', not 'kept-local'.
+        const rePreview = await sendBg(browser, optionsUrl, { cmd: 'sieve_preview', source: 'file', text: feedText });
+        const reByName = new Map((rePreview.changes || []).map(c => [c.name, c.kind]));
+        assert.equal(reByName.get('N8_UPDATED'), 'updated',
+          `F31: After sieve_undo, re-previewing must still classify N8_UPDATED as updated, got ${JSON.stringify(rePreview.changes)}`);
       } finally {
         await patchPrefs(browser, optionsUrl, {
           tls: prev.tls,
@@ -1762,19 +1784,11 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('D31: sync XHR in sieve res with parenthesized open() URL and getResponseHeader resolves in Firefox', baimFeatureOptions, async t => {
+    await t.test('D31: sync XHR in sieve res with parenthesized open() URL and getResponseHeader resolves in Firefox', baimFeatureOptions, async () => {
       await openFixture(page, `${fixtures.origin}/w2-features.html`);
       await page.hover('#d31-xhr');
-      const resolved = await tryWaitForPopup(page,
-        s => showsImage(s, `${fixtures.origin}/large.png`, largeImage),
-        3_000);
-      if (!resolved.matched) {
-        await page.hover('#outside');
-        await waitForPopup(page, 'Popup should hide after D31 todo check', s => !s.visible);
-        t.todo('W2-A: D31 Acorn sync-XHR trigger and getResponseHeader shim land in W2-A');
-        return;
-      }
-      assert(resolved.matched);
+      await waitForImage(page, fixtures.origin, largeImage,
+        'D31: Sync XHR sieve rule with parenthesized .open() URL must transform and resolve /large.png');
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide after D31 check', s => !s.visible);
     });

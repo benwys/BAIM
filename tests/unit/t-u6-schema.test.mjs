@@ -37,7 +37,7 @@ describe('shared/messages (SPEC §3, §4)', () => {
       'hello', 'rule_code', 'resolve', 'resolve_in_page', 'transform_async',
       'inject_videojs', 'get_asset', 'download', 'history_add', 'site_toggle',
       'ignore_url', 'prefs_get', 'prefs_patch', 'sieve_check', 'sieve_preview',
-      'sieve_apply',
+      'sieve_apply', 'sieve_undo',
     ];
     const expectedNotifies = [
       'download_state', 'open', 'prefs_changed', 'reinit', 'enable', 'disable',
@@ -69,19 +69,14 @@ describe('shared/messages (SPEC §3, §4)', () => {
     }
   });
 
-  test('W2: shared/messages includes sieve_undo in REQUEST and options (OPEN_OPTIONS) in NOTIFY (SPEC §4)', t => {
+  test('SPEC §4: shared/messages includes options (OPEN_OPTIONS) in NOTIFY', t => {
     const msg = requireShared(t, 'msg', 'M1-B');
     if (!msg) return;
-    const missing = [];
-    if (!msg.REQUEST.has('sieve_undo')) missing.push('sieve_undo');
-    if (!msg.NOTIFY.has('options')) missing.push('options');
-    if (missing.length) {
-      t.todo(`W2-D: shared/messages missing ${missing.join(', ')}`);
+    if (!msg.NOTIFY.has('options')) {
+      t.todo('W3-A: shared/messages missing OPEN_OPTIONS ("options") per post-M1 review #5');
       return;
     }
-    assert.equal(msg.SIEVE_UNDO, 'sieve_undo');
     assert.equal(msg.OPEN_OPTIONS, 'options');
-    assert.equal(msg.NOTIFY.has('sieve_undo'), false);
     assert.equal(msg.REQUEST.has('options'), false);
   });
 });

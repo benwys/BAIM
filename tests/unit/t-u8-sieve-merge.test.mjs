@@ -233,10 +233,6 @@ describe('T-U8: shared/sieve-merge 3-way matrix (SPEC §3, §6.8, N8, D14)', () 
     const choseRemote = toHost(sieveMerge.applyChoices(out2, { Y: 'remote' }));
     assert.equal(choseRemote.Y.res, '3');
 
-    if (!choseLocal.X.off || !choseRemote.Y.off) {
-      t.todo('F25: awaiting @lib #176 applyChoices off-state fix integration');
-      return;
-    }
     assert.equal(Boolean(choseLocal.X.off), true,
       'F25: Choosing local body must keep upstream off=1 when user did not toggle off.');
     assert.equal(Boolean(choseRemote.Y.off), true,
