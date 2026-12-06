@@ -39,7 +39,7 @@
                         if (typeof idx !== "number") return;
                     }
             }
-            if (cfg.hz.pileCycle) {
+            if (runtime.cfg.current.hz.pileCycle) {
                 s = album.length - 1;
                 idx = idx % s || s;
                 idx = idx < 0 ? s + idx : idx;
@@ -58,7 +58,7 @@
             PVI.set(album[idx][0]);
             s = (s <= idx && !(s === 1 && idx === album.length - 1)) || (s === album.length - 1 && idx === 1) ? 1 : -1;
             i = 0;
-            var until = cfg.hz.preload < 3 ? 1 : 3;
+            var until = runtime.cfg.current.hz.preload < 3 ? 1 : 3;
             while (i++ <= until) {
                 if (!album[idx + i * s] || idx + i * s < 1) return;
                 PVI._preload(album[idx + i * s][0]);
@@ -112,7 +112,7 @@
                             }]
                         });
                     }
-                    buildNodes(PVI.GLR, nodes);
+                    runtime.dom.buildNodes(PVI.GLR, nodes);
                     setTimeout(() => PVI.GLR.scrollTop = 0, 100);
 
                 } else if (state === undefined) {
@@ -120,11 +120,11 @@
                 }
 
                 // calculate gallery dimensions
-                const GRID_SIZE = cfg.hz.galleryGridSize + 8;
+                const GRID_SIZE = runtime.cfg.current.hz.galleryGridSize + 8;
                 const ratio = window.innerWidth / window.innerHeight;
                 const w = Math.floor(Math.ceil(Math.sqrt(album.length)) * Math.sqrt(ratio));
                 const h = Math.max(2, Math.ceil(album.length / w));
-                PVI.DIV.style.setProperty('--gallery-grid-size', `${cfg.hz.galleryGridSize}px`);
+                PVI.DIV.style.setProperty('--gallery-grid-size', `${runtime.cfg.current.hz.galleryGridSize}px`);
                 PVI.GLR._height = Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
                 PVI.GLR._width  = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth  / 1.2)) + 16;
                 // PVI.GLR._width = Math.floor(PVI.GLR._width / GRID_SIZE) * GRID_SIZE + 30;

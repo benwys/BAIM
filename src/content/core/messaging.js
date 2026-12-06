@@ -31,7 +31,7 @@
                     if (trg === PVI.TRG) PVI.show("R_res");
                     return;
                 }
-                const activeSieve = cfg.sieve;
+                const activeSieve = runtime.cfg.current.sieve;
                 const rule = activeSieve[d.params.rule.id];
                 if (!rule) return;
                 if (!d.return_url) PVI.create();
@@ -40,29 +40,29 @@
                         if (rule.res === 1) {
                             const { code, error } = await runtime.messaging.send({ cmd: "rule_code", ruleId: d.params.rule.id, field: "res" });
                             if (error) throw new Error(error);
-                            if (activeSieve !== cfg?.sieve) return;
+                            if (activeSieve !== runtime.cfg.current?.sieve) return;
                             const AsyncFunction = (async function() {}).constructor;
-                            const debug = cfg.hz.debugRules ? "debugger;\n" : "";
+                            const debug = runtime.cfg.current.hz.debugRules ? "debugger;\n" : "";
                             try {
                                 // TODO: this async translation and all related code can be removed when
                                 // XMLHttpRequest is replaced with fetch in all rules
                                 const asyncCode = await runtime.runtime.transformToAsync(code);
                                 rule.res = AsyncFunction("$", `${debug}${asyncCode}`);
                             } catch (ex) {
-                                if (cfg.hz.debugRules) PVI.showMsg("❓ " + ex.message);
+                                if (runtime.cfg.current.hz.debugRules) PVI.showMsg("❓ " + ex.message);
                                 rule.res = AsyncFunction("$", `${debug}${code}`);
                             }
                         }
-                        if (activeSieve !== cfg?.sieve) return;
+                        if (activeSieve !== runtime.cfg.current?.sieve) return;
                         PVI.node = trg;
                         d.m = await rule.res.call(PVI, d.params);
-                        if (activeSieve !== cfg?.sieve) return;
+                        if (activeSieve !== runtime.cfg.current?.sieve) return;
 
                         if (PVI.CNT?.filename) trg.IMGS_filename = PVI.CNT.filename;
 
                     } catch (ex) {
-                        if (cfg.hz.debugRules) PVI.showMsg("❌ " + ex.message);
-                        console.error(cfg.app?.name + ": [rule " + d.params.rule.id + "] " + ex.message);
+                        if (runtime.cfg.current.hz.debugRules) PVI.showMsg("❌ " + ex.message);
+                        console.error(runtime.cfg.current.app?.name + ": [rule " + d.params.rule.id + "] " + ex.message);
                         if (!d.return_url && trg === PVI.TRG) PVI.show("R_js");
                         return 1;
                     }
@@ -109,7 +109,7 @@
                                 }
                             } else d.m = d.m[0];
                         }
-                        if (cfg.hz.capText && d.m[0]) {
+                        if (runtime.cfg.current.hz.capText && d.m[0]) {
                             if (d.m[1]) PVI.prepareCaption(trg, d.m[1]);
                             else if (/* cfg.hz.capLinkText && */ trg.IMGS_caption) d.m[1] = trg.IMGS_caption;
                         } else if (d.m[0] && d.m[1]) {
@@ -140,7 +140,7 @@
                         if (trg.IMGS_album) PVI.album(d.idx || "1");
                         else PVI.set(d.m);
                     else {
-                        if (cfg.hz.preload > 1 || PVI.preloading) PVI._preload(d.m);
+                        if (runtime.cfg.current.hz.preload > 1 || PVI.preloading) PVI._preload(d.m);
                         trg.IMGS_c_resolved = d.m;
                     }
                 } else if (d.return_url) {
@@ -180,7 +180,7 @@
                 const runtimeKeys = new Set(["hz.lockedZoom", "hz.galleryGridSize"]);
                 if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => runtimeKeys.has(key)))) {
                     const result = await runtime.messaging.send({ cmd: "prefs_get", keys: ["hz"] });
-                    if (cfg?.hz && result.hz) Object.assign(cfg.hz, result.hz);
+                    if (runtime.cfg.current?.hz && result.hz) Object.assign(runtime.cfg.current.hz, result.hz);
                     return;
                 }
                 await runtime.cfg.refresh();

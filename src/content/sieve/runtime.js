@@ -5,7 +5,7 @@
 
     async function transformToAsync(code) {
         const m = /\bXMLHttpRequest\b[\s\S]+\.open\([^(),]+,[^(),]+,/.exec(code);
-        if (!cfg.hz.asyncRules || !m) return code;
+        if (!runtime.cfg.current.hz.asyncRules || !m) return code;
 
         const result = await runtime.messaging.send({ cmd: "transform_async", code });
         if (result?.error) {
@@ -19,7 +19,7 @@
 
     Object.assign(PVI, {
         convertSieveRegexes: function () {
-            let s = cfg.sieve,
+            let s = runtime.cfg.current.sieve,
                 i;
             if (!Array.isArray(s) || !(i = s.length) || typeof (s[0].link || s[0].img) !== "string") return;
             while (i--) {
@@ -32,13 +32,13 @@
             if (typeof rule[param] !== "function" && (inline ? /^:\s*\S/ : /^:\n\s*\S/).test(rule[param])) {
                 try {
                     rule[param] = Function(
-                        (cfg.hz.debugRules ? "debugger;\n" : "") +
+                        (runtime.cfg.current.hz.debugRules ? "debugger;\n" : "") +
                         "var $ = arguments; " +
                         (inline ? "return " : "") +
                         rule[param].slice(1)
                     ).bind(PVI);
                 } catch (ex) {
-                    console.error(cfg.app?.name + ": " + param + " - " + ex.message);
+                    console.error(runtime.cfg.current.app?.name + ": " + param + " - " + ex.message);
                     return false;
                 }
             }

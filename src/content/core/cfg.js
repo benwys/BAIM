@@ -3,6 +3,9 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
 
+    runtime.cfg.current = undefined;
+    runtime.cfg.app = {};
+
     function refresh() {
         if (runtime.state.settingsRequest) return runtime.state.settingsRequest;
         runtime.state.settingsRequest = (async () => {
@@ -12,7 +15,7 @@
                 PVI.initOnMouseMoveEnd();
                 return;
             }
-            if (cfg) {
+            if (runtime.cfg.current) {
                 PVI.reset();
                 PVI.resetAllNodes();
                 PVI.resetExtension();

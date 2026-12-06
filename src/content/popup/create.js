@@ -48,7 +48,7 @@
             PVI.MSG = doc.createElement("div");
 
             await runtime.create.injectCss("content/styles.css")
-            await runtime.create.injectCss("", cfg.hz.customCss);
+            await runtime.create.injectCss("", runtime.cfg.current.hz.customCss);
 
             PVI.DIV.id = "imagus-popup";
             PVI.DIV.IMGS_ = PVI.DIV.IMGS_c = PVI.LDR.IMGS_ = PVI.LDR.IMGS_c = PVI.VID.IMGS_ = PVI.VID.IMGS_c = PVI.IMG.IMGS_ = PVI.IMG.IMGS_c = true;
@@ -84,7 +84,7 @@
             PVI.VID.classList.add("content", "video-js");
             PVI.DIV.appendChild(PVI.VID);
 
-            if (cfg.hz.hideIdleCursor >= 50) {
+            if (runtime.cfg.current.hz.hideIdleCursor >= 50) {
                 PVI.DIV.cursor_hide = function () {
                     PVI.CNT.style.cursor = "none";
                     PVI.timers.cursor_hide = null;
@@ -96,7 +96,7 @@
                     }
                     if (PVI.timers.cursor_hide) clearTimeout(PVI.timers.cursor_hide);
                     PVI.CNT.style.cursor = "";
-                    PVI.timers.cursor_hide = setTimeout(PVI.DIV.cursor_hide, cfg.hz.hideIdleCursor);
+                    PVI.timers.cursor_hide = setTimeout(PVI.DIV.cursor_hide, runtime.cfg.current.hz.hideIdleCursor);
                 });
                 PVI.DIV.addEventListener(
                     "mouseout",
@@ -107,7 +107,7 @@
                     },
                     false
                 );
-            } else if (cfg.hz.hideIdleCursor >= 0) PVI.IMG.style.cursor = "none";
+            } else if (runtime.cfg.current.hz.hideIdleCursor >= 0) PVI.IMG.style.cursor = "none";
 
             PVI.DIV.addEventListener("mousedown", runtime.mouse.onMouseDown, true);
             PVI.DIV.addEventListener(
@@ -169,7 +169,7 @@
                     }
                 });
             }
-            if (cfg.hz.capText || cfg.hz.capWH) PVI.createCAP();
+            if (runtime.cfg.current.hz.capText || runtime.cfg.current.hz.capWH) PVI.createCAP();
             if (doc.querySelector("embed, object")) {
                 PVI.DIV.insertBefore(doc.createElement("iframe"), PVI.DIV.firstElementChild);
                 PVI.DIV.firstChild.style.cssText = "z-index: -1; width: 100%; height: 100%; position: absolute; left: 0; top: 0; border: 0";
@@ -204,10 +204,10 @@
                 "R": { tag: "button", text: "↻", attrs: { "data-action": "rotate", title: runtime.i18n._("ROTATE_RIGHT") } },
                 "P": { tag: "button", text: "P", attrs: { "data-action": "preferences", title: runtime.i18n._("PREFERENCES") } },
             };
-            const btns = cfg.hz.toolbarButtons.toUpperCase().split("").map(b => BOTTONS[b] || null).filter(Boolean);
-            buildNodes(PVI.DIV, [{
+            const btns = runtime.cfg.current.hz.toolbarButtons.toUpperCase().split("").map(b => BOTTONS[b] || null).filter(Boolean);
+            runtime.dom.buildNodes(PVI.DIV, [{
                 tag: "div",
-                attrs: { id: "imagus-toolbar", "data-mode": cfg.hz.toolbar },
+                attrs: { id: "imagus-toolbar", "data-mode": runtime.cfg.current.hz.toolbar },
                 nodes: btns,
             }]);
             PVI.TBAR = PVI.DIV.querySelector("#imagus-toolbar");
@@ -232,7 +232,7 @@
                 win.removeEventListener("scrollend", PVI.updateHVR, { passive: true });
                 return;
             }
-            if (!PVI.TRG || cfg.hz.markOnHovered !== "styled" && cfg.hz.markOnHovered !== "both") return;
+            if (!PVI.TRG || runtime.cfg.current.hz.markOnHovered !== "styled" && runtime.cfg.current.hz.markOnHovered !== "both") return;
             PVI.HVR.TRG = PVI.TRG;
             const rect = PVI.TRG.getBoundingClientRect();
             const style = win.getComputedStyle(PVI.TRG);

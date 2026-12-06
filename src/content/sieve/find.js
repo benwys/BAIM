@@ -38,9 +38,9 @@
     };
 
     var isUrlIgnored = function(url) {
-        if (!cfg.hz.grantUrlsEnabled || !cfg.grantUrls?.length || !url) return false;
+        if (!runtime.cfg.current.hz.grantUrlsEnabled || !runtime.cfg.current.grantUrls?.length || !url) return false;
 
-        for (const g of cfg.grantUrls) {
+        for (const g of runtime.cfg.current.grantUrls) {
             if (g.op[1] && typeof g.url === "string") {
                 g.url = new RegExp(g.url, "i");
             }
@@ -107,7 +107,7 @@
                 }
                 URL = n.href.replace(PVI.rgxHTTPs, "");
                 if (imgs && (URL === imgs.imgSRC || URL === imgs.imgBG)) break;
-                for (i = 0; (rule = cfg.sieve[i]); ++i) {
+                for (i = 0; (rule = runtime.cfg.current.sieve[i]); ++i) {
                     if (!(rule.link && rule.link.test(URL))) {
                         if (!rule.img) continue;
                         tmp_el = rule.img.test(URL);
@@ -131,7 +131,7 @@
                         }
                     }
 
-                    if (cfg.hz.debugRules) {
+                    if (runtime.cfg.current.hz.debugRules) {
                         console.log(`Rule ${i} matched:`, { url: URL, element: trg, image: imgs?.imgSRC || imgs?.imgBG });
                     }
 
@@ -180,7 +180,7 @@
                         i = 0;
                         use_img = [];
                     }
-                    for (; (rule = cfg.sieve[i]); ++i) {
+                    for (; (rule = runtime.cfg.current.sieve[i]); ++i) {
                         let mImg = "";
                         if (
                             use_img[0] ||
@@ -189,7 +189,7 @@
                                 (imgs.imgBG && (use_img[1] = rule.img.test(imgs.imgBG)) && (mImg = imgs.imgBG))
                             ))
                         ) {
-                            if (cfg.hz.debugRules) {
+                            if (runtime.cfg.current.hz.debugRules) {
                                 console.log(`Rule ${i} matched:`, { image: mImg, element: trg });
                             }
                             if (!use_img[1] && imgs.imgSRC) {
@@ -215,7 +215,7 @@
                             else if (ret === 2) return false;
                             if (trg.nodeType === 1) {
                                 attrModNode = trg;
-                                if (cfg.hz.history) trg.IMGS_nohistory = true;
+                                if (runtime.cfg.current.hz.history) trg.IMGS_nohistory = true;
                             }
                             break;
                         }
@@ -334,7 +334,7 @@
                     if (ret !== rule) ret = [ret, rule];
                 } else {
                     ret = rule;
-                    if (cfg.hz.history) trg.IMGS_nohistory = true;
+                    if (runtime.cfg.current.hz.history) trg.IMGS_nohistory = true;
                 }
             }
             if (!ret && ret !== null) {
@@ -351,7 +351,7 @@
             n = trg;
             do {
                 if (n.IMGS_caption || (n.title && (!trg.hasAttribute("src") || trg.src !== n.title))) trg.IMGS_caption = n.IMGS_caption || n.title;
-                if (i === 0 && !cfg.hz.capNoSBar) trg.title = "";
+                if (i === 0 && !runtime.cfg.current.hz.capNoSBar) trg.title = "";
                 if (trg.IMGS_caption) break;
             } while (++i <= 5 && (n = n.parentNode) && n.nodeType === 1);
             if (!trg.IMGS_caption)
@@ -528,15 +528,15 @@
                 if (ow < 600 && oh < 600 && Math.abs(ow / 2 - (img.width || w)) < 8 && Math.abs(oh / 2 - (img.height || h)) < 8) return false;
             } else if (/^[^?#]+\.(?:gif|apng)(?:$|[?#])/.test(oImg.src)) return true;
             if ((w >= ow || h >= oh) && Math.abs(ow / oh - w / h) <= 0.2) return false;
-            return (w < runtime.state.topWinW * 0.9 && 100 - (w * 100) / ow >= cfg.hz.zoomresized) || (h < runtime.state.topWinH * 0.9 && 100 - (h * 100) / oh >= cfg.hz.zoomresized);
+            return (w < runtime.state.topWinW * 0.9 && 100 - (w * 100) / ow >= runtime.cfg.current.hz.zoomresized) || (h < runtime.state.topWinH * 0.9 && 100 - (h * 100) / oh >= runtime.cfg.current.hz.zoomresized);
         },
 
         not_enlargeable: function () {
             PVI.resetNode(PVI.TRG);
             PVI.TRG.IMGS_c = true;
             PVI.reset();
-            if (!cfg.hz.markOnHovered) return;
-            if (cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") {
+            if (!runtime.cfg.current.hz.markOnHovered) return;
+            if (runtime.cfg.current.hz.markOnHovered === "cr" || runtime.cfg.current.hz.markOnHovered === "both") {
                 PVI.lastTRGStyle.cursor = PVI.TRG.style.cursor;
                 PVI.TRG.style.cursor = "not-allowed";
                 return;

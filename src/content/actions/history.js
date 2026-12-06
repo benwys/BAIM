@@ -8,7 +8,7 @@
             var url, i, n;
             if (!PVI.CNT || !PVI.TRG || chrome?.extension?.inIncognitoContext) return;
             if (manual) {
-                cfg.hz.history = !cfg.hz.history;
+                runtime.cfg.current.hz.history = !runtime.cfg.current.hz.history;
                 return;
             }
             manual = manual !== undefined;

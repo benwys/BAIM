@@ -54,20 +54,20 @@
             }
             if (PVI.VID !== video) return;
             const playerOptions = {
-                autoplay: cfg.hz.autoplay ? "any" : false,
+                autoplay: runtime.cfg.current.hz.autoplay ? "any" : false,
                 muted: false,
-                controls: cfg.hz.hideControlsDelay >= 0,
+                controls: runtime.cfg.current.hz.hideControlsDelay >= 0,
                 experimentalSvgIcons: true,
                 liveui: true,
                 playbackRates: [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2],
-                loop: cfg.hz.mediaLoop === "always" || cfg.hz.mediaLoop === "default",
+                loop: runtime.cfg.current.hz.mediaLoop === "always" || runtime.cfg.current.hz.mediaLoop === "default",
                 preload: "auto",
-                inactivityTimeout: cfg.hz.hideControlsDelay,
+                inactivityTimeout: runtime.cfg.current.hz.hideControlsDelay,
                 plugins: {},
                 // volume slider orientation, set by the "Volume control orientation" option
                 controlBar: {
                     volumePanel: {
-                        inline: cfg.hz.mediaVolOrient === "horizontal"
+                        inline: runtime.cfg.current.hz.mediaVolOrient === "horizontal"
                     }
                 },
                 html5: {
@@ -122,7 +122,7 @@
                         }
                     }
 
-                    if (cfg.hz.mediaLoop === "default") {
+                    if (runtime.cfg.current.hz.mediaLoop === "default") {
                         PVI.PLAYER.loop(PVI.PLAYER.duration() < 60);
                     }
 
@@ -148,8 +148,8 @@
                     PVI.PLAYER.poster(!PVI.PLAYER._isAudio ? "" :
                         `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`,
                     );
-                    const controlsTimeout = PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay;
-                    PVI.PLAYER.controls(PVI.PLAYER._isAudio || cfg.hz.hideControlsDelay >= 0);
+                    const controlsTimeout = PVI.PLAYER._isAudio ? 0 : runtime.cfg.current.hz.hideControlsDelay;
+                    PVI.PLAYER.controls(PVI.PLAYER._isAudio || runtime.cfg.current.hz.hideControlsDelay >= 0);
                     PVI.PLAYER.options({
                         inactivityTimeout: controlsTimeout,
                     });
@@ -165,9 +165,9 @@
                 });
 
                 PVI.PLAYER.on("playing", () => {
-                    PVI.PLAYER.controls(PVI.PLAYER._isAudio || cfg.hz.hideControlsDelay >= 0);
+                    PVI.PLAYER.controls(PVI.PLAYER._isAudio || runtime.cfg.current.hz.hideControlsDelay >= 0);
                     PVI.PLAYER.options({
-                        inactivityTimeout: PVI.PLAYER._isAudio ? 0 : cfg.hz.hideControlsDelay,
+                        inactivityTimeout: PVI.PLAYER._isAudio ? 0 : runtime.cfg.current.hz.hideControlsDelay,
                     });
                     PVI.PLAYER.userActive(true);
                 });
@@ -195,7 +195,7 @@
                 });
                 PVI.PLAYER.on("timeupdate", PVI.updateCaption);
 
-                PVI.PLAYER.volume(cfg.hz.mediaVolume / 100);
+                PVI.PLAYER.volume(runtime.cfg.current.hz.mediaVolume / 100);
 
                 PVI.videojsLoading = false;
                 PVI.onVideojsReady?.();

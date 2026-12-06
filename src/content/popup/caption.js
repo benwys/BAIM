@@ -9,12 +9,12 @@
             if (PVI.CAP) return;
             PVI.CAP = doc.createElement("div");
             PVI.CAP.id = "imagus-caption";
-            buildNodes(PVI.CAP, [
+            runtime.dom.buildNodes(PVI.CAP, [
                 { tag: "b", attrs: { style: "display: none;" } },
-                { tag: "b", attrs: { style: `display: ${cfg.hz.capWH ? "inline-block" : "none"}` } },
+                { tag: "b", attrs: { style: `display: ${runtime.cfg.current.hz.capWH ? "inline-block" : "none"}` } },
                 { tag: "b", attrs: { class: "time", style: "display: none;" } },
                 { tag: "b", attrs: { class: "side" } },
-                { tag: "span", attrs: { style: "color: inherit; display: " + (cfg.hz.capText ? "inline-block" : "none") } },
+                { tag: "span", attrs: { style: "color: inherit; display: " + (runtime.cfg.current.hz.capText ? "inline-block" : "none") } },
             ]);
             PVI.CAP_TIME = PVI.CAP.children[2];
             var e = PVI.CAP.firstElementChild;
@@ -23,19 +23,19 @@
             } while ((e = e.nextElementSibling));
             PVI.CAP.IMGS_ = PVI.CAP.IMGS_c = true;
             PVI.create();
-            e = cfg.hz.capStyle;
+            e = runtime.cfg.current.hz.capStyle;
             PVI.palette.wh_fg = e ? "rgb(100, 0, 0)" : "rgb(204, 238, 255)";
             PVI.palette.wh_fg_hd = e ? "rgb(255, 0, 0)" : "rgb(120, 210, 255)";
-            PVI.CAP.style.cssText = `white-space: ${cfg.hz.capWrapByDef ? "pre-line" : "nowrap"};`;
-            e = cfg.hz.capPos ? "bottom" : "top";
-            const capShift = cfg.hz.capOver ? 0 : -18;
+            PVI.CAP.style.cssText = `white-space: ${runtime.cfg.current.hz.capWrapByDef ? "pre-line" : "nowrap"};`;
+            e = runtime.cfg.current.hz.capPos ? "bottom" : "top";
+            const capShift = runtime.cfg.current.hz.capOver ? 0 : -18;
             PVI.CAP.overhead = Math.max(capShift, Math.min(0, PVI.DBOX[e[0] + "p"] + capShift));
             PVI.CAP.style[e] = PVI.CAP.overhead + "px";
             PVI.CAP.overhead = Math.max(0, -PVI.CAP.overhead - PVI.DBOX[e[0] + "bm"]);
 
-            PVI.CAP.classList.toggle("bottom", cfg.hz.capPos === 1);
-            PVI.CAP.classList.toggle("outside", !cfg.hz.capOver);
-            PVI.CAP.classList.toggle("light", cfg.hz.capStyle === 1);
+            PVI.CAP.classList.toggle("bottom", runtime.cfg.current.hz.capPos === 1);
+            PVI.CAP.classList.toggle("outside", !runtime.cfg.current.hz.capOver);
+            PVI.CAP.classList.toggle("light", runtime.cfg.current.hz.capStyle === 1);
             PVI.DIV.appendChild(PVI.CAP);
         },
 
@@ -56,7 +56,7 @@
             return PVI.CAP?.overhead &&
                    !(PVI.DIV.curdeg % 360) &&
                    PVI.CAP.state !== 0 &&
-                   (PVI.CAP.state === 2 || (PVI.TRG?.IMGS_caption && cfg.hz.capText) || PVI.TRG?.IMGS_album || cfg.hz.capWH)
+                   (PVI.CAP.state === 2 || (PVI.TRG?.IMGS_caption && runtime.cfg.current.hz.capText) || PVI.TRG?.IMGS_album || runtime.cfg.current.hz.capWH)
                        ? PVI.CAP.overhead
                        : 0;
         },
@@ -67,7 +67,7 @@
         },
 
         flick_caption: function () {
-            if (PVI.timers.pileflicker++ >= cfg.hz.capFlashCount * 2) {
+            if (PVI.timers.pileflicker++ >= runtime.cfg.current.hz.capFlashCount * 2) {
                 PVI.timers.pileflicker = null;
                 clearInterval(PVI.timers.pile_flash);
                 return;
@@ -101,15 +101,15 @@
                     h.color = PVI.palette.pile_fg;
                     h.backgroundColor = PVI.palette.pile_bg;
                     h.display = "inline-block";
-                    if (cfg.hz.capFlashCount) {
-                        if (cfg.hz.capFlashCount > 5) cfg.hz.capFlashCount = 5;
+                    if (runtime.cfg.current.hz.capFlashCount) {
+                        if (runtime.cfg.current.hz.capFlashCount > 5) runtime.cfg.current.hz.capFlashCount = 5;
                         clearTimeout(PVI.timers.pile_flash);
                         PVI.timers.pile_flash = setTimeout(PVI.flash_caption, PVI.anim.maxDelay);
                     }
                 }
             if (PVI.CNT !== PVI.IFR) {
                 h = c.children[1];
-                if (cfg.hz.capWH || c.state === 2) {
+                if (runtime.cfg.current.hz.capWH || c.state === 2) {
                     h.style.display = "inline-block";
                     h.style.color = PVI.palette[PVI.TRG.IMGS_HD === false ? "wh_fg_hd" : "wh_fg"];
                     h.textContent = (PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src] : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight]).join("×");
@@ -121,7 +121,7 @@
             }
 
             h = c.lastChild;
-            if (cfg.hz.capText || c.state === 2) {
+            if (runtime.cfg.current.hz.capText || c.state === 2) {
                 h.textContent = PVI.TRG.IMGS_caption || "";
                 h.style.display = "inline";
             } else h.style.display = "none";

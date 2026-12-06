@@ -38,7 +38,7 @@
             }
             var box;
             if (msg) {
-                if (PVI.state === 2 && cfg.hz.waitHide) return;
+                if (PVI.state === 2 && runtime.cfg.current.hz.waitHide) return;
                 runtime.geometry.viewportDimensions();
                 if (PVI.state < 3 || PVI.LDR_msg) {
                     PVI.LDR_msg = null;
@@ -68,7 +68,7 @@
                 PVI.BOX.classList.add("show");
                 PVI.setState(PVI.BOX === PVI.LDR ? 3 : 4);
 
-                if (cfg.hz.fzDefault && PVI.state === 4) {
+                if (runtime.cfg.current.hz.fzDefault && PVI.state === 4) {
                     win.requestAnimationFrame(PVI.fzEnable);
                 }
                 PVI.DIV.classList.toggle("album", !!PVI.TRG.IMGS_album);
@@ -111,7 +111,7 @@
                     w = h;
                     h = ratio;
                 }
-                if (cfg.hz.placement === 3) {
+                if (runtime.cfg.current.hz.placement === 3) {
                     box = PVI.TBOX;
                     x = box.left;
                     y = box.top;
@@ -122,7 +122,7 @@
                 ratio = w / h;
                 let lrMax = Math.max(rSide, x);
                 let tbMax = Math.max(bSide, y);
-                let fs = cfg.hz.fullspace || cfg.hz.placement === 2,
+                let fs = runtime.cfg.current.hz.fullspace || runtime.cfg.current.hz.placement === 2,
                     cap_size = PVI.getCapHeight(),
                     wBor = box["wm"] + (rot ? box["hpb"] : box["wpb"]),
                     hBor = box["hm"] + (rot ? box["wpb"] : box["hpb"]) + cap_size,
@@ -131,7 +131,7 @@
                     hImageWinMin = Math.min(h, runtime.state.winH - hBor),
                     hImageAreaMin = Math.min(h, (fs ? runtime.state.winH : tbMax) - hBor);
 
-                if (cfg.hz.scaleUp) {
+                if (runtime.cfg.current.hz.scaleUp) {
                     wImageAreaMin = wImageWinMin = runtime.state.winW - wBor;
                     hImageAreaMin = hImageWinMin = runtime.state.winH - hBor;
                 }
@@ -150,11 +150,11 @@
 
                 wImageAreaMin = w + wBor;
                 hImageWinMin = h + hBor;
-                wImageWinMin = PVI.TRG !== PVI.HLP && cfg.hz.minPopupDistance;
-                switch (cfg.hz.placement) {
+                wImageWinMin = PVI.TRG !== PVI.HLP && runtime.cfg.current.hz.minPopupDistance;
+                switch (runtime.cfg.current.hz.placement) {
                     case 1: // cursor at pop-up side
                         hImageAreaMin = lrMax < wImageAreaMin;
-                        if (hImageAreaMin && cfg.hz.fullspace && (runtime.state.winH - hImageWinMin <= runtime.state.winW - wImageAreaMin || wImageAreaMin <= lrMax)) hImageAreaMin = false;
+                        if (hImageAreaMin && runtime.cfg.current.hz.fullspace && (runtime.state.winH - hImageWinMin <= runtime.state.winW - wImageAreaMin || wImageAreaMin <= lrMax)) hImageAreaMin = false;
                         left = x - (hImageAreaMin ? wImageAreaMin / 2 : x < rSide ? 0 : wImageAreaMin);
                         top = y - (hImageAreaMin ? (y < bSide ? 0 : hImageWinMin) : hImageWinMin / 2);
                         break;
@@ -169,7 +169,7 @@
                         hImageAreaMin =
                             lrMax < wImageAreaMin ||
                             ((tbMax) >= hImageWinMin && runtime.state.winW >= wImageAreaMin && (PVI.TBOX.width >= runtime.state.winW / 2 || Math.abs(PVI.x - left) >= runtime.state.winW / 3.5));
-                        if (!cfg.hz.fullspace || (hImageAreaMin ? hImageWinMin <= (tbMax) : wImageAreaMin <= lrMax)) {
+                        if (!runtime.cfg.current.hz.fullspace || (hImageAreaMin ? hImageWinMin <= (tbMax) : wImageAreaMin <= lrMax)) {
                             fs = PVI.TBOX.width / PVI.TBOX.height;
                             if (hImageAreaMin) {
                                 left = (PVI.TBOX.left + PVI.TBOX.right - wImageAreaMin) / 2;
@@ -206,7 +206,7 @@
                     }
                 left = left < 0 ? 0 : left > runtime.state.winW - wImageAreaMin ? runtime.state.winW - wImageAreaMin : left;
                 top = top < 0 ? 0 : top > runtime.state.winH - hImageWinMin ? runtime.state.winH - hImageWinMin : top;
-                if (cap_size && !cfg.hz.capPos) top += cap_size;
+                if (cap_size && !runtime.cfg.current.hz.capPos) top += cap_size;
                 if (rot) {
                     rot = w;
                     w = h;
@@ -219,8 +219,8 @@
                 PVI.DIV.style.height = Math.ceil(h) + "px";
                 PVI.updateCaption();
             } else {
-                if (cfg.hz.placement === 1) {
-                    left = cfg.hz.minPopupDistance;
+                if (runtime.cfg.current.hz.placement === 1) {
+                    left = runtime.cfg.current.hz.minPopupDistance;
                     top = PVI.LDR.wh[1] / 2;
                 } else {
                     left = 13;
@@ -272,10 +272,10 @@
                 }
                 if (!src_left.length) src_left = src_HD;
                 else if (src_HD.length) {
-                    PVI.TRG.IMGS_HD = cfg.hz.hiRes;
-                    i = cfg.hz.hiRes ? src_left : src_HD;
+                    PVI.TRG.IMGS_HD = runtime.cfg.current.hz.hiRes;
+                    i = runtime.cfg.current.hz.hiRes ? src_left : src_HD;
                     PVI.TRG.IMGS_HD_stack = i.length > 1 ? i : i[0];
-                    src_left = cfg.hz.hiRes ? src_HD : src_left;
+                    src_left = runtime.cfg.current.hz.hiRes ? src_HD : src_left;
                 }
                 PVI.TRG.IMGS_c_resolved = src_left;
                 src = src_left[0];
@@ -300,7 +300,7 @@
             }
                 if (PVI.interlacer) PVI.interlacer.style.display = "none";
                 PVI.CNT.loaded = PVI.TRG.IMGS_SVG || PVI.stack[src] === 1;
-            if (!PVI.TRG.IMGS_SVG && !PVI.stack[src] && cfg.hz.preload === 1) new Image().src = src;
+            if (!PVI.TRG.IMGS_SVG && !PVI.stack[src] && runtime.cfg.current.hz.preload === 1) new Image().src = src;
             PVI.CNT.removeAttribute("src");
             if (PVI.TRG.IMGS_SVG && !PVI.stack[src]) {
                 var svg = doc.createElement("img");
@@ -385,7 +385,7 @@
                     PVI.show("R_load");
                 }
             }
-            console.info(`${cfg.app?.name}: Load error > ${src}`, e);
+            console.info(`${runtime.cfg.current.app?.name}: Load error > ${src}`, e);
         },
 
         content_onload: function (e) {
@@ -462,7 +462,7 @@
             if (!PVI.TRG.IMGS_SVG) PVI.stack[PVI.IMG.src] = true;
             PVI.show(true);
             PVI.HD_cursor(PVI.TRG.IMGS_HD !== false);
-            if (cfg.hz.history) PVI.history();
+            if (runtime.cfg.current.hz.history) PVI.history();
             if (!PVI.fullZm && PVI.anim.maxDelay && PVI.TRG.IMGS_album)
                 PVI.timers.no_anim_in_album = setTimeout(function () {
                     PVI.DIV.style.transition = PVI.anim.css;
@@ -481,7 +481,7 @@
                 return;
             }
             if (PVI.fullZm) {
-                if (!cfg.hz.waitHide) PVI.hideTime = Date.now();
+                if (!runtime.cfg.current.hz.waitHide) PVI.hideTime = Date.now();
                 PVI.reset();
                 return;
             }
@@ -558,9 +558,9 @@
         },
 
         load: function (src) {
-            if ((cfg.hz.waitHide || !cfg.hz.deactivate) && PVI.anim.maxDelay && !PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
+            if ((runtime.cfg.current.hz.waitHide || !runtime.cfg.current.hz.deactivate) && PVI.anim.maxDelay && !PVI.iFrame) win.addEventListener("mousemove", PVI.m_move, true);
             if (!PVI.TRG) return;
-            if (src === undefined) src = (cfg.hz.delayOnIdle && PVI.TRG.IMGS_c_resolved) || PVI.SRC;
+            if (src === undefined) src = (runtime.cfg.current.hz.delayOnIdle && PVI.TRG.IMGS_c_resolved) || PVI.SRC;
             if (PVI.SRC !== undefined) PVI.SRC = undefined;
             PVI.TBOX = (PVI.TRG.IMGS_overflowParent || PVI.TRG).getBoundingClientRect();
             PVI.TBOX.Left = PVI.TBOX.left + win.pageXOffset;
@@ -568,7 +568,7 @@
             PVI.TBOX.Top = PVI.TBOX.top + win.pageYOffset;
             PVI.TBOX.Bottom = PVI.TBOX.Top + PVI.TBOX.height;
 
-            if ((cfg.hz.markOnHovered === "cr" || cfg.hz.markOnHovered === "both") && PVI.lastTRGStyle.cursor !== null) {
+            if ((runtime.cfg.current.hz.markOnHovered === "cr" || runtime.cfg.current.hz.markOnHovered === "both") && PVI.lastTRGStyle.cursor !== null) {
                 if (PVI.DIV) PVI.DIV.style.cursor = "";
                 PVI.TRG.style.cursor = PVI.lastTRGStyle.cursor;
                 PVI.lastTRGStyle.cursor = null;

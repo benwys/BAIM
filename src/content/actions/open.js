@@ -76,7 +76,7 @@
         }
         var i = 0;
         var urls = [];
-        var hosts = cfg.tls.sendToHosts;
+        var hosts = runtime.cfg.current.tls.sendToHosts;
         for (; i < hosts.length; ++i)
             if (sf.host === i || (sf.host === undefined && hosts[i][0][0] === "+"))
                 urls.push(hosts[i][1].replace("%url", encodeURIComponent(sf.url)).replace("%raw_url", sf.url));

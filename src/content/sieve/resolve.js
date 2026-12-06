@@ -75,16 +75,16 @@
                 delete rule.$;
                 params.rule = rule;
             }
-            if (typeof cfg.sieve[rule.id].res !== "function" && cfg.sieve[rule.id].res !== 1) {
+            if (typeof runtime.cfg.current.sieve[rule.id].res !== "function" && runtime.cfg.current.sieve[rule.id].res !== 1) {
                 delete rule.skip_resolve;
             }
-            if (!cfg.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
+            if (!runtime.cfg.current.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
             if (!PVI.resolve_delay) clearTimeout(PVI.timers.resolver);
             trg.IMGS_c_resolved = { URL: URL, params: params };
             PVI.timers.resolver = setTimeout(function () {
                 PVI.timers.resolver = null;
                 runtime.resolve.resolveTarget(URL, params, trg);
-            }, PVI.resolve_delay || (nowait ? 50 : Math.max(50, cfg.hz.delay)));
+            }, PVI.resolve_delay || (nowait ? 50 : Math.max(50, runtime.cfg.current.hz.delay)));
             return null;
         },
     });

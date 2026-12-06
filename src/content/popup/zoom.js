@@ -7,12 +7,12 @@
     function keyToResizeMode(key) {
         if (!key) return runtime.state.RESIZE_MODE.ORIG;
         switch(key) {
-            case cfg.keys.mOrig:     return runtime.state.RESIZE_MODE.ORIG;
-            case cfg.keys.mFit:      return runtime.state.RESIZE_MODE.FIT;
-            case cfg.keys.mFitW:     return runtime.state.RESIZE_MODE.FITW;
-            case cfg.keys.mFitH:     return runtime.state.RESIZE_MODE.FITH;
-            case cfg.keys.mFitBoth:  return runtime.state.RESIZE_MODE.FITBOTH;
-            case cfg.keys.mZoomLock: return runtime.state.RESIZE_MODE.ZOOMLOCK;
+            case runtime.cfg.current.keys.mOrig:     return runtime.state.RESIZE_MODE.ORIG;
+            case runtime.cfg.current.keys.mFit:      return runtime.state.RESIZE_MODE.FIT;
+            case runtime.cfg.current.keys.mFitW:     return runtime.state.RESIZE_MODE.FITW;
+            case runtime.cfg.current.keys.mFitH:     return runtime.state.RESIZE_MODE.FITH;
+            case runtime.cfg.current.keys.mFitBoth:  return runtime.state.RESIZE_MODE.FITBOTH;
+            case runtime.cfg.current.keys.mZoomLock: return runtime.state.RESIZE_MODE.ZOOMLOCK;
         }
     }
 
@@ -55,16 +55,16 @@
                 PVI.TRG.IMGS_HD_stack = stack;
             }
             if (e?.shiftKey) {
-                cfg.hz.hiRes = !cfg.hz.hiRes;
+                runtime.cfg.current.hz.hiRes = !runtime.cfg.current.hz.hiRes;
             }
         },
 
         switchToHiResInFZ: function () {
-            if (!PVI.fullZm || !PVI.TRG || cfg.hz.hiResOnFZ < 1) return false;
+            if (!PVI.fullZm || !PVI.TRG || runtime.cfg.current.hz.hiResOnFZ < 1) return false;
             if (PVI.TRG.IMGS_HD !== false) return false;
             if (PVI.IMG.naturalWidth < 800 && PVI.IMG.naturalHeight < 800) return false;
             var ratio = PVI.IMG.naturalWidth / PVI.IMG.naturalHeight;
-            if ((ratio < 1 ? 1 / ratio : ratio) < cfg.hz.hiResOnFZ) return false;
+            if ((ratio < 1 ? 1 / ratio : ratio) < runtime.cfg.current.hz.hiResOnFZ) return false;
             PVI.show("load");
             PVI.hiResToggle();
             return true;
@@ -75,8 +75,8 @@
             win.removeEventListener("mouseover", PVI.m_over, true);
             doc.removeEventListener("wheel", PVI.onPageScroll, true);
             doc.documentElement.removeEventListener("mouseleave", PVI.m_leave, false);
-            if (!PVI.fullZm && !cfg.hz.fzDefault && (e || !PVI.galleryState)) runtime.show.transitionOnce();
-            PVI.fullZm = PVI.fullZm || cfg.hz.fzMode;
+            if (!PVI.fullZm && !runtime.cfg.current.hz.fzDefault && (e || !PVI.galleryState)) runtime.show.transitionOnce();
+            PVI.fullZm = PVI.fullZm || runtime.cfg.current.hz.fzMode;
             if (e?.shiftKey) PVI.fullZm = PVI.fullZm === 1 ? 2 : 1;
             PVI.switchToHiResInFZ();
             if (PVI.anim.maxDelay)
@@ -84,10 +84,10 @@
                     if (PVI.fullZm) PVI.DIV.style.transition = "all 0s";
                 }, PVI.anim.maxDelay);
             if (PVI.state > 2) {
-                if (!mode && cfg.hz.resizeModeType === "memory") {
-                    mode = cfg.hz.resizeMode;
+                if (!mode && runtime.cfg.current.hz.resizeModeType === "memory") {
+                    mode = runtime.cfg.current.hz.resizeMode;
                 }
-                PVI.resizeMode = mode || cfg.hz.resizeModeType || runtime.state.RESIZE_MODE.ORIG;
+                PVI.resizeMode = mode || runtime.cfg.current.hz.resizeModeType || runtime.state.RESIZE_MODE.ORIG;
                 if (PVI.fullZm !== 2) {
                     PVI.resize(PVI.resizeMode || false);
                 } else {
@@ -167,8 +167,8 @@
             let winWI = runtime.state.winW - PVI.DBOX["wpb"] - PVI.DBOX["wm"];
             let winHI = runtime.state.winH - PVI.DBOX["hpb"] - PVI.DBOX["hm"] - PVI.getCapHeight();
             if (x === runtime.state.RESIZE_MODE.ZOOMLOCK) {
-                s[0] *= cfg.hz.lockedZoom || 1;
-                s[1] *= cfg.hz.lockedZoom || 1;
+                s[0] *= runtime.cfg.current.hz.lockedZoom || 1;
+                s[1] *= runtime.cfg.current.hz.lockedZoom || 1;
             } else if (x === runtime.state.RESIZE_MODE.FIT || x === false) {
                 if (winWI / winHI < s[0] / s[1]) {
                     x = winWI > s[0] ? false : runtime.state.RESIZE_MODE.FITW;
@@ -227,9 +227,9 @@
             if (PVI.resizeMode === runtime.state.RESIZE_MODE.ZOOMLOCK) {
                 const natW = PVI.TRG.IMGS_SVG ? PVI.stack[PVI.IMG.src][0] : PVI.CNT.naturalWidth;
                 const zoom = natW > 0 ? s[rot ? 1 : 0] / natW : 1;
-                if (zoom !== cfg.hz.lockedZoom) {
-                    cfg.hz.lockedZoom = zoom;
-                    runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { lockedZoom: cfg.hz.lockedZoom } } });
+                if (zoom !== runtime.cfg.current.hz.lockedZoom) {
+                    runtime.cfg.current.hz.lockedZoom = zoom;
+                    runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { lockedZoom: runtime.cfg.current.hz.lockedZoom } } });
                 }
             }
             if (!xy_img) xy_img = [true, null];

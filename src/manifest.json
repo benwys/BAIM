@@ -42,7 +42,6 @@
 		"match_about_blank": true,
 		"run_at": "document_idle",
 		"js": [
-			"common/app.js",
 			"content/core/state.js",
 			"content/core/cfg.js",
 			"content/core/i18n.js",
@@ -50,6 +49,7 @@
 			"content/util/dom.js",
 			"content/util/geometry.js",
 			"content/util/clipboard.js",
+			"content/sieve/compat.js",
 			"content/sieve/runtime.js",
 			"content/sieve/find.js",
 			"content/sieve/resolve.js",
@@ -64,7 +64,12 @@
 			"content/actions/download.js",
 			"content/actions/open.js",
 			"content/actions/history.js",
-			"content/content.js"
+			"content/input/mouse.js",
+			"content/input/keyboard.js",
+			"content/input/wheel.js",
+			"content/frames.js",
+			"content/preload.js",
+			"content/main.js"
 		]
 	}],
 	"options_ui": {
