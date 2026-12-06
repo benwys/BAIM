@@ -54,7 +54,9 @@
         PVI.onMessage(message).catch(error => console.error("[BAIM] Content message failed", message?.cmd, error));
     }
 
-    const livePrefs = new Set(["hz.lockedZoom", "hz.galleryGridSize", "ui.theme"]);
+    const livePrefs = new Set([
+        "hz.lockedZoom", "hz.galleryGridSize", "hz.mediaVolume", "hz.videoLoop", "hz.videoRate", "ui.theme",
+    ]);
 
     async function applyLivePrefs(changed) {
         const current = runtime.cfg.current;

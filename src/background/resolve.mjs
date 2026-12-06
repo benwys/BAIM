@@ -13,8 +13,46 @@ function withBaseURI(base, relative, secure) {
     }
 }
 
+function parseDataUrl(rawUrl) {
+    const comma = rawUrl.indexOf(",");
+    if (comma < 5) throw new Error("Invalid resolve data URL");
+    const meta = rawUrl.slice(5, comma);
+    const payload = rawUrl.slice(comma + 1);
+    if (payload.length > maxResponseBytes * 2) {
+        throw new Error("Resolve response exceeds 8 MiB");
+    }
+    const parts = meta ? meta.split(";") : [];
+    const isBase64 = parts.length > 0 && parts[parts.length - 1].toLowerCase() === "base64";
+    if (isBase64) parts.pop();
+    const type = parts.join(";") || "text/plain;charset=US-ASCII";
+    if (/^(image|video|audio)\//i.test(type)) {
+        return { status: 200, finalUrl: rawUrl, type, body: "" };
+    }
+    let body;
+    if (isBase64) {
+        const binary = atob(payload.replace(/\s+/g, ""));
+        if (binary.length > maxResponseBytes) throw new Error("Resolve response exceeds 8 MiB");
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        body = new TextDecoder().decode(bytes);
+    } else {
+        try {
+            body = decodeURIComponent(payload);
+        } catch {
+            body = payload;
+        }
+        if (new TextEncoder().encode(body).byteLength > maxResponseBytes) {
+            throw new Error("Resolve response exceeds 8 MiB");
+        }
+    }
+    return { status: 200, finalUrl: rawUrl, type, body };
+}
+
 export async function fetchPage({ url, postData }) {
     const parsed = new URL(url);
+    if (parsed.protocol === "data:") {
+        return parseDataUrl(url);
+    }
     if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
         throw new Error("Unsupported resolve URL");
     }
@@ -91,15 +129,18 @@ export async function resolvePage(message, sender, sieve) {
         return result;
     }
 
-    const urlParts = /^([^\s]+)(?: +:(.+)?)?/.exec(message.url);
+    const isDataUrl = /^data:/i.test(message.url);
+    const urlParts = isDataUrl ? [message.url, message.url, undefined] : /^([^\s]+)(?: +:(.+)?)?/.exec(message.url);
     if (!urlParts) return { error: "invalid_url" };
     const [, url, postData] = urlParts;
     const { tab } = sender;
     const separateCookieStore = tab && tab.cookieStoreId !== "firefox-default";
     // An unavailable frame cannot be retried from the background's default store.
-    const page = tab?.incognito || separateCookieStore
-        ? await fetchInFrame(url, postData, sender)
-        : await fetchPage({ url, postData });
+    const page = isDataUrl
+        ? parseDataUrl(url)
+        : tab?.incognito || separateCookieStore
+            ? await fetchInFrame(url, postData, sender)
+            : await fetchPage({ url, postData });
     if (!page || page.error || page.status < 200 || page.status >= 400) {
         return { error: "resolve_failed", message: page?.error || (page?.status ? `HTTP ${page.status}` : undefined) };
     }
@@ -108,14 +149,23 @@ export async function resolvePage(message, sender, sieve) {
 
     const body = page.body;
     const baseHref = /<base\s+href\s*=\s*("[^"]+"|'[^']+')/i.exec(body.slice(0, 4096));
-    const base = baseHref
-        ? new URL(baseHref[1].slice(1, -1).replace(/&amp;/g, "&"), finalUrl).href
-        : finalUrl;
+    let base = finalUrl;
+    if (baseHref) {
+        try {
+            base = new URL(baseHref[1].slice(1, -1).replace(/&amp;/g, "&"), finalUrl).href;
+        } catch {
+            // Keep finalUrl when <base> cannot resolve against an opaque scheme.
+        }
+    }
 
     if (rule.res === 1) {
         params._ = body;
         params.url = [url, postData || null];
-        params.base = new URL(".", base).href;
+        try {
+            params.base = new URL(".", base).href;
+        } catch {
+            params.base = base;
+        }
         result.m = true;
         return result;
     }

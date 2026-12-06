@@ -6,6 +6,41 @@
     const resolveTimeoutMs = 20_000;
     const maxResponseBytes = 8 * 1024 * 1024;
 
+    function parseDataUrl(rawUrl) {
+        const comma = rawUrl.indexOf(",");
+        if (comma < 5) throw new Error("Invalid resolve data URL");
+        const meta = rawUrl.slice(5, comma);
+        const payload = rawUrl.slice(comma + 1);
+        if (payload.length > maxResponseBytes * 2) {
+            throw new Error("Resolve response exceeds 8 MiB");
+        }
+        const parts = meta ? meta.split(";") : [];
+        const isBase64 = parts.length > 0 && parts[parts.length - 1].toLowerCase() === "base64";
+        if (isBase64) parts.pop();
+        const type = parts.join(";") || "text/plain;charset=US-ASCII";
+        if (/^(image|video|audio)\//i.test(type)) {
+            return { status: 200, finalUrl: rawUrl, type, body: "" };
+        }
+        let body;
+        if (isBase64) {
+            const binary = atob(payload.replace(/\s+/g, ""));
+            if (binary.length > maxResponseBytes) throw new Error("Resolve response exceeds 8 MiB");
+            const bytes = new Uint8Array(binary.length);
+            for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+            body = new TextDecoder().decode(bytes);
+        } else {
+            try {
+                body = decodeURIComponent(payload);
+            } catch {
+                body = payload;
+            }
+            if (new TextEncoder().encode(body).byteLength > maxResponseBytes) {
+                throw new Error("Resolve response exceeds 8 MiB");
+            }
+        }
+        return { status: 200, finalUrl: rawUrl, type, body };
+    }
+
     async function fetchPage({ url, postData, deadline, frameOrigin }) {
         if (frameOrigin !== undefined && frameOrigin !== window.location.origin) {
             throw new Error("The resolving frame navigated to another origin");
@@ -13,6 +48,9 @@
         const remaining = Number.isFinite(deadline) ? Math.min(resolveTimeoutMs, deadline - Date.now()) : resolveTimeoutMs;
         if (remaining <= 0) throw new Error("The frame resolve request timed out");
         const parsed = new URL(url);
+        if (parsed.protocol === "data:") {
+            return parseDataUrl(url);
+        }
         if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
             throw new Error("Unsupported resolve URL");
         }

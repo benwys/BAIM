@@ -199,12 +199,14 @@
         for (const id of frames) win.cancelAnimationFrame(id);
         frames.clear();
 
-        try {
-            PVI.PLAYER?.dispose();
-        } catch (error) {
-            console.warn("[BAIM] Could not dispose the video player", error);
+        if (!runtime.video?.deferDisposeIfPip?.()) {
+            try {
+                PVI.PLAYER?.dispose();
+            } catch (error) {
+                console.warn("[BAIM] Could not dispose the video player", error);
+            }
+            PVI.ROOT?.remove();
         }
-        PVI.ROOT?.remove();
         PVI.resetExtension();
         PVI.ROOT = PVI.BOX = PVI.DIV = PVI.HVR = PVI.CNT = PVI.VID = PVI.VIDEOJS = PVI.IMG = PVI.CAP =
             PVI.CAP_TIME = PVI.TBAR = PVI.GLR = PVI.MSG = PVI.LDR = PVI.TRG = PVI.interlacer = null;

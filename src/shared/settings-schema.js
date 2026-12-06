@@ -250,6 +250,7 @@
                 videoSpeedUp: "]",
                 videoSpeedReset: "\\",
                 videoMute: "M",
+                videoLoop: "",
                 downloadAll: "",
             },
             grants: [],

@@ -102,7 +102,10 @@ function optionsRequest(handler) {
         : { error: "invalid_sender" };
 }
 
-const writeRuntimeKeys = new Set(["lockedZoom", "galleryGridSize", "resizeMode", "scaleUp", "fullspace", "capWrapByDef"]);
+const writeRuntimeKeys = new Set([
+    "lockedZoom", "galleryGridSize", "resizeMode", "scaleUp", "fullspace", "capWrapByDef",
+    "mediaVolume", "videoLoop", "videoRate",
+]);
 
 function onPrefsChange({ changed, after, origin }) {
     const previous = prefs;

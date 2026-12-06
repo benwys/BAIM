@@ -90,13 +90,15 @@
                 )
             ) {
                 runtime.dom.pdsp(e);
-                if (e.timeStamp - runtime.state.lastZoomScrollTime < 500) {
+                if (runtime.state.lastZoomScrollTime && e.timeStamp - runtime.state.lastZoomScrollTime < 500) {
                     return;
                 }
                 let wheelDown = runtime.cfg.current.hz.invertWheel ? e.deltaY < 0 : e.deltaY > 0;
                 if (target.closest(".vjs-volume-panel")) {
                     if (runtime.cfg.current.hz.mediaVolOrient === "vertical" && !runtime.cfg.current.hz.invertWheel) wheelDown = !wheelDown;
                     BAIM.actions.run(wheelDown ? "videoVolumeUp" : "videoVolumeDown", { event: e });
+                } else if (runtime.cfg.current.hz.wheelVolume && !target.closest(".vjs-progress-control")) {
+                    BAIM.actions.run(wheelDown ? "videoVolumeDown" : "videoVolumeUp", { event: e });
                 } else {
                     BAIM.actions.run(wheelDown ? "videoSeekForward" : "videoSeekBack", { event: e });
                 }
