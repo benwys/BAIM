@@ -515,11 +515,24 @@ function collectDeclaredPviMembers(acorn) {
   return members;
 }
 
+function findStaleExceptions(exceptionMap, usedKeys) {
+  const stale = [];
+  for (const [site, names] of exceptionMap.entries()) {
+    for (const name of names) {
+      if (!usedKeys.has(`${site}:${name}`)) {
+        stale.push(`${site} -> ${name}`);
+      }
+    }
+  }
+  return stale;
+}
+
 describe('T-U5: sieve compatibility contract (SPEC §2.5)', () => {
-  test('T-U5(b): every free identifier read-but-never-assigned in bundled sieve.json is a standard global or in SPEC §2.5 table 3', () => {
+  test('T-U5(b): every free identifier read-but-never-assigned in bundled sieve.json is a standard global or in SPEC §2.5 table 3 (and named exceptions fail if stale)', () => {
     const acorn = loadAcorn();
     const sieve = JSON.parse(readFileSync(join(SRC_DIR, 'data/sieve.json'), 'utf8'));
     const unexpected = [];
+    const usedExceptions = new Set();
 
     for (const [ruleName, rule] of Object.entries(sieve)) {
       if (!rule || typeof rule !== 'object') continue;
@@ -528,9 +541,14 @@ describe('T-U5: sieve compatibility contract (SPEC §2.5)', () => {
         if (typeof code !== 'string' || !code.startsWith(':')) continue;
         const ast = parseRuleCode(acorn, field, code);
         const free = analyzeFreeIdentifiers(ast);
-        const knownBugs = KNOWN_UPSTREAM_BUGS.get(`${ruleName}:${field}`);
+        const site = `${ruleName}:${field}`;
+        const knownBugs = KNOWN_UPSTREAM_BUGS.get(site);
         for (const name of free) {
-          if (STANDARD_GLOBALS.has(name) || SPEC_TABLE_3_GLOBALS.has(name) || knownBugs?.has(name)) {
+          if (STANDARD_GLOBALS.has(name) || SPEC_TABLE_3_GLOBALS.has(name)) {
+            continue;
+          }
+          if (knownBugs?.has(name)) {
+            usedExceptions.add(`${site}:${name}`);
             continue;
           }
           unexpected.push(`${ruleName}.${field}: ${name}`);
@@ -543,9 +561,16 @@ describe('T-U5: sieve compatibility contract (SPEC §2.5)', () => {
       [],
       `Bundled sieve rules read unlisted free global(s):\n${unexpected.join('\n')}`,
     );
+
+    const stale = findStaleExceptions(KNOWN_UPSTREAM_BUGS, usedExceptions);
+    assert.deepEqual(
+      stale,
+      [],
+      `Stale T-U5(b) exception(s) — remove fixed entry from KNOWN_UPSTREAM_BUGS:\n${stale.join('\n')}`,
+    );
   });
 
-  test('T-U5(a): every this.X/that.X read-but-not-assigned in bundled sieve.json is a declared BAIM.pvi member', t => {
+  test('T-U5(a): every this.X/that.X read-but-not-assigned in bundled sieve.json is a declared BAIM.pvi member (and named exceptions fail if stale)', t => {
     if (!existsSync(join(SRC_DIR, 'content/core/state.js'))) {
       t.todo('M1-A: content/core/state.js not landed yet');
       return;
@@ -570,17 +595,43 @@ describe('T-U5: sieve compatibility contract (SPEC §2.5)', () => {
     }
 
     const missing = [];
+    const usedThisExceptions = new Set();
     for (const { ruleName, field, prop } of readSites) {
-      const known = KNOWN_UPSTREAM_THIS_BUGS.get(`${ruleName}:${field}`);
-      if (!allWrites.has(prop) && !declared.has(prop) && !known?.has(prop)) {
-        missing.push(`${ruleName}.${field}: this.${prop}`);
+      if (allWrites.has(prop) || declared.has(prop)) continue;
+      const site = `${ruleName}:${field}`;
+      const known = KNOWN_UPSTREAM_THIS_BUGS.get(site);
+      if (known?.has(prop)) {
+        usedThisExceptions.add(`${site}:${prop}`);
+        continue;
       }
+      missing.push(`${ruleName}.${field}: this.${prop}`);
     }
 
     assert.deepEqual(
       missing,
       [],
       `Bundled sieve rules read undeclared BAIM.pvi member(s):\n${missing.join('\n')}`,
+    );
+
+    const stale = findStaleExceptions(KNOWN_UPSTREAM_THIS_BUGS, usedThisExceptions);
+    assert.deepEqual(
+      stale,
+      [],
+      `Stale T-U5(a) exception(s) — remove fixed entry from KNOWN_UPSTREAM_THIS_BUGS:\n${stale.join('\n')}`,
+    );
+  });
+
+  test('T-U5 stale-exception detector reports unused entries so exception lists can only shrink', () => {
+    const sample = new Map([
+      ['Photo.Sibnet.ru:res', new Set(['imgNum', 'alreadyFixed'])],
+    ]);
+    assert.deepEqual(
+      findStaleExceptions(sample, new Set(['Photo.Sibnet.ru:res:imgNum'])),
+      ['Photo.Sibnet.ru:res -> alreadyFixed'],
+    );
+    assert.deepEqual(
+      findStaleExceptions(sample, new Set(['Photo.Sibnet.ru:res:imgNum', 'Photo.Sibnet.ru:res:alreadyFixed'])),
+      [],
     );
   });
 });

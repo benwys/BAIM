@@ -92,6 +92,8 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(d.hz.preloadAlbum, 1);
     assert.equal(d.hz.saveFilename, '{name}.{ext}');
     assert.equal(d.hz.toolbarButtons, 'XSOCTIG#RP');
+    // F18: hz.history defaults to false because history is an optional permission.
+    assert.equal(d.hz.history, false);
 
     // SPEC §5 tls, keys (D19), ui, onboarding, md.
     assert.equal(d.tls.sieveConsent, false);
@@ -118,6 +120,7 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
       hz: JSON.stringify({
         delay: 0,
         capWH: false,
+        history: true,
         toolbarButtons: 'XSOCGIRP',
         thumbAsBG: true,
         minPopupDistance: 0,
@@ -149,9 +152,10 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
 
     const out = migrated.data;
     assert.equal(out.schemaVersion, 1);
-    // D20: falsy values (0, false, "") survive migration.
+    // D20 & F18: falsy values (0, false, "") and stored hz.history: true survive migration.
     assert.equal(out.hz.delay, 0);
     assert.equal(out.hz.capWH, false);
+    assert.equal(out.hz.history, true);
     assert.equal(out.hz.minPopupDistance, 0);
     assert.equal(out.tls.autoUpdateSieve, false);
     assert.equal(out.tls.sieveRepository, '');
@@ -274,5 +278,19 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(modExport.data.hz.maxH, 480);
     assert.equal(modExport.data.hz.backdrop, 40);
     assert.equal(modExport.data.hz.zoomStep, 50);
+  });
+
+  test('W1-D schema keys: sieveBackup, sieveMeta, and sieveUpdate.conflicts (SPEC §5)', t => {
+    const schema = requireShared(t, 'schema', 'M1-B');
+    if (!schema) return;
+    const d = schema.defaults();
+    if (!Object.hasOwn(d, 'sieveBackup') || !Object.hasOwn(d, 'sieveMeta')) {
+      t.todo('W1-D: sieveBackup, sieveMeta, and sieveUpdate.conflicts land in W1-D');
+      return;
+    }
+    assert.equal(d.sieveBackup, null);
+    assert.equal(typeof d.sieveMeta, 'object');
+    assert(Array.isArray(d.sieveUpdate?.conflicts));
+    assert.equal(schema.validate(d).ok, true);
   });
 });

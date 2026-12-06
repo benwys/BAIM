@@ -26,8 +26,12 @@ const MODULES = {
   },
   sieveMerge: { file: 'sieve-merge.js', prop: 'sieveMerge', deps: [] },
   'sieve-merge': { file: 'sieve-merge.js', prop: 'sieveMerge', deps: [] },
+  sieveValidate: { file: 'sieve-validate.js', prop: 'sieveValidate', deps: [] },
+  'sieve-validate': { file: 'sieve-validate.js', prop: 'sieveValidate', deps: [] },
   sieveIndex: { file: 'sieve-index.js', prop: 'sieveIndex', deps: ['url'] },
   'sieve-index': { file: 'sieve-index.js', prop: 'sieveIndex', deps: ['url'] },
+  sieveTest: { file: 'sieve-test.js', prop: 'sieveTest', deps: ['url', 'sieveIndex'] },
+  'sieve-test': { file: 'sieve-test.js', prop: 'sieveTest', deps: ['url', 'sieveIndex'] },
   msg: { file: 'messages.js', prop: 'msg', deps: [] },
   messages: { file: 'messages.js', prop: 'msg', deps: [] },
 };
