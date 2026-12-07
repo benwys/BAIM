@@ -2,7 +2,7 @@
 (() => {
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
-    const { win } = runtime.state;
+    const { win, doc } = runtime.state;
 
     const TOOLBAR_ACTIONS = new Set([
         "toolbarHide", "zoomIn", "zoomOut", "fitCycle", "flipH", "flipV",
@@ -76,11 +76,49 @@
         return true;
     }
 
+    function createToolbarButton(action, label, symbol, extraAttrs) {
+        const btn = doc.createElement("button");
+        btn.type = "button";
+        btn.dataset.action = action;
+        btn.title = label;
+        btn.setAttribute("aria-label", label.split("\n")[0].trim() || label);
+        if (extraAttrs) {
+            for (const [k, v] of Object.entries(extraAttrs)) btn.setAttribute(k, v);
+        }
+        btn.textContent = symbol;
+        registerButton(btn, action);
+        return btn;
+    }
+
+    function syncPipButton() {
+        const pipBtn = PVI.TBAR?.querySelector('button[data-action="pip"]');
+        if (!pipBtn) return;
+        pipBtn.hidden = !runtime.video?.isPipSupported?.();
+    }
+
     function bindToolbar(tbar) {
         if (!tbar || boundToolbars.has(tbar)) return;
         boundToolbars.add(tbar);
         for (const btn of tbar.querySelectorAll("button")) {
             registerButton(btn, btn.dataset.action);
+        }
+        const rawBtns = runtime.cfg.current?.hz?.toolbarButtons;
+        if (typeof rawBtns === "string" && rawBtns.length === 0) return;
+        const upper = typeof rawBtns === "string" ? rawBtns.toUpperCase() : "XSOCTIG#RP";
+        const isDefault = upper === "XSOCTIG#RP";
+        const anchor = tbar.querySelector('button[data-action="hz_save"]') || null;
+
+        if ((isDefault || upper.includes("U")) && !tbar.querySelector('button[data-action="videoLoop"]')) {
+            const loopBtn = createToolbarButton("videoLoop", runtime.i18n._("TOOLBAR_LOOP"), "⟳", {
+                "aria-pressed": "false",
+            });
+            tbar.insertBefore(loopBtn, anchor);
+        }
+        if ((isDefault || upper.includes("K")) && runtime.video?.isPipSupported?.() && !tbar.querySelector('button[data-action="pip"]')) {
+            const pipBtn = createToolbarButton("pip", runtime.i18n._("TOOLBAR_PIP"), "⧉", {
+                "aria-pressed": "false",
+            });
+            tbar.insertBefore(pipBtn, anchor);
         }
     }
 
@@ -323,7 +361,7 @@
     }
 
     runtime.toolbar ||= {};
-    Object.assign(runtime.toolbar, { bindToolbar, registerButton, hideInfo, refreshInfo, formatBytes });
+    Object.assign(runtime.toolbar, { bindToolbar, registerButton, syncPipButton, hideInfo, refreshInfo, formatBytes });
 
     Object.assign(PVI, {
         hideToolbar: function () {

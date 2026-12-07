@@ -7,10 +7,14 @@
     const SPEED_STEP = 0.25;
     const MIN_SPEED = 0.25;
     const MAX_SPEED = 4;
+    const VOLUME_SAVE_DEBOUNCE_MS = 200;
 
     let playerSeq = 0;
     let applyingInitialVolume = false;
     let lastVolumePct = null;
+    let lastPersistedVolumePct = null;
+    let pendingVolumePct = null;
+    let volumeSaveTimer = null;
     let pipVideo = null;
     let pipDeferredCleanup = null;
 
@@ -71,6 +75,32 @@
         if (btn) btn.setAttribute("aria-pressed", pressed ? "true" : "false");
     }
 
+    function flushPendingVolumeSave() {
+        if (volumeSaveTimer !== null) {
+            runtime.lifecycle.cancelTimer(volumeSaveTimer);
+            volumeSaveTimer = null;
+        }
+        if (pendingVolumePct === null) return;
+        const pct = pendingVolumePct;
+        pendingVolumePct = null;
+        if (pct === lastPersistedVolumePct) return;
+        lastPersistedVolumePct = pct;
+        if (runtime.cfg.current?.hz?.videoRememberVolume) {
+            runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { mediaVolume: pct } } });
+        }
+    }
+
+    function scheduleVolumeSave(pct) {
+        pendingVolumePct = pct;
+        if (volumeSaveTimer !== null) {
+            runtime.lifecycle.cancelTimer(volumeSaveTimer);
+        }
+        volumeSaveTimer = runtime.lifecycle.timeout(() => {
+            volumeSaveTimer = null;
+            flushPendingVolumeSave();
+        }, VOLUME_SAVE_DEBOUNCE_MS);
+    }
+
     function applyVolumeSilently(player, vol) {
         applyingInitialVolume = true;
         try {
@@ -78,7 +108,11 @@
         } finally {
             applyingInitialVolume = false;
         }
-        lastVolumePct = Math.round(Math.max(0, Math.min(1, player.volume())) * 100);
+        const pct = Math.round(Math.max(0, Math.min(1, player.volume())) * 100);
+        lastVolumePct = pct;
+        if (pendingVolumePct === null) {
+            lastPersistedVolumePct = pct;
+        }
     }
 
     function attachPipListeners(videoEl, player) {
@@ -117,6 +151,7 @@
     }
 
     function deferDisposeIfPip() {
+        flushPendingVolumeSave();
         if (!isPipActive()) return false;
         const root = PVI.ROOT;
         const player = PVI.PLAYER;
@@ -161,6 +196,7 @@
             runtime.cfg.current.hz.videoLoop = next;
             runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { videoLoop: next } } });
         }
+        PVI.showMsg(runtime.i18n._(next ? "VIDEO_LOOP_ON" : "VIDEO_LOOP_OFF"));
         PVI.PLAYER.userActive?.(true);
         return true;
     }
@@ -169,6 +205,7 @@
         if (PVI.state !== 4 || !PVI.isVideo?.() || !PVI.PLAYER) return false;
         const videoEl = getVideoElement();
         if (!videoEl || !isPipSupported()) {
+            PVI.showMsg(runtime.i18n._("VIDEO_PIP_UNSUPPORTED"));
             return false;
         }
         try {
@@ -180,7 +217,7 @@
             return true;
         } catch (error) {
             console.warn("[BAIM video] Picture-in-Picture failed", error);
-            if (error?.message) PVI.showMsg(error.message);
+            PVI.showMsg(runtime.i18n._("VIDEO_PIP_FAILED"));
             return false;
         }
     }
@@ -194,6 +231,7 @@
         isPipSupported,
         isPipActive,
         deferDisposeIfPip,
+        flushPendingVolumeSave,
     });
 
     Object.assign(PVI, {
@@ -238,7 +276,7 @@
                 console.warn("[BAIM video] Failed to initialize Video.js", error);
                 if (PVI.VID === video) {
                     PVI.videojsLoading = false;
-                    PVI.showMsg(error.message);
+                    PVI.showMsg(runtime.i18n._("VIDEO_LOAD_ERROR"));
                 }
                 return;
             }
@@ -316,6 +354,7 @@
                 };
 
                 player.on("loadstart", () => {
+                    flushPendingVolumeSave();
                     player._isAudio = false;
                     PVI.DIV?.classList.remove("audio");
                     delete mqSelector.selectedIndexPrevious;
@@ -325,6 +364,7 @@
                     player.loop(initialLoop);
                     syncToolbarButtonState("videoLoop", initialLoop);
                     syncToolbarButtonState("pip", isVideoInPip(getVideoElement()));
+                    runtime.toolbar?.syncPipButton?.();
                     PVI.show(true);
                     player.muted(false);
                 });
@@ -382,7 +422,7 @@
                     if (pct === lastVolumePct) return;
                     lastVolumePct = pct;
                     runtime.cfg.current.hz.mediaVolume = pct;
-                    runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { mediaVolume: pct } } });
+                    scheduleVolumeSave(pct);
                 });
 
                 player.on("error", PVI.content_onerror);
@@ -402,7 +442,12 @@
                 });
 
                 player.on("pause", () => {
+                    flushPendingVolumeSave();
                     player.controls(true);
+                });
+
+                player.on("dispose", () => {
+                    flushPendingVolumeSave();
                 });
 
                 player.on("resize", () => {

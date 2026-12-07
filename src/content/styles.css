@@ -360,7 +360,8 @@
     display: none;
 }
 #imagus-popup:not(.video1):not(.video2) > #imagus-toolbar :is([data-action="pip"], [data-action="videoLoop"]),
-#imagus-popup.audio > #imagus-toolbar [data-action="pip"] {
+#imagus-popup.audio > #imagus-toolbar [data-action="pip"],
+#imagus-toolbar button[hidden] {
     display: none;
 }
 #imagus-popup.fz > #imagus-toolbar {
