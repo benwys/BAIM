@@ -326,6 +326,35 @@ Every sieve entering BAIM — whether from **remote update**, **manual file/text
 | **6. JS AST Syntax Check** | Parse with bundled Acorn (`src/lib/acorn.min.js`, 116 KB): `res` (`:\n...`) with `allowAwaitOutsideFunction` + `allowReturnOutsideFunction`; `to` (`:\n...`) sync function body; `url` (`:...`) as `var $ = arguments; return <body>` (also flagging ASI `:\n` newline bugs). | Quarantine rule on remote update; show exact syntax error + line/col in Ace editor before save. | All four forks shipped zero JS syntax validation before saving/applying. |
 | **7. Async-Transform & Atomic Swap** | Dry-run `transformToAsync` on any `res` containing `XMLHttpRequest` + sync `.open()`, verifying transformed AST parses cleanly and flagging missing shim APIs. Only after stages 1–7 pass: write `sieveBackup`, persist `sieve` + `sieveBaseHashes` via serialized storage queue, then atomically rebuild `cachedSieve` and notify tabs. | Keep previous sieve intact on any storage or validation failure. | Fixes Reborn's non-atomic save, 4 missed sync-XHR rules, and mid-scan index shift (MD `C3`). |
 
+### 4.5 Erratum: ReDoS counts (2026-12-07, verifier F16; added by the architect)
+
+The "14 high ReDoS flags (3 empirically exponential)" figure below (§5 table) and the claim in stage 5 above are not
+consistent. The prototype `analyzeRegexSafety` in `sieve-tools/validate-sieve.mjs` does **not** exclude disjoint
+delimiter pairs. It flags every delimiter-led repetition, and those are linear because each iteration starts with a
+character that the inner unbounded part cannot match:
+
+| Pattern (rule) | Why it is not exponential |
+|---|---|
+| `(?:[^/?&]+[?&])*` (`ALIEXPRESS`) | `[^/?&]+` cannot consume the `[?&]` that ends each iteration |
+| `(?:(?!\.[A-Za-z]{3,4}$)\.[^A-Z_.]+)*` (`AMAZON`, `IMDb`, `IMDb_mediaindex`) | each iteration starts with `\.`, and `[^A-Z_.]+` excludes `.` |
+| `(?:#([\da-zA-z=]+))*` (`Discogs_3`) | each iteration starts with `#`, and the class excludes `#` |
+| `(\w+="[^"]+"\s+)*?` (`[XFileSharing_post]` `res`) | `[^"]+` stops at `"`, and each iteration ends with whitespace |
+| `(?:,(\d+x\d+))*` (`VK` `img`, after the patch) | `,` cannot be matched by `\d+x\d+` |
+| `(?:,(?:…)_[^,/]+)*` and `(?:/(?:…)_[^,/]+…)*` (`[Cloudinary]` `img`, after the patch) | `[^,/]+` excludes the `,`/`/` that starts the next iteration |
+
+Measured on 2026-12-07:
+- The **production** analyzer `BAIM.lib.sieveValidate.analyzeRegex` (`src/shared/sieve-validate.js`) implements the
+  disjoint-delimiter exclusion, and the build gate (SPEC §6.10, `scripts/build-sieve.mjs`) uses it.
+- On the pinned upstream snapshot `sieve/upstream/update.txt` (849 entries), the prototype reports 13 high and the
+  production analyzer reports **4**: `EyeCandy`, `Medium`, `VK`, `[Cloudinary]`. These are exactly the rules that
+  `sieve/patches.json` rewrites. (`EyeCandy` is tagged `##IX`. The default `sfw` profile drops it, and the patch applies to the `full` profile.)
+- On the built `src/data/sieve.json` (682 entries), the prototype reports 8 and the production analyzer reports **0**,
+  so `sieve/redos-baseline.json` is `[]`.
+
+The 3 empirically exponential rules in §1 and §3 (`[Cloudinary]`, `VK`, `Medium`) stand. The other prototype flags are
+analyzer false positives. The prototype is reference material only. It no longer runs against the current tree, because
+`src/background/async_transform.js` is now an ES module. It is not part of any gate.
+
 ---
 
 ## 5. Reproducible Prototype Tooling (`docs/research/sieve-tools/`)
@@ -334,6 +363,6 @@ Three zero-dependency Node.js ES modules (reusing the repository's vendored `src
 
 | Script | Purpose | Verified Command |
 |---|---|---|
-| `docs/research/sieve-tools/validate-sieve.mjs` | 7-stage static validator (size, JSON/proto-pollution, schema/bitmasks, regex compile, structural ReDoS analyzer, Acorn AST check on `res`/`to`/`url`, `async_transform` dry-run & shim-gap check). | `node docs/research/sieve-tools/validate-sieve.mjs src/data/sieve.json` → `VALID`, 675 keys, 411 JS rules, 4 `ASYNC_TRIGGER_MISS` warnings, 14 high ReDoS flags (3 empirically exponential). |
+| `docs/research/sieve-tools/validate-sieve.mjs` | 7-stage static validator (size, JSON/proto-pollution, schema/bitmasks, regex compile, structural ReDoS analyzer, Acorn AST check on `res`/`to`/`url`, `async_transform` dry-run & shim-gap check). | `node docs/research/sieve-tools/validate-sieve.mjs src/data/sieve.json` → `VALID`, 675 keys, 411 JS rules, 4 `ASYNC_TRIGGER_MISS` warnings, 14 high ReDoS flags (3 empirically exponential; the rest are prototype false positives, see §4.5). |
 | `docs/research/sieve-tools/analyze-forks.mjs` | Cross-fork comparison engine generating field/bitmask counts, convention audits, exact & normalized overlap matrices, dead-host probes, and 40-site side-by-side diffs. | `node docs/research/sieve-tools/analyze-forks.mjs` (`--sites`, `--dead`, `--json`). |
 | `docs/research/sieve-tools/merge-sieve.mjs` | Reproducible `build` pipeline (base + rescue + patches + ReDoS/homograph hygiene + validator gate + SHA-256 manifest) and `merge3` 3-way user-edit resolver + automated `self-test`. | `node docs/research/sieve-tools/merge-sieve.mjs self-test` → `PASSED` (build SHA-256 deterministic, ReDoS high `14 → 11`, Cyrillic homographs normalized, all 11 3-way merge assertions passing). |

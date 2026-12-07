@@ -270,8 +270,8 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 | `from_frame` / `to_frame` | NOTIFY | C→B→C | unchanged Reborn relay (`D34` fixes on the receiving side) |
 | `sieve_check` | REQ | O→B | `{}` → `{ available, remoteDate?, error? }` (conditional GET with ETag/Last-Modified on `tls.sieveRepository`; no GitHub API). `{error:"remote_disabled"}` when the build has no remote channel (§6.7) and `{error:"no_consent"}` without consent; neither makes a network request |
 | `sieve_preview` | REQ | O→B | `{ source:"remote"|"bundled"|"file", text? }` → `{ token, changes[], validation:{errors[], warnings[], quarantined[]}, meta:{date?, sha256, ruleCount} }`. Never writes |
-| `sieve_apply` | REQ | O→B | `{ token, choices }` → `{ ok, counts }`. Writes `sieveBackup`, `sieve`, `sieveBase`, `sieveMeta` in one patch |
-| `sieve_undo` | REQ | O→B | `{}` → `{ ok }` or `{ error:"no_backup" }`. Restores `sieveBackup` (one level) |
+| `sieve_apply` | REQ | O→B | `{ token, choices }` → `{ ok, counts }`. Writes `sieve`, `sieveBase`, `sieveMeta`, `sieveUpdate` and, **only if the merge changed `sieve`**, `sieveBackup`, all in one patch. The comparison (`sievesEqual`) is per rule and in order, ignores the date sentinel, and compares canonical JSON. A no-op merge therefore keeps the previous backup, so Undo still reaches the last real change. The same rule applies to the C1 merge on add-on update |
+| `sieve_undo` | REQ | O→B | `{}` → `{ ok }`, `{ error:"no_backup" }` or `{ error:"invalid_backup" }` (the backup's `sieve` fails `sieveValidate`). Restores the `sieveBackup` envelope (§5) in one patch and sets `sieveBackup` to `null` (one level) |
 | `md:*` | — | — | reserved namespace for Mass Download (§7.3) |
 
 Deleted: `loadScripts`, `get_status`, `resolve_cache`, `cfg_del` (replaced by import `replace` mode), and the `get_file` of Video.js.
@@ -292,7 +292,7 @@ a unit test checks this.
 | `grants`, `grantUrls` | array<`{op,url}`|`{op:";",txt}`> | plain strings only. Never RegExp objects (mod `#76`) |
 | `sieve` | object | rule name → rule. Unchanged rule format |
 | `sieveBase` | object | last applied upstream snapshot (bundled or remote), used as the merge base (N8). Full rules, not hashes, so conflicts can show a 3-way diff |
-| `sieveBackup` | object\|null | `sieve` as it was before the last apply or import (one level, for `sieve_undo`). Added in W2-D; absent = `null` |
+| `sieveBackup` | object\|null | One-level undo envelope written by a `sieve_apply` (C2 file import or C3) or a C1 merge that changes `sieve`. Settings import (N2) and the options sieve editor do not write it: `{ sieve, sieveBase, sieveMeta, sieveUpdate:{lastApplied, etag, lastModified, conflicts} }`. That is the whole sieve state before the write, so Undo also restores the merge base and the metadata, and the same file previews as "updated" again. `sieve_undo` also accepts the legacy W2 form, a flat rule map (restores `sieve` only). Not written when the merge leaves `sieve` unchanged (§4 `sieve_apply`). Added in W2-D (envelope since Q38/F31); absent = `null` |
 | `sieveMeta` | object | `{ source:"bundled"|"remote"|"file", date, sha256, upstreamCommit?, appliedAt }` of the snapshot in `sieveBase`. Added in W2-D |
 | `sieveUpdate` | object | `{ lastCheck, lastApplied, etag, lastModified, available, conflicts:[names] }` (replaces `sieveUpdateLast`/`Next`) |
 | `saveRules` | array<`{host, dir}`> | per-site folder templates (N5) |
@@ -329,8 +329,8 @@ Rules:
    its own cookie jar. This fixes the private and container cookie leak (mod `#50`, Bugzilla 1833842). It times out after 20 s and caps the body at 8 MiB.
 5. **Index (N12):** `find()` evaluates only `sieveIndex.candidates()` for the hovered URL's host. Results must be identical to a full scan (T-U7).
 6. **Update (N8):** a check never modifies `sieve`. Apply means `sieveMerge.merge({base: sieveBase, local: sieve, remote})` (§6.8), then
-   `sieveValidate` (§6.9), then a preview, then the user's choices, then one patch that writes `sieveBackup`, `sieve`, `sieveBase` and
-   `sieveMeta`. Sources and policy are in §6.7. Evidence for §6.7–§6.10: `docs/research/sieve.md` (§3, §4) and its prototypes in
+   `sieveValidate` (§6.9), then a preview, then the user's choices, then one patch that writes `sieve`, `sieveBase`,
+   `sieveMeta` and (only when `sieve` changes) `sieveBackup`. Sources and policy are in §6.7. Evidence for §6.7–§6.10: `docs/research/sieve.md` (§3, §4) and its prototypes in
    `docs/research/sieve-tools/` (reference only; production code lives in `src/shared/**` and `scripts/**`).
 
 `D31` (W2-A) covers the async-transform defects found in `sieve.md` §1.4: the trigger becomes an acorn check for an `.open()` whose
@@ -349,7 +349,7 @@ and Reborn are listed with remote updates; that is precedent, not permission.)
 
 | Channel | What it is | Policy status | Default |
 |---|---|---|---|
-| **C1 Bundled** | `src/data/sieve.json`, built by §6.10 and reviewed with each release. On `runtime.onInstalled` with `reason:"update"`, if the bundled `sieve-meta.json` `sha256` differs from `sieveMeta.sha256` and its `date` is not older than `sieveMeta.date` (a newer remote snapshot is never downgraded), the background merges it into the user's sieve (§6.8, after the `ready` gate). Non-conflicting changes apply without a prompt (this is reviewed add-on code), with `sieveBackup` written first. Conflicts keep the local rule and are stored as `sieveUpdate.conflicts` (names); the options page shows a banner that opens the preview, and the toolbar title mentions them. The badge `!` stays reserved for the `ready` failure | Compliant | **On** (always) |
+| **C1 Bundled** | `src/data/sieve.json`, built by §6.10 and reviewed with each release. On `runtime.onInstalled` with `reason:"update"`, if the bundled `sieve-meta.json` `sha256` differs from `sieveMeta.sha256` and its `date` is not older than `sieveMeta.date` (a newer remote snapshot is never downgraded), the background merges it into the user's sieve (§6.8, after the `ready` gate). Non-conflicting changes apply without a prompt (this is reviewed add-on code), and the same patch writes `sieveBackup` if `sieve` changes (§5). Conflicts keep the local rule and are stored as `sieveUpdate.conflicts` (names); the options page shows a banner that opens the preview, and the toolbar title mentions them. The badge `!` stays reserved for the `ready` failure | Compliant | **On** (always) |
 | **C2 Local file or text** | Options → Sieve → Import. The user picks a file or pastes JSON. Same preview, validation and merge as C3 | Compliant: user-provided, not fetched by the add-on (the same as editing a rule in the editor) | Available |
 | **C3 Remote feed** | Fetch of `tls.sieveRepository` (default `kuzn123/Imagus-Sieve-RuBoard` `update.txt`, jsDelivr mirror on HTTP 429, 5xx or timeout). Checks only notify; Apply always goes through the preview | **Not compliant** for any signed build when the feed contains JS | **Off**: code isolated in `src/background/sieve-remote.mjs`, consent required |
 
@@ -428,6 +428,10 @@ Running it twice gives the same `sha256`. Renamed rules (including the two homog
 `sieve-meta.json`; `sieveMerge.merge({…, renames})` renames them in B and L before comparing, so a rename is one update, not a removal
 plus an addition. The licence of the upstream repository is unknown (no LICENSE file); `sieve/upstream.json` records the source and the
 build keeps rule `note` attributions (see U3).
+The ReDoS gate uses the production analyzer `sieveValidate.analyzeRegex`, which excludes disjoint delimiter-led repetitions
+such as `(?:[^/?&]+[?&])*`. On the pinned snapshot it flags exactly the four patched rules (`EyeCandy`, `Medium`, `VK`,
+`[Cloudinary]`), so `redos-baseline.json` is empty today. The higher counts in `docs/research/sieve.md` come from the research
+prototype, which lacks that exclusion (erratum §4.5 there, verifier F16).
 
 ## 7. Feature catalogue and acceptance criteria
 
@@ -547,6 +551,7 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
   | `KEY_FIREFOX_UNSUPPORTED_BY_MIN_VERSION` (1) | removed by M1-A (`strict_min_version` 140) |
   | `UNSUPPORTED_API` in `background/service.js` (3: `userScripts`, Chrome-only `downloads.onDeterminingFilename`) | removed by M1-A |
   | `UNSAFE_VAR_ASSIGNMENT` in `options/options.js` (6) | tolerated until W1-C, which removes them (DOM building instead of `innerHTML`) |
+  | `MANIFEST_CSP` in `manifest.json` (max 1), only while `content_security_policy` is exactly `script-src 'self'; object-src 'self'; worker-src 'self' blob:` | permanent from W4-A. `blob:` workers are needed by the transmuxer of the vendored Video.js HTTP streaming code in the extension-origin player frame (`docs/spikes/S1-video-iframe.md` §2 finding 2, §3.1). No remote script and no `unsafe-eval`. Any other CSP value fails |
 
   Any other warning fails review. The Test package automates this as T-U13 (it runs `web-ext lint --output json` and compares with the table).
 - **Unit (Node `--test`, `tests/unit/**`):** a `loadShared(name)` helper evaluates `src/shared/*.js` in `node:vm` with an empty
@@ -573,7 +578,7 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
 | Upstream sieve breaks or is compromised | Pinned snapshot, validator-gated build, review of the diff at each release; C3 never applies without preview |
 | The content split changes behavior | The split is mechanical first, with no logic edits in the same commit series. The e2e suite runs after each move. Fixes land afterwards as separate commits |
 | Sieve rules depend on undocumented `PVI` internals | T-U5 static contract test. `BAIM.pvi` keeps every Reborn field name |
-| Page CSP blocks Video.js workers (`D15`) | Spike S1 (`docs/spikes/S1-video-iframe.md`). The Firefox 161 probe showed that an extension frame loads under `frame-src 'none'`/`default-src 'none'`, and that `blob:` workers run in it once the manifest CSP has `worker-src 'self' blob:`. The frame is used only when a per-document worker probe fails. Every HLS/DASH path shows a localized error within 5 s. Open: headless VHS playback stalls even without CSP, so the K2 HLS fixture must first play in the harness |
+| Page CSP blocks Video.js workers (`D15`) | Spike S1 (`docs/spikes/S1-video-iframe.md`). The Firefox 161 probe showed that an extension frame loads under `frame-src 'none'`/`default-src 'none'`, and that `blob:` workers run in it once the manifest CSP has `worker-src 'self' blob:`. The frame is used only when a per-document worker probe fails. Every HLS/DASH path shows a localized error within 5 s. The vendored Video.js calls the content-script-only `cloneInto`, so the frame defines a same-realm identity adapter. With it, HLS plays in the frame in headless Firefox 161 within about 1.2 s even under `default-src 'none'` |
 | Total Cookie Protection affects in-page resolve for private and container tabs | Used only in those modes, with fallback to a background fetch with `credentials:"omit"`, and a toast on failure |
 | Performance regressions from many content files | 25 small classic scripts in the shared sandbox cost about the same as one. Measure the time to first `hello` in e2e (budget < 150 ms over the baseline) |
 

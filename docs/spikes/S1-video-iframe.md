@@ -18,12 +18,12 @@ fixture: H.264 baseline plus AAC, three 2 s MPEG-TS segments made with ffmpeg, s
 were two add-on variants: (A) the default MV2 extension CSP, and (B)
 `"content_security_policy": "script-src 'self'; object-src 'self'; worker-src 'self' blob:"`.
 
-| Page CSP | Frame loads | `blob:` worker in frame, A / B | File worker in frame | MSE `avc1` | Cross-origin fetch from frame |
-|---|---|---|---|---|---|
-| none | yes | blocked (`worker-src` violation) / **ok** | ok | true | 200 |
-| `worker-src 'none'` | yes | blocked / **ok** | ok | true | 200 |
-| `frame-src 'none'; worker-src 'none'` | **yes** | blocked / **ok** | ok | true | 200 |
-| `default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'` | **yes** | blocked / **ok** | ok | true | 200 |
+| Page CSP | Frame loads | `blob:` worker in frame, A / B | File worker in frame | MSE `avc1` | Cross-origin fetch from frame | HLS plays in frame (B + `cloneInto` adapter, finding 4) |
+|---|---|---|---|---|---|---|
+| none | yes | blocked (`worker-src` violation) / **ok** | ok | true | 200 | **yes**, `currentTime` 1.12 at about 1.2 s |
+| `worker-src 'none'` | yes | blocked / **ok** | ok | true | 200 | **yes**, about 1.2 s |
+| `frame-src 'none'; worker-src 'none'` | **yes** | blocked / **ok** | ok | true | 200 | not rerun (same frame result) |
+| `default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'` | **yes** | blocked / **ok** | ok | true | 200 | **yes**, about 1.2 s |
 
 Findings:
 1. **Page CSP does not block the frame.** A `moz-extension:` frame inserted by a content script loads even under
@@ -34,14 +34,16 @@ Findings:
 3. **In content, a `blob:` worker blocked by page CSP does not throw.** `new Worker(blob:)` constructs, and the failure
    arrives later as an `error` event. Detection must therefore wait for the event (or a `securitypolicyviolation`); a
    `try/catch` is not enough.
-4. **End-to-end playback is not proven.** In every variant, VHS fetched the playlist and the first segment and then stayed
-   in `WAITING` with `readyState 0` and nothing buffered. The **control** run behaves the same way: the same Video.js and
-   fixture on a plain page with no CSP and no add-on (`blob:` worker ok). So this is a property of the headless test
-   environment or of the fixture, not of the frame approach. W4-A must first make the K2 HLS fixture play in the harness
-   (W3-E, K2 row) before the strict-CSP acceptance can be automated. Candidates to try, in order:
-   - fMP4 segments (`-hls_segment_type fmp4`).
-   - `videojs.log.level("debug")` to see where the segment loader stops.
-   - A headful run (Xvfb) to rule out headless MSE.
+4. **The vendored Video.js calls `cloneInto`, which exists only in content scripts.** The first probe run stalled in
+   every variant: VHS fetched the playlist and the first segment, then stayed in `WAITING` with `readyState 0`. A control
+   on a plain page stalled the same way. The first version of this document blamed the headless environment, and that
+   was wrong. @player found the cause (board #319): `lib/videojs_mod.js:55537` calls `cloneInto(...)` on Firefox for the
+   transmuxer's reply. `cloneInto` is a Firefox **content-script-only** global, so the call throws
+   `ReferenceError: cloneInto is not defined` in an extension page, and in a page script too (which explains the
+   control). Rerun on 2026-12-07 with `globalThis.cloneInto ??= value => value;` defined in the player frame before
+   playback: in variant B, HLS played in headless Firefox 161 within about 1.2 s on every page CSP tested. Variant A
+   still stalls, **silently** (no `error` event), which is one more reason for the 5 s limit in §3.4. The in-page path
+   (content sandbox, K2) has the real `cloneInto` and is not affected.
 
 ## 3. Decision
 
@@ -55,8 +57,12 @@ Video.js, so hover, keys and wheel keep working exactly as now.
   by an extension page and do not need to be listed. W4-A must confirm this; if the frame fails, list the scripts as well.
 - Manifest: `"content_security_policy": "script-src 'self'; object-src 'self'; worker-src 'self' blob:"`. The only
   relaxation is `blob:` workers created by bundled code. There is no remote script and no `unsafe-eval`, so it stays
-  within AMO policy §4. W4-A runs `web-ext lint`, and any new warning goes into the SPEC §9 allow-list with a reason.
+  within AMO policy §4. W4-A runs `web-ext lint`. It reports exactly one new `MANIFEST_CSP` warning, which is now in the SPEC §9 allow-list
+  for this exact CSP string (T-U13).
 - `src/background/player.mjs` pairs and relays ports (§3.2).
+- `player.js` defines a same-realm identity adapter, `globalThis.cloneInto ??= value => value`, before Video.js starts
+  playback. The frame and its typed arrays share one realm, so no cloning is needed. The vendored file stays untouched
+  (§2 finding 4).
 
 ### 3.2 Channel (page-proof)
 
@@ -112,9 +118,8 @@ lands.
 
 1. **E2E.** On the HLS fixture page with `worker-src 'none'`, and on the one with `default-src 'none'`, hovering the
    `.m3u8` link starts playback in the frame player. Pass means `currentTime > 0.5` within 5 s, reported through the host
-   port. If the harness cannot play the HLS fixture at all (§2 finding 4), the automated pass criterion becomes "frame
-   loaded, port paired, transmuxer worker started, no error within 5 s", and the playback check moves to
-   `docs/MANUAL-TEST.md` (Steam store trailer).
+   port. Headless Firefox 161 plays the fixture in the frame once the `cloneInto` adapter is in place (§2 finding 4), so
+   this stays an automated check. `docs/MANUAL-TEST.md` adds one real-site row (Steam store trailer).
 2. **E2E.** With the frame player disabled by a test-only build flag, the same page shows the localized error within 5 s
    and no spinner is visible afterwards.
 3. **E2E.** On a page without CSP, HLS still plays in-page (K2 unchanged) and no `player/player.html` frame is created.
