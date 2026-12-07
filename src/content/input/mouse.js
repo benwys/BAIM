@@ -436,7 +436,11 @@
                 return;
             }
 
-            if (e.target?.clientWidth > runtime.state.topWinW * 0.8 && e.target?.clientHeight > runtime.state.topWinH * 0.8 && !e.target.shadowRoot) return;
+            if (trg.clientWidth > runtime.state.topWinW * 0.8 &&
+                trg.clientHeight > runtime.state.topWinH * 0.8 && !trg.shadowRoot) {
+                if (PVI.fireHide) PVI.hide(e);
+                return;
+            }
             if (trg.IMGS_album && !Array.isArray(PVI.stack[trg.IMGS_album])) PVI.resetNode(trg);
             if (trg.IMGS_c && trg.IMGS_c !== true) {
                 cache = trg.IMGS_c;
