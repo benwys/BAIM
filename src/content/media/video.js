@@ -80,8 +80,7 @@
 
     function beginVideoHover() {
         if (stream && stream.target !== PVI.TRG) endStream();
-        const delay = Math.max(0, Number(runtime.cfg.current.hz.delay) || 0);
-        hoverLoad = { target: PVI.TRG, started: performance.now() - delay };
+        hoverLoad = { target: PVI.TRG, started: performance.now() };
     }
 
     function beginStream(src, type, hoverStarted) {
