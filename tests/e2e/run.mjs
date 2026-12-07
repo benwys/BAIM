@@ -1976,7 +1976,7 @@ if (!freshProfile) {
     await t.test('N6: video remembered volume, speed keys (1.25x), loop, wheel volume, and Picture-in-Picture', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys']);
       await patchPrefs(browser, optionsUrl, {
-        hz: { ...prev.hz, videoRememberVolume: true, wheelVolume: true, mediaVolume: 0.8 },
+        hz: { ...prev.hz, videoRememberVolume: true, wheelVolume: true, mediaVolume: 80 },
         keys: { ...prev.keys, pip: 'Alt+Shift+P', videoLoop: 'Alt+Shift+V' },
       });
       try {
@@ -2084,7 +2084,7 @@ if (!freshProfile) {
     await t.test('N7: album neighbour preload and 1s slideshow advancing 3 items in <= 3.5s', baimFeatureOptions, async st => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       await patchPrefs(browser, optionsUrl, {
-        hz: { ...prev.hz, slideshowSec: 1, preloadAlbum: 1 },
+        hz: { ...prev.hz, slideshowSec: 1, preloadAlbum: 1, pileCycle: true },
       });
       try {
         await openFixture(page, `${fixtures.origin}/w3-features.html`);
@@ -2422,11 +2422,9 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('MD4: progress page shows accurate counters, incremental DOM rows, and makes zero media requests while idle', baimFeatureOptions, async st => {
-      if (!existsSync(join(directory, 'options', 'mass-download-progress.html'))) {
-        st.todo('W4-B: src/options/mass-download-progress.html not landed yet');
-        return;
-      }
+    await t.test('MD4: progress page shows accurate counters, incremental DOM rows, and makes zero media requests while idle', baimFeatureOptions, async () => {
+      assert.equal(existsSync(join(directory, 'options', 'mass-download-progress.html')), true,
+        'MD4: src/options/mass-download-progress.html must exist.');
       const prog = await browser.newPage();
       prog.setDefaultTimeout(timeout);
       try {

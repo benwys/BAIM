@@ -44,10 +44,7 @@ function makeMockPort(name, sender) {
 }
 
 async function loadPlayerModule(t) {
-  if (!existsSync(PLAYER_BG_PATH)) {
-    t.todo('W4-A: src/background/player.mjs not landed yet');
-    return null;
-  }
+  assert.equal(existsSync(PLAYER_BG_PATH), true, 'src/background/player.mjs must exist.');
   const origBrowser = globalThis.browser;
   globalThis.browser = {
     runtime: {
@@ -60,17 +57,14 @@ async function loadPlayerModule(t) {
   });
 
   const mod = await import(`${pathToFileURL(PLAYER_BG_PATH).href}?v=${Date.now()}-${Math.random()}`);
-  if (typeof mod.openPlayer !== 'function' || typeof mod.onPlayerConnect !== 'function') {
-    t.todo('W4-A: src/background/player.mjs missing openPlayer/onPlayerConnect');
-    return null;
-  }
+  assert.equal(typeof mod.openPlayer, 'function', 'player.mjs must export openPlayer.');
+  assert.equal(typeof mod.onPlayerConnect, 'function', 'player.mjs must export onPlayerConnect.');
   return mod;
 }
 
 describe('S1 §4.4: background/player.mjs token pairing and port relay (W4-A)', () => {
   test('openPlayer issues 32-hex token; onPlayerConnect enforces tab/frame/URL/single-use and relays messages', async t => {
     const mod = await loadPlayerModule(t);
-    if (!mod) return;
 
     const payload = {
       src: 'http://127.0.0.1:12345/hls/clip.m3u8',
@@ -83,10 +77,7 @@ describe('S1 §4.4: background/player.mjs token pairing and port relay (W4-A)', 
     };
     const hostSender = { tab: { id: 7 }, frameId: 0 };
     const opened = await mod.openPlayer(payload, hostSender);
-    if (!opened?.token) {
-      t.todo(`W4-A: openPlayer stub rejected request (${JSON.stringify(opened)}) — relay pending Phase 1 batch 2`);
-      return;
-    }
+    assert(opened?.token, `S1 §4.4: openPlayer must return { token }, got ${JSON.stringify(opened)}`);
 
     const { token } = opened;
     assert.match(token, /^[0-9a-f]{32}$/, `S1 §4.4: Token must be 32 lowercase hex chars, got ${JSON.stringify(token)}`);
