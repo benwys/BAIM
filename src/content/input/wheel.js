@@ -62,18 +62,20 @@
 
         wheeler: function () {},
 
-        onWheel: function (e) {
+        onWheel: function (e, frameControl) {
             if (e.clientX >= runtime.state.winW || e.clientY >= runtime.state.winH || PVI.state < 0) return;
-            const target =
+            const fromPlayerFrame = frameControl !== undefined;
+            const target = fromPlayerFrame ? e.target :
                 PVI.ROOT.shadowRoot.elementsFromPoint?.(e.clientX, e.clientY)?.[0] ||
                 doc.elementsFromPoint(e.clientX, e.clientY)?.[0];
             // const target = getElementsFromPoint(e.clientX, e.clientY)?.[0];
             if (!target) return;
 
-            if (PVI.DIV.contains(target) &&
-                target.closest(".imagus-sidebar, .vjs-control-bar") &&
-                !target.closest(".vjs-progress-control, .vjs-volume-panel")
-            ) {
+            const classes = frameControl?.split(/\s+/) ?? [];
+            const progress = classes.includes("vjs-progress-control") || target.closest(".vjs-progress-control");
+            const volume = classes.includes("vjs-volume-panel") || target.closest(".vjs-volume-panel");
+            const controlBar = classes.includes("vjs-control-bar") || target.closest(".imagus-sidebar, .vjs-control-bar");
+            if (PVI.DIV.contains(target) && controlBar && !progress && !volume) {
                 return;
             }
 
@@ -86,7 +88,7 @@
             if (PVI.isVideo() && (
                     e.ctrlKey ||
                     !PVI.TRG?.IMGS_album && !runtime.cfg.current.hz.scrollVideoWithCtrl && isScroll ||
-                    target.closest(".vjs-progress-control, .vjs-volume-panel")
+                    progress || volume
                 )
             ) {
                 runtime.dom.pdsp(e);
@@ -94,10 +96,12 @@
                     return;
                 }
                 let wheelDown = runtime.cfg.current.hz.invertWheel ? e.deltaY < 0 : e.deltaY > 0;
-                if (target.closest(".vjs-volume-panel")) {
-                    if (runtime.cfg.current.hz.mediaVolOrient === "vertical" && !runtime.cfg.current.hz.invertWheel) wheelDown = !wheelDown;
+                if (volume) {
+                    const vertical = fromPlayerFrame ? classes.includes("vjs-volume-panel-vertical")
+                        : runtime.cfg.current.hz.mediaVolOrient === "vertical";
+                    if (vertical && !runtime.cfg.current.hz.invertWheel) wheelDown = !wheelDown;
                     BAIM.actions.run(wheelDown ? "videoVolumeUp" : "videoVolumeDown", { event: e });
-                } else if (runtime.cfg.current.hz.wheelVolume && !target.closest(".vjs-progress-control")) {
+                } else if (runtime.cfg.current.hz.wheelVolume && !progress) {
                     BAIM.actions.run(wheelDown ? "videoVolumeDown" : "videoVolumeUp", { event: e });
                 } else {
                     BAIM.actions.run(wheelDown ? "videoSeekForward" : "videoSeekBack", { event: e });

@@ -198,7 +198,10 @@
         hz_save: whenPopup(({ event }) => {
             if (!event?.repeat) return runtime.download.download(null, event);
         }),
-        openTab: whenReady(({ event = {} }) => runtime.open.openTab(event)),
+        openTab: ({ event = {} }) => {
+            if (runtime.show.openFailedVideo(event)) return true;
+            return PVI.state === 4 ? runtime.open.openTab(event) : false;
+        },
         hz_copy: whenReady(({ event = {} }) => runtime.clipboard.copyUrls(event)),
         copyCaption: whenReady(({ event = {} }) => runtime.clipboard.copyUrls(event, true)),
         copyImg: whenReady(() => runtime.clipboard.copyImg()),
