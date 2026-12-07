@@ -16,6 +16,8 @@ const routes = {
   '/iframes.html': ['iframes.html', 'text/html; charset=utf-8'],
   '/iframe-inner.html': ['iframe-inner.html', 'text/html; charset=utf-8'],
   '/strict-csp.html': ['strict-csp.html', 'text/html; charset=utf-8'],
+  '/s1-worker-none.html': ['s1-csp-hls.html', 'text/html; charset=utf-8'],
+  '/s1-default-none.html': ['s1-csp-hls.html', 'text/html; charset=utf-8'],
   '/thumb.png': ['thumb.png', 'image/png'],
   '/large.png': ['large.png', 'image/png'],
   '/noext-image': ['large.png', 'image/png'],
@@ -85,8 +87,10 @@ export async function serveFixtures() {
     response.setHeader('Content-Type', type);
     response.setHeader('Cache-Control', 'no-store');
     response.setHeader('Accept-Ranges', 'bytes');
-    if (url.pathname === '/strict-csp.html') {
+    if (url.pathname === '/strict-csp.html' || url.pathname === '/s1-default-none.html') {
       response.setHeader('Content-Security-Policy', strictCsp);
+    } else if (url.pathname === '/s1-worker-none.html') {
+      response.setHeader('Content-Security-Policy', "worker-src 'none'");
     }
 
     // Firefox uses a single byte range when requesting the WebM resource.

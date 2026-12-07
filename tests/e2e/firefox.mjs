@@ -193,6 +193,17 @@ x.send();
 const ct = typeof x.getResponseHeader === 'function' ? (x.getResponseHeader('content-type') || '') : '';
 return isShim && x.status === 200 && ct.includes('text/html') ? '${origin}/large.png' : '';`,
     },
+    _BAIM_E2E_S1_EXT_VJS: {
+      link: `^${host}/s1-ext-vjs$`,
+      url: 'data:,$&',
+      res: `:
+this.TRG.IMGS_ext_data = [
+  '//' + 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360"></svg>',
+  '<imagus-extension type="videojs" url="${origin}/hls/clip.m3u8"></imagus-extension>S1 EXT Video',
+];
+return 'imagus://extension';`,
+      loop: 1,
+    },
     _BAIM_E2E_COMPAT_WRAP: {
       link: `^${host}/compat-wrap$`,
       to: `:

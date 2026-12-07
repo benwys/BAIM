@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { existsSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { test } from 'node:test';
@@ -91,6 +91,11 @@ function inspectPopup() {
     toolbarButtons,
     infoVisible: visible(infoEl),
     infoText: infoEl ? infoEl.textContent.trim() : '',
+    playerFrame: (() => {
+      const frame = popup.querySelector('iframe[src*="player/player.html"]');
+      if (!frame) return null;
+      return { src: frame.getAttribute('src') || '', visible: visible(frame) };
+    })(),
     video: video && {
       url: video.currentSrc,
       width: video.videoWidth,
@@ -126,6 +131,7 @@ function inspectPopup() {
     albumCount: caption?.children[0]?.textContent,
     galleryVisible: visible(gallery),
     gallerySize: gallery?.querySelectorAll('[data-idx]').length,
+    loaderVisible: visible(loader),
     loaderTitle: loader?.title,
   };
 }
@@ -1122,6 +1128,19 @@ if (!freshProfile) {
       await waitForImage(page, fixtures.origin, largeImage,
         'K9 & D34: Switching back from cross-origin to same-origin iframe must show popup in top frame');
 
+      // F34: moving off the thumbnail onto blank same-frame background (50,170) or blank top-page
+      // background (20,300) must hide the iframe-sourced popup, and re-hovering must reopen it.
+      await page.mouse.move(50, 170, { steps: 5 });
+      await waitForPopup(page, 'F34: Moving onto blank same-frame background must hide iframe popup', s => !s.visible);
+      await page.mouse.move(92, 84);
+      await waitForImage(page, fixtures.origin, largeImage,
+        'F34: Hovering iframe thumbnail again after same-frame hide must reopen popup');
+      await page.mouse.move(20, 300, { steps: 5 });
+      await waitForPopup(page, 'F34: Moving onto blank top-page background must hide iframe popup', s => !s.visible);
+      await page.mouse.move(92, 84);
+      await waitForImage(page, fixtures.origin, largeImage,
+        'F34: Hovering iframe thumbnail again after top-page hide must reopen popup');
+
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide after iframe hovers', s => !s.visible);
 
@@ -1805,7 +1824,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after D31 check', s => !s.visible);
     });
 
-    await t.test('F36: untrusted page-script clicks and injected data-action nodes in toolbar have no effect', baimFeatureOptions, async st => {
+    await t.test('F36: untrusted page-script clicks, injected buttons, and tampered data-action in toolbar have no effect', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       try {
         await openFixture(page, `${fixtures.origin}/w2-features.html`);
@@ -1830,21 +1849,45 @@ if (!freshProfile) {
               spoof.click();
               spoof.remove();
             }
+            // Tamper with the real info button's dataset.action to verify WeakMap snapshotting.
+            if (infoTarget) infoTarget.dataset.action = 'toggleScaleUp';
           }
         });
         await delay(250);
 
         const state = await page.evaluate(inspectPopup);
-        const after = await getPrefs(browser, optionsUrl, ['hz']);
-        const infoOpened = Boolean(state.infoVisible);
-        const prefsMutated = after.hz.scaleUp !== prev.hz.scaleUp || after.hz.fullSpace !== prev.hz.fullSpace;
+        const afterSynthetic = await getPrefs(browser, optionsUrl, ['hz']);
+        assert.equal(Boolean(state.infoVisible), false, 'F36: Synthetic untrusted .click() on info button must be ignored.');
+        assert.equal(afterSynthetic.hz.scaleUp, prev.hz.scaleUp, 'F36: Injected [data-action="toggleScaleUp"] must not mutate hz.scaleUp.');
+        assert.equal(afterSynthetic.hz.fullSpace, prev.hz.fullSpace, 'F36: Injected [data-action="hz_fullSpace"] must not mutate hz.fullSpace.');
 
-        if (infoOpened || prefsMutated) {
-          st.todo(`W3-B F36: toolbar still executes untrusted/injected clicks (infoOpened=${infoOpened}, prefsMutated=${prefsMutated})`);
-          return;
-        }
-        assert.equal(infoOpened, false, 'F36: Synthetic untrusted .click() on info button must be ignored.');
-        assert.equal(prefsMutated, false, 'F36: Injected [data-action] click must not mutate prefs.');
+        // A real trusted click on the tampered info button must still run infoToggle without mutating hz.scaleUp.
+        await page.bringToFront();
+        const tbarCenter = await page.evaluate(() => {
+          const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
+          const r = tbar?.getBoundingClientRect();
+          return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+        });
+        await page.mouse.move(tbarCenter.x, tbarCenter.y);
+        await page.waitForFunction(() => {
+          const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
+          return Boolean(tbar && tbar.getBoundingClientRect().width > 100);
+        });
+        const infoBox = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const buttons = Array.from(root?.querySelectorAll('#imagus-toolbar button, #imagus-toolbar [data-action], #imagus-toolbar [role="button"]') || []);
+          const target = buttons.find(el => /info/i.test(`${el.id || ''} ${el.title || ''} ${el.getAttribute('aria-label') || ''}`));
+          if (!target) return null;
+          const r = target.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        assert(infoBox && infoBox.x > 0, 'F36: Real info button should still be located after dataset tamper.');
+        await page.mouse.click(infoBox.x, infoBox.y);
+        await waitForPopup(page, 'F36: Trusted click on tampered info button must still run its original infoToggle action',
+          s => s.infoVisible);
+        const afterTampered = await getPrefs(browser, optionsUrl, ['hz']);
+        assert.equal(afterTampered.hz.scaleUp, prev.hz.scaleUp,
+          'F36: Trusted click on tampered dataset.action must never execute the tampered action.');
       } finally {
         await page.bringToFront();
         await page.keyboard.press('Escape');
@@ -1853,7 +1896,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('K2: local HLS fixture (.m3u8 + .ts) plays on no-CSP page and videojs works cleanly after reinit', baimFeatureOptions, async () => {
+    await t.test('K2 & S1 §4.3: local HLS fixture (.m3u8 + .ts) plays in-page on no-CSP page without player frame and replays after reinit', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       try {
         await openFixture(page, `${fixtures.origin}/w3-features.html`);
@@ -1868,6 +1911,7 @@ if (!freshProfile) {
         );
         assert.equal(playing.video.width, 320);
         assert.equal(playing.video.height, 180);
+        assert.equal(playing.playerFrame, null, 'S1 §4.3: No-CSP page must play HLS in-page without creating player/player.html iframe.');
         assert(fixtures.requests.some(r => r.pathname === '/hls/clip.m3u8'),
           'K2: Expected /hls/clip.m3u8 request in fixture log.');
         assert(fixtures.requests.some(r => r.pathname === '/hls/clip0.ts'),
@@ -1891,6 +1935,7 @@ if (!freshProfile) {
           10_000,
         );
         assert(replayed.video.vjsCount <= 1, `K2: Expected at most 1 Video.js container after reinit, got ${replayed.video.vjsCount}`);
+        assert.equal(replayed.playerFrame, null, 'S1 §4.3: No-CSP replay after reinit must stay in-page.');
         await page.hover('#outside');
         await waitForPopup(page, 'K2: Popup should hide after post-reinit HLS check', s => !s.visible);
       } finally {
@@ -1898,7 +1943,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('N6: video remembered volume, speed keys (1.25x), loop, wheel volume, and Picture-in-Picture', baimFeatureOptions, async st => {
+    await t.test('N6: video remembered volume, speed keys (1.25x), loop, wheel volume, and Picture-in-Picture', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys']);
       await patchPrefs(browser, optionsUrl, {
         hz: { ...prev.hz, videoRememberVolume: true, wheelVolume: true, mediaVolume: 0.8 },
@@ -1914,11 +1959,8 @@ if (!freshProfile) {
         await page.keyboard.press(']');
         await delay(150);
         const afterSpeedUp = await page.evaluate(inspectPopup);
-        if (Math.abs((afterSpeedUp.video?.playbackRate ?? 1) - 1.25) > 0.02) {
-          st.todo(`W3-B: N6 speed key ] gave playbackRate=${afterSpeedUp.video?.playbackRate} (expected 1.25)`);
-          return;
-        }
-        assert(Math.abs(afterSpeedUp.video.playbackRate - 1.25) <= 0.02);
+        assert(Math.abs((afterSpeedUp.video?.playbackRate ?? 1) - 1.25) <= 0.02,
+          `N6: Speed key ] should set playbackRate=1.25, got ${afterSpeedUp.video?.playbackRate}`);
         await page.keyboard.press('\\');
         await delay(150);
         const afterSpeedReset = await page.evaluate(inspectPopup);
@@ -1940,10 +1982,6 @@ if (!freshProfile) {
         await page.hover('#video-link-2');
         const secondVideo = await waitForPopup(page, 'N6: Second WebM video should open',
           s => s.visible && s.video?.visible && s.video.readyState >= 2 && !s.video.error);
-        if (Math.abs(secondVideo.video.volume - 0.3) > 0.05) {
-          st.todo(`W3-B: N6 remembered volume did not persist (got ${secondVideo.video.volume}, expected 0.3)`);
-          return;
-        }
         assert(Math.abs(secondVideo.video.volume - 0.3) <= 0.05,
           `N6: Second video should inherit remembered volume 0.3, got ${secondVideo.video.volume}`);
 
@@ -1958,18 +1996,13 @@ if (!freshProfile) {
         const afterLoop = await page.evaluate(inspectPopup);
         assert.equal(afterLoop.video.loop, !loopBefore, 'N6: videoLoop hotkey must toggle video.loop.');
 
-        // Wheel-to-volume over popup video (hz.wheelVolume=true).
+        // Wheel-to-volume while video popup is active (hz.wheelVolume=true); keep pointer on trigger so hover stays open.
         const volBeforeWheel = afterLoop.video.volume;
-        const vidCenter = {
-          x: afterLoop.popupRect.left + afterLoop.popupRect.width / 2,
-          y: afterLoop.popupRect.top + afterLoop.popupRect.height / 2,
-        };
-        await page.mouse.move(vidCenter.x, vidCenter.y);
         await page.mouse.wheel({ deltaY: -120 });
         await delay(150);
         const afterWheel = await page.evaluate(inspectPopup);
-        assert(afterWheel.video.volume > volBeforeWheel,
-          `N6: Wheel-up with hz.wheelVolume=true should raise volume (${volBeforeWheel} -> ${afterWheel.video.volume})`);
+        assert(afterWheel.visible && afterWheel.video.volume > volBeforeWheel,
+          `N6: Wheel-up with hz.wheelVolume=true should raise volume while popup stays open (${volBeforeWheel} -> ${afterWheel.video?.volume}, visible=${afterWheel.visible})`);
 
         // Picture-in-Picture via keys.pip: either enters PiP and keeps playing on mouse-out, or shows localized toast.
         await page.evaluate(() => {
@@ -1994,10 +2027,8 @@ if (!freshProfile) {
             toast: msgArea?.textContent?.trim() || '',
           };
         });
-        if (!pipCheck.entered && !pipCheck.toast) {
-          st.todo('W3-B: N6 PiP action neither entered PiP nor showed a localized toast');
-          return;
-        }
+        assert(pipCheck.entered || pipCheck.toast.length > 0,
+          `N6: PiP action must either enter Picture-in-Picture or show a localized error toast, got ${JSON.stringify(pipCheck)}`);
         if (pipCheck.entered) {
           await page.hover('#outside');
           await waitForPopup(page, 'N6: Popup chrome should hide on mouse-out while PiP stays active', s => !s.visible);
@@ -2011,8 +2042,6 @@ if (!freshProfile) {
           assert.equal(pipAlive.paused, false, 'N6: Video must keep playing while in PiP after mouse-out.');
           await page.evaluate(() => document.exitPictureInPicture?.().catch(() => {}));
           await delay(200);
-        } else {
-          assert(pipCheck.toast.length > 0, 'N6: Refused PiP must display a localized error toast.');
         }
       } finally {
         await page.evaluate(() => document.exitPictureInPicture?.().catch(() => {})).catch(() => {});
@@ -2186,7 +2215,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after N11 check', s => !s.visible);
     });
 
-    await t.test('N14: hz.reduceMotion=on removes popup transitions and hz.toastMs=0 suppresses toasts', baimFeatureOptions, async st => {
+    await t.test('N14: hz.reduceMotion=on removes popup transitions and hz.toastMs=0 suppresses toasts', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       await patchPrefs(browser, optionsUrl, {
         hz: { ...prev.hz, reduceMotion: 'on', toastMs: 0 },
@@ -2201,6 +2230,7 @@ if (!freshProfile) {
           .split(',')
           .map(d => parseFloat(d.trim()) || 0);
         const noTransition = durations.every(d => d === 0);
+        assert.equal(noTransition, true, `N14: Expected 0s transition with reduceMotion=on, got ${shown.popupTransitionDuration}`);
 
         // Copy URL: clipboard should update, but toastMs=0 must suppress the toast.
         await page.keyboard.down('Control');
@@ -2210,14 +2240,7 @@ if (!freshProfile) {
           clip => clip.text === `${fixtures.origin}/large.png`);
         await delay(200);
         const afterCopy = await page.evaluate(inspectPopup);
-        const toastSuppressed = afterCopy.toast === '';
-
-        if (!noTransition || !toastSuppressed) {
-          st.todo(`W3-B: N14 not landed yet (transitionDuration=${shown.popupTransitionDuration}, toast=${JSON.stringify(afterCopy.toast)})`);
-          return;
-        }
-        assert.equal(noTransition, true, `N14: Expected 0s transition with reduceMotion=on, got ${shown.popupTransitionDuration}`);
-        assert.equal(toastSuppressed, true, `N14: Expected empty toast with toastMs=0, got ${JSON.stringify(afterCopy.toast)}`);
+        assert.equal(afterCopy.toast, '', `N14: Expected empty toast with toastMs=0, got ${JSON.stringify(afterCopy.toast)}`);
 
         await page.hover('#outside');
         await waitForPopup(page, 'Popup should hide after N14 check', s => !s.visible);
@@ -2249,6 +2272,193 @@ if (!freshProfile) {
       }
       assert.deepEqual(startRes, { error: 'md_disabled' });
       assert.equal(probe.matched, true, 'MD1: BAIM.bridge must exist (frozen, 8 methods) with zero md content globals.');
+    });
+
+    await t.test('S1 §4.1 (D15): strict-CSP pages play HLS and [EXT] videojs in extension player frame', baimFeatureOptions, async st => {
+      const videoPath = join(directory, 'content', 'media', 'video.js');
+      const hasPlayerPage = existsSync(join(directory, 'player', 'player.html'));
+      const hasFrameHook = existsSync(videoPath) &&
+        readFileSync(videoPath, 'utf8').includes('VIDEO_FRAME_ENABLED');
+      if (!hasPlayerPage || !hasFrameHook) {
+        st.todo('W4-A Phase 2: extension player frame integration in content/media/video.js not landed yet');
+        return;
+      }
+
+      for (const cspPath of ['/s1-worker-none.html', '/s1-default-none.html']) {
+        await openFixture(page, `${fixtures.origin}${cspPath}`);
+        for (const selector of ['#hls-link', '#ext-vjs-link']) {
+          await page.hover(selector);
+          await waitForPopup(
+            page,
+            `S1 §4.1: ${cspPath} ${selector} should open extension player frame`,
+            s => s.visible && Boolean(s.playerFrame?.visible),
+            5_000,
+          );
+          const deadline = performance.now() + 5_000;
+          let currentTime = 0;
+          while (performance.now() < deadline) {
+            const pFrame = page.frames().find(f => f.url().includes('/player/player.html'));
+            if (pFrame) {
+              currentTime = await pFrame.evaluate(() => {
+                const v = document.querySelector('video');
+                return v ? v.currentTime : 0;
+              }).catch(() => 0);
+              if (currentTime > 0.5) break;
+            }
+            await delay(100);
+          }
+          assert(currentTime > 0.5,
+            `S1 §4.1: Expected currentTime > 0.5 within 5s for ${cspPath} ${selector}, got ${currentTime}`);
+          await page.hover('#outside');
+          await waitForPopup(page, `S1 §4.1: Popup should hide after ${cspPath} ${selector}`, s => !s.visible);
+        }
+      }
+    });
+
+    await t.test('MD3: download all media on page filters out icon and HTML link and downloads 3 images', baimFeatureOptions, async st => {
+      if (!existsSync(join(directory, 'mass-download', 'content-scan.js'))) {
+        st.todo('W4-B: src/mass-download/content-scan.js not landed yet');
+        return;
+      }
+      const prev = await getPrefs(browser, optionsUrl, ['md', 'keys']);
+      assert.equal(prev.keys?.downloadAll ?? '', '', 'MD3: keys.downloadAll must be unbound by default.');
+      await patchPrefs(browser, optionsUrl, {
+        md: {
+          ...prev.md,
+          enabled: true,
+          minImageSize: 500,
+          excludedExtensions: ['ico'],
+          excludedKeywords: ['icon'],
+          showProgressTab: false,
+          delayMs: 0,
+        },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/mass-download.html`);
+        const beforeIds = new Set(await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id))));
+        await page.bringToFront();
+        const activeTabId = await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async url => {
+            const tabs = await window.browser.tabs.query({});
+            return tabs.find(tb => tb.url === url)?.id ?? null;
+          }, `${fixtures.origin}/mass-download.html`));
+        assert(activeTabId, 'MD3: Could not locate active fixture tab ID.');
+
+        const res = await sendBg(browser, optionsUrl, { cmd: 'md:start', tabId: activeTabId });
+        if (res?.error === 'md_disabled' || res === undefined) {
+          st.todo(`W3-A/W4-B: md:start background hook not wired yet (${JSON.stringify(res)})`);
+          return;
+        }
+        const expected = [
+          `${fixtures.origin}/large.png?md=1`,
+          `${fixtures.origin}/album-one.png?md=2`,
+          `${fixtures.origin}/album-two.png?md=3`,
+        ];
+        const deadline = performance.now() + 10_000;
+        let newlyDone = [];
+        while (performance.now() < deadline) {
+          newlyDone = await withOptions(browser, optionsUrl, opt =>
+            opt.evaluate(async () => (await window.browser.downloads.search({}))
+              .map(d => ({ id: d.id, url: d.url, state: d.state, filename: d.filename }))));
+          newlyDone = newlyDone.filter(d => !beforeIds.has(d.id) && d.state === 'complete');
+          if (newlyDone.length >= 3) break;
+          await delay(150);
+        }
+        assert.equal(newlyDone.length, 3,
+          `MD3: Expected exactly 3 downloaded images, got ${JSON.stringify(newlyDone)}`);
+        for (const u of expected) {
+          assert(newlyDone.some(d => d.url === u), `MD3: Missing expected download ${u}`);
+        }
+        assert(!newlyDone.some(d => d.url.includes('favicon.ico') || d.url.includes('index.html')),
+          `MD3: Icon and HTML links must not be downloaded: ${JSON.stringify(newlyDone)}`);
+      } finally {
+        await patchPrefs(browser, optionsUrl, { md: prev.md });
+      }
+    });
+
+    await t.test('MD4: progress page shows accurate counters, incremental DOM rows, and makes zero media requests while idle', baimFeatureOptions, async st => {
+      if (!existsSync(join(directory, 'options', 'mass-download-progress.html'))) {
+        st.todo('W4-B: src/options/mass-download-progress.html not landed yet');
+        return;
+      }
+      const prog = await browser.newPage();
+      prog.setDefaultTimeout(timeout);
+      try {
+        await navigateOptions(prog, browser, `${extensionOrigin}/options/mass-download-progress.html`);
+        await prog.waitForSelector('#md-count-total', { visible: true });
+        const controls = await prog.evaluate(() => ({
+          counters: ['total', 'completed', 'in-progress', 'queued', 'failed', 'skipped', 'canceled']
+            .every(k => Boolean(document.getElementById(`md-count-${k}`))),
+          buttons: ['md-cancel-all', 'md-retry-failed', 'md-clear-completed', 'md-clear-all']
+            .every(id => Boolean(document.getElementById(id))),
+        }));
+        assert.equal(controls.counters, true, 'MD4: Progress page must render all 7 status counters.');
+        assert.equal(controls.buttons, true, 'MD4: Progress page must render all 4 control buttons.');
+
+        fixtures.clearRequests();
+        await delay(1_500);
+        const idleMedia = fixtures.requests.filter(r => /\.(png|jpg|webp|webm|mp4|m3u8|ts)$/i.test(r.pathname));
+        assert.equal(idleMedia.length, 0,
+          `MD4: Progress page must make zero media requests while idle, saw ${JSON.stringify(idleMedia)}`);
+      } finally {
+        await prog.close();
+      }
+    });
+
+    await t.test('MD2: gallery grid Save selected downloads 2 of 3 items in md.saveDir order', baimFeatureOptions, async st => {
+      if (!existsSync(join(directory, 'mass-download', 'content-gallery.js'))) {
+        st.todo('W4-B Batch 2: src/mass-download/content-gallery.js not landed yet');
+        return;
+      }
+      const prev = await getPrefs(browser, optionsUrl, ['md']);
+      await patchPrefs(browser, optionsUrl, {
+        md: { ...prev.md, enabled: true, saveDir: 'md-gal', showProgressTab: false, delayMs: 0 },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/mass-download.html`);
+        const beforeIds = new Set(await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id))));
+        await page.bringToFront();
+        await page.hover('#md-album');
+        await waitForImage(page, fixtures.origin, { ...firstImage, path: '/album-one.png?n7=1' },
+          'MD2: Hovering album should show slide 1');
+        await page.keyboard.press('a');
+        await waitForPopup(page, 'MD2: Gallery grid should open', s => s.galleryVisible && s.gallerySize === 3);
+
+        const clicked = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const boxes = Array.from(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]') || []);
+          if (boxes.length < 3) return false;
+          boxes[0].click();
+          boxes[2].click();
+          const saveSel = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
+          if (!saveSel) return false;
+          saveSel.click();
+          return true;
+        });
+        if (!clicked) {
+          st.todo('W4-B Batch 2: MD2 gallery save controls not yet mounted in #imagus-gallery');
+          return;
+        }
+        const deadline = performance.now() + 10_000;
+        let done = [];
+        while (performance.now() < deadline) {
+          done = await withOptions(browser, optionsUrl, opt =>
+            opt.evaluate(async () => (await window.browser.downloads.search({}))
+              .map(d => ({ id: d.id, url: d.url, state: d.state, filename: d.filename }))));
+          done = done.filter(d => !beforeIds.has(d.id) && d.state === 'complete');
+          if (done.length >= 2) break;
+          await delay(150);
+        }
+        assert.equal(done.length, 2, `MD2: Selecting 2 of 3 items should create 2 downloads, got ${JSON.stringify(done)}`);
+        assert(done.every(d => d.filename.replaceAll('\\', '/').includes('/md-gal/')),
+          `MD2: Downloads should save into md.saveDir (md-gal/), got ${JSON.stringify(done)}`);
+      } finally {
+        await page.keyboard.press('Escape').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after MD2 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { md: prev.md });
+      }
     });
 
     await t.test('no uncaught add-on script errors across options tabs, onboarding, and fixture pages', {
@@ -2407,5 +2617,56 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
       const errors = await getScriptErrors(browser, extensionOrigin);
       assert.equal(errors.length, 0, `Firefox reported uncaught add-on errors in fresh profile:\n${errors.join('\n')}`);
     });
+  });
+}
+
+if (!freshProfile && !explicitExt) {
+  test(`S1 §4.2 (D15): VIDEO_FRAME_ENABLED=false shows localized error within 5s with no stuck spinner at ${directory}`, {
+    timeout: 60_000,
+  }, async t => {
+    const videoFile = join(directory, 'content', 'media', 'video.js');
+    if (!existsSync(videoFile) || !readFileSync(videoFile, 'utf8').includes('const VIDEO_FRAME_ENABLED = true;')) {
+      t.todo('W4-A Phase 2: const VIDEO_FRAME_ENABLED = true; build flag not landed yet');
+      return;
+    }
+
+    const tempExt = await mkdtemp(join(tmpdir(), 'baim-s1-disabled-ext-'));
+    const profile = await mkdtemp(join(tmpdir(), 'baim-s1-disabled-profile-'));
+    const fixtures = await serveFixtures();
+    let browser;
+    try {
+      await cp(directory, tempExt, { recursive: true });
+      const copyVideo = join(tempExt, 'content', 'media', 'video.js');
+      const patched = (await readFile(copyVideo, 'utf8'))
+        .replace('const VIDEO_FRAME_ENABLED = true;', 'const VIDEO_FRAME_ENABLED = false;');
+      await writeFile(copyVideo, patched);
+
+      const ext = await readExtension(tempExt);
+      if (ext.id) ext.uuid = randomUUID();
+      browser = await launchFirefox(profile, ext, fixtures);
+      const installedId = await browser.installExtension(ext.directory);
+      const extOrigin = await getExtensionOrigin(browser, installedId);
+      await closeOnboardingTabs(browser, extOrigin);
+
+      const page = (await browser.pages())[0] ?? await browser.newPage();
+      page.setDefaultTimeout(timeout);
+      await openFixture(page, `${fixtures.origin}/s1-worker-none.html`);
+      await page.hover('#hls-link');
+      const failed = await waitForPopup(
+        page,
+        'S1 §4.2: Disabled player frame must show localized error toast and stop spinner within 5s',
+        s => Boolean(s.toast && s.toast.length > 0 && !s.loaderVisible),
+        5_500,
+      );
+      assert(failed.toast.length > 0);
+      assert.equal(failed.loaderVisible, false, 'S1 §4.2: Spinner must not remain visible after fallback error.');
+      const errors = await getScriptErrors(browser, extOrigin);
+      assert.equal(errors.length, 0, `S1 §4.2: Uncaught errors with frame disabled:\n${errors.join('\n')}`);
+    } finally {
+      await browser?.close();
+      await fixtures.close();
+      await rm(tempExt, { recursive: true, force: true });
+      await rm(profile, { recursive: true, force: true });
+    }
   });
 }
