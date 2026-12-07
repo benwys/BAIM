@@ -5,6 +5,9 @@
  *
  * Usage:
  *   node docs/research/sieve-tools/analyze-forks.mjs [--json] [--sites] [--dead]
+ *
+ * Fork sources are read from `<repo>/other/` (the read-only reference checkouts). Set BAIM_OTHER_DIR to use another
+ * location, for example when running from a git worktree that has no `other/` directory.
  */
 
 import fs from "node:fs";
@@ -15,17 +18,18 @@ import { validateSieve, loadAcornAndTransformer, REBORN_ASYNC_TRIGGER } from "./
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "../../..");
+const OTHER_DIR = path.resolve(process.env.BAIM_OTHER_DIR || path.join(REPO_ROOT, "other"));
 
 const DEFAULT_SOURCES = {
     reborn: path.join(REPO_ROOT, "src/data/sieve.json"),
-    md: "/home/benio/Desktop/Baim/other/imagus-mass-download-mod/src-mv3-overlay-firefox/data/sieve.json",
-    mod: "/home/benio/Desktop/Baim/other/imagus-mod/src/sieve.jsn",
-    orig: "/home/benio/Desktop/Baim/other/imagus-original-mirror/src/sieve.jsn",
+    md: path.join(OTHER_DIR, "imagus-mass-download-mod/src-mv3-overlay-firefox/data/sieve.json"),
+    mod: path.join(OTHER_DIR, "imagus-mod/src/sieve.jsn"),
+    orig: path.join(OTHER_DIR, "imagus-original-mirror/src/sieve.jsn"),
 };
 
 const EXTRA_PACKAGES = {
-    orig_amo: "/home/benio/Desktop/Baim/other/firefox-packages/imagus-original-0.9.8.74/sieve.jsn",
-    mod_amo: "/home/benio/Desktop/Baim/other/firefox-packages/imagus-mod-0.10.15-amo/sieve.jsn",
+    orig_amo: path.join(OTHER_DIR, "firefox-packages/imagus-original-0.9.8.74/sieve.jsn"),
+    mod_amo: path.join(OTHER_DIR, "firefox-packages/imagus-mod-0.10.15-amo/sieve.jsn"),
 };
 
 /**

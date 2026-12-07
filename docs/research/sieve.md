@@ -17,7 +17,7 @@
    - **3 confirmed exponential ReDoS rules** in `src/data/sieve.json` (`[Cloudinary]` `127.6–710.4 ms` on 110 chars; `VK` `62.7 ms` on 70 chars; `Medium` `20.8 ms` on 40 chars) — all **100% missed** by MD's broken `isSafeRegex()` (`service.js:306-315`). Rewriting their quantifiers drops latency to `<0.3 ms` (`129×–31,910×` faster).
    - **`async_transform.js` misses 4 of 77 sync-XHR rules in `res`** (`APNews`, `Discogs_2`, `FACEBOOK_vid`, `ImageBam`) because `content.js:49` forbids parentheses inside `.open(...)` arguments, **never transforms sync XHR in `to`** (`[Google_Images]`), and `async_request.js:29-35` silently swallows network errors instead of throwing like sync XHR.
    - **Cyrillic homographs** in rule names (`TWITCH_Сlips`, `DomСlick.ru` use Cyrillic `С` `U+0421`), breaking Latin search (`clips`, `domclick`).
-   - **32 major rules** (`Reddit`, `Facebook`, `Instagram`, `DuckDuckGo`, `Pixiv`, `4chan`, `TikTok`, `Tumblr`, `ImageBam`, `Bilibili`, etc.) rely on `#*_header` markers + external **Simple Modify Headers (SMH)** rules; BAIM's MV2 `webRequest` can eliminate this external dependency.
+   - **32 major rules** (`Reddit`, `Facebook`, `Instagram`, `DuckDuckGo`, `Pixiv`, `4chan`, `TikTok`, `Tumblr`, `ImageBam`, `Bilibili`, etc.) rely on `#*_header` markers + external **Simple Modify Headers (SMH)** rules; BAIM's MV2 `webRequest` can eliminate this external dependency. *(Not adopted for v1, see the architect note under §4.1 item 4, "Native MV2 `webRequest` header adapter".)*
    - **Runtime global mismatch:** `Displate`, `BHPhotoVideo`, `Postimages|postimg` (and MD's `Danbooru`/`Rule34`) check `platform.firefox` (object in MV2) and `app.name === 'Imagus mod'`; Reborn changed `platform` to a string (`src/common/app.js:7`), making `platform.firefox` always `undefined`.
 3. **Trust & AMO policy conflict (answers `#35` U2/U3):**
    - `tiny.cc/Imagus-sieve` is **dead (HTTP 404 on Google Drive)**; `wvxwxvw/Imagus_sieve_RuBoard` is **archived**. The sole active upstream feed is `kuzn123/Imagus-Sieve-RuBoard/master/update.txt` (single maintainer `u/Kenko2`, bi-monthly on the 1st & 15th, 128 commits, **no license, no signatures, no CI validation**).
@@ -280,6 +280,11 @@ Executing JavaScript inside sieve rules (`411/674` rules, `61%`) fetched from a 
    - **Fix `async_transform` trigger** (`content.js:49`): Replace the brittle regex `/\bXMLHttpRequest\b[\s\S]+\.open\([^(),]+,[^(),]+,/` with an **Acorn AST check** (or broad `/\bXMLHttpRequest\b/` pre-filter + Acorn check for 3rd arg `false`/`0`/`!1` on `.open()`), immediately fixing `APNews`, `Discogs_2`, `FACEBOOK_vid`, and `ImageBam`.
    - **Harden `async_request.js`:** Rethrow network/CORS errors when no `onerror` handler is attached (preserving `try/catch` fallbacks like `[TUMBLR]`), and add `set responseType`, `get responseURL`, `getResponseHeader`, `getAllResponseHeaders`, `onreadystatechange`, `addEventListener`, `overrideMimeType`, and `abort`.
    - **Native MV2 `webRequest` header adapter:** Because BAIM is **Firefox MV2** (`#32`/`#35`), a small optional `webRequest.onBeforeSendHeaders` module can automatically satisfy `Referer`/`Origin`/`Accept` requirements for the **32 SMH-dependent rules** (`PIXIV`, `FACEBOOK`, `INSTAGRAM_*`, `REDDIT_*`, `DuckDuckGo`, `4chan`, `ImageBam`, `TIKTOK`, `TUMBLR`, `BILIBILI`) — eliminating the third-party Simple Modify Headers extension requirement completely!
+     *Architect note (2026-12-07, verifier F16): **not adopted for v1.** SPEC §1.5 requests no `webRequest` permission,
+     and SPEC §7.3 rules out `webRequest`/DNR. Adding a blocking request hook to every page would widen the permission
+     surface and AMO review for 32 rules that work today when users add SMH. BAIM sets `Referer` only where the platform
+     allows it without `webRequest`: `downloads.download({headers})` (N5, MD). Revisit after v1 as an optional
+     permission, if users ask for it.*
    - **Keep MV2 `platform` compatibility:** Expose `platform.firefox = true` (or guard `content.XMLHttpRequest`) and preserve `PVI.CNT.filename` + `BAIM.pvi` (`this`) + `imagus://extension` Video.js interception.
 5. **Reproducible Build Script Design (`scripts/build-sieve.mjs`, modeled on `docs/research/sieve-tools/merge-sieve.mjs`):**
    - Inputs: pinned `upstream/update.txt` (verified by commit SHA + input SHA-256), `sieve/allowlist.json`, `sieve/drop.json`, `sieve/patches.json`.
@@ -352,8 +357,10 @@ Measured on 2026-12-07:
   so `sieve/redos-baseline.json` is `[]`.
 
 The 3 empirically exponential rules in §1 and §3 (`[Cloudinary]`, `VK`, `Medium`) stand. The other prototype flags are
-analyzer false positives. The prototype is reference material only. It no longer runs against the current tree, because
-`src/background/async_transform.js` is now an ES module. It is not part of any gate.
+analyzer false positives. The prototype is reference material only and is not part of any gate. Its loader now strips
+the `export` keywords of `src/background/async_transform.js` (an ES module since W2-A), so it runs against the current tree.
+It counts findings, not rules: 11 high findings in 8 rules on the bundled sieve. `analyze-forks.mjs` reads the fork
+sources from `<repo>/other/` or from `BAIM_OTHER_DIR`.
 
 ---
 

@@ -77,7 +77,12 @@ URL and see or forge window messages. Use `runtime.connect` ports instead, which
    `sender.tab.id` matches the stored tab and the token has not been used yet, and then pairs the two ports. Port
    messages:
    - Player → host: `{ev:"ready"|"loadedmetadata"|"playing"|"timeupdate"(≤4/s)|"volumechange"|"ended"|"error", …}`.
-   - Host → player: `{op:"play"|"pause"|"seek"|"volume"|"rate"|"loop"|"pip"|"dispose"}`.
+   - Host → player: `{op:"play"|"pause"|"seek"|"volume"|"rate"|"loop"|"pip"|"controls"|"dispose"}`. `controls` carries
+     `{value: boolean}` and shows or hides the Video.js control bar, mirroring the in-page `player.controls(bool)` used by
+     the N3 `videoControls` key and N6 hold-to-speed. It is the only display option the host may set (decision on #340).
+     There is no generic `options` pass-through: the frame fixes every other Video.js option itself, and speed stays on `rate`.
+   - Player → host errors name the failed operation: `{ev:"error", op?, code}`, for example
+     `{ev:"error", op:"pip", code:"NotAllowedError"}`. The host maps them to the existing localized toasts.
 
    Either port disconnecting disposes the other side.
 4. Input: in hover mode the frame has `pointer-events:none`, so mouse events still reach the page and the hover engine
@@ -110,6 +115,16 @@ lands.
 
 - Requests from the frame use the extension's principal. The page's `Referer` and first-party cookies are not sent, so
   CDNs that check `Referer` (rare for HLS) still fail. The 5 s error applies to them. No `webRequest`/DNR (SPEC §7.3).
+- **Picture-in-Picture needs user activation inside the frame** (Firefox 161, @player probe #340).
+  `requestPictureInPicture()` runs in the frame's document, and Firefox checks the frame's own transient activation. A
+  trusted key press or click in the frame (full zoom, where the frame has focus and pointer events) round-trips over the
+  port and enters PiP. The same shortcut pressed in the page while the frame lacks focus (hover mode) reaches the frame as
+  a port `pip` op without activation, and fails with `NotAllowedError`. The player reports
+  `{ev:"error", op:"pip", code:"NotAllowedError"}`, playback continues, and the host shows the existing localized PiP
+  failure toast (N6). The BAIM toolbar's PiP button lives in the page's popup, not in the frame, so it fails the same way.
+  The Video.js control bar's own PiP button is inside the frame, so it works whenever the controls are shown. The N6
+  acceptance for the frame path is therefore "PiP via a key pressed in full zoom or the in-frame control bar". From hover
+  mode or the BAIM toolbar, the localized toast is the expected result, never an uncaught error.
 - On a blocked page, `videojs` is not injected into the content sandbox. W4-A must route the `[EXT]`
   `<imagus-extension type="videojs">` items (`content/media/video.js:219`) to the frame player as well. A fixture rule
   covers this case.

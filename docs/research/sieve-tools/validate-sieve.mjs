@@ -51,7 +51,8 @@ export function loadAcornAndTransformer(repoRoot = REPO_ROOT) {
     const acornPath = path.join(repoRoot, "src/lib/acorn.min.js");
     const transformPath = path.join(repoRoot, "src/background/async_transform.js");
     const acornSrc = fs.readFileSync(acornPath, "utf8");
-    const transformSrc = fs.readFileSync(transformPath, "utf8");
+    // async_transform.js is an ES module since W2-A; drop the `export` keywords so it runs as a classic vm script.
+    const transformSrc = fs.readFileSync(transformPath, "utf8").replace(/^export\s+(?=(?:async\s+)?function\b|const\b|let\b|class\b)/gm, "");
 
     const ctx = { globalThis: null, self: null };
     ctx.globalThis = ctx;
