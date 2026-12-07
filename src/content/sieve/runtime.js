@@ -33,20 +33,28 @@
         return compiledResolvers.get(rule);
     }
 
+    async function runForTarget(resolver, request, params) {
+        const previousNode = PVI.node;
+        PVI.node = request.target;
+        try {
+            return await resolver.run.call(PVI, params);
+        } finally {
+            if (request.isActive && PVI.node === request.target) PVI.node = previousNode;
+        }
+    }
+
     function runResolver(resolver, request, params) {
-        if (!resolver.accumulates) {
+        if (!resolver.accumulates && !request.isActive) {
             if (!runtime.resolve.current(request)) return;
-            PVI.node = request.target;
-            return resolver.run.call(PVI, params);
+            return runForTarget(resolver, request, params);
         }
         const run = resolvingAlbum.then(async () => {
             if (!runtime.resolve.current(request)) return;
             const { chain } = request;
             const previous = PVI.res;
-            PVI.node = request.target;
             PVI.res = chain.ruleId === params.rule.id ? chain.accumulator : undefined;
             try {
-                const result = await resolver.run.call(PVI, params);
+                const result = await runForTarget(resolver, request, params);
                 if (typeof result?.loop === "string") {
                     chain.ruleId = params.rule.id;
                     chain.accumulator = PVI.res;
@@ -65,6 +73,32 @@
         return run;
     }
 
+    async function evaluateResolved(reply, request) {
+        const { params } = reply;
+        const rule = runtime.cfg.current?.sieve[params?.rule?.id];
+        if (!rule) return null;
+        let result = reply.m;
+        let noLoop = reply.noloop;
+        if (result === true || params.rule.skip_resolve) {
+            const resolver = await resolverFor(rule, params.rule.id);
+            result = await runResolver(resolver, request, params);
+            if (!runtime.resolve.current(request)) return null;
+            if (!request.isActive && PVI.TRG === request.target && PVI.CNT?.filename) {
+                request.target.IMGS_filename = PVI.CNT.filename;
+            }
+            const extensionUrl = typeof result === "string" ? result : result?.loop;
+            if (request.target.IMGS_ext_data && typeof extensionUrl === "string" &&
+                extensionUrl.trim().toLowerCase() === "imagus://extension") {
+                const item = PVI.parseExtensionItem(request.target.IMGS_ext_data);
+                if (item) {
+                    result = item;
+                    noLoop = true;
+                }
+            }
+        }
+        return { result, rule, noLoop, loopParam: params.rule.loop_param };
+    }
+
     async function applyResolved(reply) {
         const request = PVI.resolving[reply.id];
         if (!request || !runtime.resolve.current(request)) return;
@@ -76,36 +110,20 @@
             return;
         }
 
-        const { params } = reply;
-        const rule = runtime.cfg.current.sieve[params.rule.id];
-        if (!rule) return;
-        let result = reply.m;
-        let noLoop = reply.noloop;
-        if (result === true || params.rule.skip_resolve) {
-            try {
-                const resolver = await resolverFor(rule, params.rule.id);
-                result = await runResolver(resolver, request, params);
-                if (!runtime.resolve.current(request)) return;
-                if (isHovered() && PVI.CNT?.filename) target.IMGS_filename = PVI.CNT.filename;
-            } catch (error) {
-                if (!runtime.resolve.current(request)) return;
-                delete target.IMGS_c_resolved;
-                if (runtime.cfg.current.hz.debugRules) PVI.showMsg(error.message);
-                console.error("[BAIM] Sieve rule failed", params.rule.id, error);
-                if (isHovered()) PVI.show("R_js");
-                return;
-            }
-
-            const extensionUrl = typeof result === "string" ? result : result?.loop;
-            if (target.IMGS_ext_data && typeof extensionUrl === "string" &&
-                extensionUrl.trim().toLowerCase() === "imagus://extension") {
-                const item = PVI.parseExtensionItem(target.IMGS_ext_data);
-                if (item) {
-                    result = item;
-                    noLoop = true;
-                }
-            }
+        let outcome;
+        try {
+            outcome = await evaluateResolved(reply, request);
+        } catch (error) {
+            if (!runtime.resolve.current(request)) return;
+            delete target.IMGS_c_resolved;
+            if (runtime.cfg.current?.hz.debugRules) PVI.showMsg(error.message);
+            console.error("[BAIM] Sieve rule failed", reply.params?.rule?.id, error);
+            if (isHovered()) PVI.show("R_js");
+            return;
         }
+        if (!outcome || !runtime.resolve.current(request)) return;
+        let { result } = outcome;
+        const { rule, noLoop, loopParam } = outcome;
 
         let loop = false;
         let index;
@@ -149,7 +167,7 @@
 
         if (result) {
             if (!noLoop && !target.IMGS_album && typeof result === "string" &&
-                (loop || rule.loop & (params.rule.loop_param === "img" ? 2 : 1))) {
+                (loop || rule.loop & (loopParam === "img" ? 2 : 1))) {
                 result = runtime.resolve.follow(chain, result);
                 if (result === null || result === 1) return;
                 if (!result) {
@@ -183,7 +201,7 @@
         }
     }
 
-    Object.assign(runtime.runtime, { applyResolved });
+    Object.assign(runtime.runtime, { applyResolved, evaluateResolved });
 
     Object.assign(PVI, {
         convertSieveRegexes: function () {

@@ -48,9 +48,14 @@
 
     Object.assign(runtime.find, { checkBG, checkIMG, isUrlIgnored });
 
+    function resolveHover(...args) {
+        return PVI.resolve(...args);
+    }
+
     Object.assign(PVI, {
-        find: function (trg, x, y, srcOnly) {
+        find: function (trg, x, y, srcOnly, captureResolve) {
             const { sieve } = runtime.cfg.current;
+            const resolve = captureResolve || resolveHover;
             var i = 0,
                 n = trg,
                 ret = false,
@@ -65,7 +70,7 @@
                     if (n.nodeType !== 1 || n === doc.body) break;
                     else if (n.localName !== "a" && i < 4) continue;
                 if (!n.href && n.localName === "a") {
-                    if (n.href === "") PVI.listen_attr_changes(n);
+                    if (!captureResolve && n.href === "") PVI.listen_attr_changes(n);
                     break;
                 }
                 n.href ||= "";
@@ -87,7 +92,7 @@
                                 )
                                     imgs = PVI.getImages(tmp_el[i], true);
                             }
-                            if (PVI.TRG) PVI.TRG.IMGS_MEDIA = tmp_el[i];
+                            if (!captureResolve && PVI.TRG) PVI.TRG.IMGS_MEDIA = tmp_el[i];
                             break;
                         }
                     }
@@ -142,7 +147,7 @@
                         if (PVI.toFunction(rule, "url", true) === false) return 1;
                         if (typeof rule.url === "function") PVI.node = trg;
                         ret = rule.url ? URL.replace(rule[tmp_el ? "img" : "link"], rule.url) : URL;
-                        ret = PVI.resolve(
+                        ret = resolve(
                             PVI.httpPrepend(ret || URL, n.href.slice(0, n.href.length - URL.length)),
                             {
                                 id: i,
@@ -209,7 +214,7 @@
                                 if (PVI.toFunction(rule, "url", true) === false) return 1;
                                 if (typeof rule.url === "function") PVI.node = trg;
                                 ret = URL.replace(rule.img, rule.url);
-                                ret = PVI.resolve(
+                                ret = resolve(
                                     PVI.httpPrepend(ret, imgs.slice(0, imgs.length - URL.length)),
                                     { id: i, $: [imgs].concat((URL.match(rule.img) || []).slice(1)), loop_param: "img", skip_resolve: ret === "" },
                                     trg.IMGS_TRG || trg
@@ -219,7 +224,7 @@
                             else if (ret === 2) return false;
                             if (trg.nodeType === 1) {
                                 attrModNode = trg;
-                                if (runtime.cfg.current.hz.history) trg.IMGS_nohistory = true;
+                                if (!captureResolve && runtime.cfg.current.hz.history) trg.IMGS_nohistory = true;
                             }
                             break;
                         }
@@ -234,10 +239,12 @@
             if (rule && rule.loop && typeof ret === "string" && rule.loop & (use_img ? 2 : 1)) {
                 if ((trg.nodeType !== 1 && ret === trg.href) || trg.IMGS_loop_count > 5) return false;
                 rule = ret;
-                ret = PVI.find({ href: ret, IMGS_TRG: trg.IMGS_TRG || trg, IMGS_loop_count: 1 + (trg.IMGS_loop_count || 0) });
+                ret = PVI.find({ href: ret, IMGS_TRG: trg.IMGS_TRG || trg, IMGS_loop_count: 1 + (trg.IMGS_loop_count || 0) },
+                    undefined, undefined, srcOnly, captureResolve);
                 if (ret) ret = Array.isArray(ret) ? ret.concat(rule) : [ret, rule];
                 else if (ret !== null) ret = rule;
             }
+            if (captureResolve) return ret;
             if (tmp_el === true) trg.IMGS_fallback_zoom = n.href;
             if (ret && (typeof ret === "string" || Array.isArray(ret))) {
                 URL = /^https?:\/\//;

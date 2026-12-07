@@ -120,6 +120,7 @@
     }
 
     function current(request) {
+        if (request.isActive) return request.isActive();
         return PVI.state >= 0 && request.list === PVI.resolving && chains.get(request.target) === request.chain &&
             request.gallerySelection === selection(request.target);
     }
@@ -142,7 +143,41 @@
         }
     }
 
-    Object.assign(runtime.resolve, { fetchPage, forgetChain, resetChains, current, follow, gallerySelected });
+    function resolveParams(rule) {
+        let params;
+        if (rule.rule) {
+            params = rule;
+        } else {
+            const { $, ...settings } = rule;
+            params = { ...$, length: $.length, rule: settings };
+        }
+        const res = runtime.cfg.current.sieve[params.rule.id].res;
+        if (typeof res !== "function" && res !== 1) delete params.rule.skip_resolve;
+        return params;
+    }
+
+    function discover(target, source = target) {
+        let pending;
+        const previousNode = PVI.node;
+        const previousHref = PVI.HLP?.getAttribute("href");
+        try {
+            const result = PVI.find(source, undefined, undefined, false, (url, rule) => {
+                url = url.replace(runtime.state.rgxHash, "");
+                const cached = PVI.stack[url];
+                pending = Array.isArray(cached) ? { album: cached } : { url, params: resolveParams(rule) };
+                return null;
+            });
+            return { result, pending };
+        } finally {
+            PVI.node = previousNode;
+            if (PVI.HLP) {
+                if (previousHref === null) PVI.HLP.removeAttribute("href");
+                else if (previousHref !== undefined) PVI.HLP.setAttribute("href", previousHref);
+            }
+        }
+    }
+
+    Object.assign(runtime.resolve, { fetchPage, forgetChain, resetChains, current, follow, gallerySelected, discover });
 
     Object.assign(PVI, {
         resolve: function (URL, rule, trg, nowait) {
@@ -160,21 +195,7 @@
                 : { target: trg, key: URL, ruleId: undefined, accumulator: undefined };
             chains.set(trg, chain);
             const request = { target: trg, chain, gallerySelection: selection(trg), list: PVI.resolving };
-            var params, i;
-            if (rule.rule) {
-                params = rule;
-                rule = params.rule;
-            } else {
-                params = {};
-                i = 0;
-                while (i < rule.$.length) params[i] = rule.$[i++];
-                params.length = rule.$.length;
-                delete rule.$;
-                params.rule = rule;
-            }
-            if (typeof runtime.cfg.current.sieve[rule.id].res !== "function" && runtime.cfg.current.sieve[rule.id].res !== 1) {
-                delete rule.skip_resolve;
-            }
+            const params = resolveParams(rule);
             if (!runtime.cfg.current.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
             if (!PVI.resolve_delay) runtime.lifecycle.cancelTimer(PVI.timers.resolver);
             trg.IMGS_c_resolved = { URL: URL, params: params };
