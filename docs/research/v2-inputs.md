@@ -63,7 +63,7 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 | FT6 | Save HLS/DASH as playable video | Decision | U9 (default: deferred, spike after v2) | L effort, high risk (segments, remux, DRM, memory). Same as L14 |
 | FT7 | Full-zoom placement near the cursor; hover-mode `1`–`5` fit keys | Planned | N18, V2-W3-A | Small and requested in issues and reviews |
 | FT8 | Hi-Res toggle (`Shift+Tab`): feedback and persistence | Planned | N19, V2-W3-B | Small |
-| FT9 | Selectable captions in full zoom; inline size/type badge | Planned | N20, V2-W3-A/B | Small |
+| FT9 | Selectable captions in full zoom; inline size/type badge; long captions clip or cover the image | Planned | N20, V2-W3-A/B | Small. Long captions get a bounded, scrollable box instead of covering the image |
 | FT10 | Album thumbnail filmstrip | Planned | N22, V2-W3-B | Deferred in v1 only for capacity |
 | FT11 | Opt-in local preview history | Deferred | — | Privacy-sensitive new storage (deferred in v1 too); P7 covers browser history |
 | FT12 | RMB long-press opt-out, opt-in drag-to-save, configurable frame step | Planned | N23, V2-W3-A/B | Fixes conflicts with mouse-gesture add-ons |
@@ -80,9 +80,9 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 | UI2 | No unsaved-changes guard; search misses advanced rows and has no empty state; grants not validated before save | Planned | B12, V2-W1-D | Silent loss of edits and invalid grants (D16) |
 | UI3 | Sieve editor: filter chips, inline validation, keyboard reorder; non-CSS style pickers | Planned except the style pickers | N27, V2-W3-C | Style pickers are deferred: `hz.css` covers them, and SPEC §8 keeps the CSS API |
 | UI4 | Options: no breakpoints, no reduced-motion or forced-colors rules; large global files | Planned (CSS); modularity only where touched | N25, V2-W2-C | No framework rewrite (UIN2) |
-| UI5 | Accessibility: headings, tablist, modal focus traps, contrast 4.29:1 and 4.36:1; popup toast and gallery ARIA | Planned | N24, V2-W2-C (options) and V2-W2-B (popup) | WCAG AA. Popup files belong to Feat |
+| UI5 | Accessibility: headings, tablist, modal focus traps, contrast 4.29:1 and 4.36:1; popup toast and gallery ARIA; no `aria-expanded` on sieve editor rows | Planned | N24, V2-W2-C (options) and V2-W2-B (popup) | WCAG AA. Popup files belong to Feat. Sieve rows toggle `.opened` (`SieveUI.js:733`) with no state for assistive tech |
 | UI6 | Onboarding: `hz.deactivate`, import from a fork export, reopen link | Planned | N26, V2-W2-C | Small; settings import already exists |
-| UI7 | i18n: 12 locales at 40.3 %, static `lang`, no `dir`, 12 dead keys, `locales.json` mismatch | Planned (tooling); translations deferred | N28, V2-W2-C | Human translations come in as contributions. No machine fill (UIN1) |
+| UI7 | i18n: 12 locales at 40.3 %, static `lang`, no `dir`, 12 dead keys, `locales.json` mismatch; old Imagus credit for `en` in `locales.json` | Planned (tooling, `en` credit); translations deferred | N28, V2-W2-C | Human translations come in as contributions. No machine fill (UIN1). The `en` entry credits the Imagus author for strings BAIM has since rewritten; other locales keep their translators |
 | UI8 | Release blockers: licence, stale `r/imagus` link, `homepage_url`, icons, release-unused `alarms`, reviewer notes, screenshots | Planned | B14 (link, V2-W1-D), R3 (V2-W2-A), R4 (V2-W4), U5 | Required for the listed AMO release |
 | UIN1 | No machine translations or English copies | Accepted | — | Hides untranslated text |
 | UIN2 | No framework or bundler for Options | Accepted | — | Zero-build reviewable source; SPEC §8 contracts |
