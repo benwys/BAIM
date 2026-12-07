@@ -6,8 +6,8 @@ export const filters = globalThis.BAIM.md.filters;
 
 const DEFAULT_CONTENT_SCRIPTS = Object.freeze([
     "mass-download/keys.js",
+    "mass-download/filters.js",
     "mass-download/content-scan.js",
-    "mass-download/content-gallery.js",
 ]);
 
 const RETRYABLE_ERRORS = new Set([
@@ -160,6 +160,7 @@ export function createEngine(deps = {}) {
         tabId: null,
         startedAt: 0,
         finishedAt: 0,
+        scanStats: null,
     };
 
     let stats = {
@@ -211,7 +212,8 @@ export function createEngine(deps = {}) {
 
     function evictOverflowRows() {
         const limit = clampMaxRecords(currentMdPrefs?.maxProgressRecords);
-        if (rowOrder.length <= limit) return;
+        const evictedIds = [];
+        if (rowOrder.length <= limit) return evictedIds;
         const evictionPriority = { skipped: 0, canceled: 1, completed: 2, failed: 3 };
         while (rowOrder.length > limit) {
             let victimIdx = -1;
@@ -232,7 +234,9 @@ export function createEngine(deps = {}) {
             if (victimIdx === -1) break; // all rows are live
             const [removedId] = rowOrder.splice(victimIdx, 1);
             rowsById.delete(removedId);
+            evictedIds.push(removedId);
         }
+        return evictedIds;
     }
 
     function buildTargetFilename(task, candidateUrl, mdPrefs) {
@@ -331,10 +335,19 @@ export function createEngine(deps = {}) {
             session.active = false;
             session.phase = "done";
             session.finishedAt = nowFn();
+            const snapshotStats = { ...stats };
             emitProgress("md:progressComplete", {
                 sessionId: session.id,
-                stats: { ...stats },
+                stats: snapshotStats,
             });
+            const tabsApi = getTabsApi();
+            if (session.tabId !== null && tabsApi?.sendMessage) {
+                Promise.resolve(tabsApi.sendMessage(session.tabId, {
+                    cmd: "md:sessionComplete",
+                    sessionId: session.id,
+                    stats: snapshotStats,
+                }, { frameId: 0 })).catch(() => {});
+            }
         }
     }
 
@@ -431,7 +444,21 @@ export function createEngine(deps = {}) {
         } catch (err) {
             if (objectUrl) revokeObjectURL(objectUrl);
             activeCount = Math.max(0, activeCount - 1);
-            handleTaskFailure(task, err?.message || "download_failed", { allowTransientRetry: false });
+            if (task.status !== "canceled") {
+                handleTaskFailure(task, err?.message || "download_failed", { allowTransientRetry: false });
+            }
+            pumpQueue();
+            return;
+        }
+
+        if (!session.active || task.status === "canceled") {
+            if (objectUrl) revokeObjectURL(objectUrl);
+            activeCount = Math.max(0, activeCount - 1);
+            await Promise.resolve(downloadsApi.cancel?.(downloadId)).catch(() => {});
+            if (task.status !== "canceled") {
+                transitionStatus(task, "canceled", { reason: "stopped" });
+            }
+            checkSessionComplete();
             pumpQueue();
             return;
         }
@@ -439,19 +466,6 @@ export function createEngine(deps = {}) {
         task.downloadId = downloadId;
         task._objectUrl = objectUrl || null;
         activeByDownloadId.set(downloadId, task);
-
-        if (!session.active) {
-            activeByDownloadId.delete(downloadId);
-            if (task._objectUrl) {
-                revokeObjectURL(task._objectUrl);
-                task._objectUrl = null;
-            }
-            activeCount = Math.max(0, activeCount - 1);
-            await Promise.resolve(downloadsApi.cancel?.(downloadId)).catch(() => {});
-            transitionStatus(task, "canceled", { reason: "stopped" });
-            checkSessionComplete();
-            return;
-        }
 
         // Fast cached downloads can complete before downloads.download resolves.
         if (typeof downloadsApi.search === "function") {
@@ -591,7 +605,7 @@ export function createEngine(deps = {}) {
         return true;
     }
 
-    function ensureSessionStarted(context, mdPrefs, phase = "downloading") {
+    function ensureSessionStarted(context, mdPrefs, phase = "downloading", { reset = false } = {}) {
         currentMdPrefs = mdPrefs;
         if (!session.active) {
             sessionSeq += 1;
@@ -602,20 +616,37 @@ export function createEngine(deps = {}) {
                 tabId: context?.tabId ?? null,
                 startedAt: nowFn(),
                 finishedAt: 0,
+                scanStats: null,
             };
             seenFileKeys.clear();
             breather.reset();
             lastDownloadStartAt = null;
+            if (reset && (rowOrder.length > 0 || stats.total > 0)) {
+                rowsById.clear();
+                rowOrder = [];
+                itemIndex = 0;
+                stats = { total: 0, queued: 0, inProgress: 0, completed: 0, failed: 0, skipped: 0, canceled: 0 };
+                emitProgress("md:progressReset", {
+                    sessionId: session.id,
+                    active: session.active,
+                    phase: session.phase,
+                    stats: { ...stats },
+                    rows: [],
+                });
+            } else {
+                emitStats();
+            }
         } else if (phase === "scanning") {
             session.phase = "scanning";
+            emitStats();
         }
     }
 
-    function enqueueItems(rawItems, context, mdPrefs) {
+    function enqueueItems(rawItems, context, mdPrefs, { reset = false } = {}) {
         if (!Array.isArray(rawItems) || rawItems.length === 0) {
             return { ok: true, enqueued: 0, skipped: 0, duplicates: 0, sessionId: session.id };
         }
-        ensureSessionStarted(context, mdPrefs, session.phase === "scanning" ? "scanning" : "downloading");
+        ensureSessionStarted(context, mdPrefs, session.phase === "scanning" ? "scanning" : "downloading", { reset });
 
         const pageUrl = context?.pageUrl || "";
         const baseReferer = cleanReferer(context?.referer || pageUrl);
@@ -720,8 +751,12 @@ export function createEngine(deps = {}) {
                 skipped += 1;
             }
 
-            evictOverflowRows();
-            emitProgress("md:progressRow", { sessionId: session.id, row: serializeRow(task) });
+            const evictedIds = evictOverflowRows();
+            emitProgress("md:progressRow", {
+                sessionId: session.id,
+                row: serializeRow(task),
+                ...(evictedIds.length > 0 ? { evictedIds } : {}),
+            });
         }
 
         emitStats();
@@ -762,8 +797,8 @@ export function createEngine(deps = {}) {
         return { ok: true };
     }
 
-    async function openProgressTabIfConfigured(mdPrefs) {
-        if (!mdPrefs?.showProgressTab) return;
+    async function openProgressTabIfConfigured(mdPrefs, { focus = false } = {}) {
+        if (!focus && !mdPrefs?.showProgressTab) return;
         const tabsApi = getTabsApi();
         const runtimeApi = getRuntimeApi();
         if (!tabsApi?.create || !runtimeApi?.getURL) return;
@@ -771,13 +806,16 @@ export function createEngine(deps = {}) {
         if (progressTabId !== null) {
             try {
                 await tabsApi.get(progressTabId);
+                if (focus && typeof tabsApi.update === "function") {
+                    await Promise.resolve(tabsApi.update(progressTabId, { active: true })).catch(() => {});
+                }
                 return;
             } catch {
                 progressTabId = null;
             }
         }
         try {
-            const tab = await tabsApi.create({ url, active: false });
+            const tab = await tabsApi.create({ url, active: Boolean(focus) });
             progressTabId = tab?.id ?? null;
         } catch (err) {
             console.warn("[BAIM md] Could not open progress tab:", err);
@@ -826,15 +864,54 @@ export function createEngine(deps = {}) {
         return { ok: true };
     }
 
-    function retryItem(taskId, mdPrefs) {
+    async function cancelItem(taskId, reason = "user_canceled") {
+        const task = rowsById.get(taskId);
+        if (!task) return { error: "not_found", message: "Download item not found" };
+        if (task.status !== "queued" && task.status !== "in_progress") {
+            return { error: "invalid_state", message: `Cannot cancel item in state ${task.status}` };
+        }
+
+        if (task.status === "queued") {
+            const qIdx = queue.indexOf(taskId);
+            if (qIdx >= 0) queue.splice(qIdx, 1);
+            transitionStatus(task, "canceled", { reason });
+            checkSessionComplete();
+            return { ok: true, id: task.id };
+        }
+
+        const downloadId = task.downloadId;
+        if (downloadId !== null && activeByDownloadId.has(downloadId)) {
+            activeByDownloadId.delete(downloadId);
+            activeCount = Math.max(0, activeCount - 1);
+        }
+        if (task._objectUrl) {
+            revokeObjectURL(task._objectUrl);
+            task._objectUrl = null;
+        }
+        task.downloadId = null;
+        transitionStatus(task, "canceled", { reason });
+
+        const downloadsApi = getDownloadsApi();
+        if (downloadId !== null && downloadsApi?.cancel) {
+            await Promise.resolve(downloadsApi.cancel(downloadId)).catch(() => {});
+        }
+        pumpQueue();
+        return { ok: true, id: task.id };
+    }
+
+    function retryItem(taskId, mdPrefs, { skipPump = false } = {}) {
         const task = rowsById.get(taskId);
         if (!task) return { error: "not_found", message: "Download item not found" };
         if (task.status !== "failed" && task.status !== "canceled") {
             return { error: "invalid_state", message: `Cannot retry item in state ${task.status}` };
         }
         currentMdPrefs = mdPrefs || currentMdPrefs;
-        breaker.reset(task.url);
+        for (const cUrl of task.candidates) {
+            breaker.reset(cUrl);
+        }
         breather.noteSuccess();
+        task.candidateIdx = 0;
+        task.url = task.candidates[0];
         task.transientRetries = 0;
         if (!session.active) {
             session.active = true;
@@ -842,8 +919,21 @@ export function createEngine(deps = {}) {
         }
         transitionStatus(task, "queued", { error: null, reason: "manual_retry" });
         queue.push(task.id);
-        pumpQueue();
+        if (!skipPump) pumpQueue();
         return { ok: true, id: task.id };
+    }
+
+    function retryFailed(mdPrefs) {
+        let retried = 0;
+        for (const id of rowOrder) {
+            const task = rowsById.get(id);
+            if (task && (task.status === "failed" || task.status === "canceled")) {
+                const res = retryItem(id, mdPrefs, { skipPump: true });
+                if (res.ok) retried += 1;
+            }
+        }
+        if (retried > 0) pumpQueue();
+        return { ok: true, retried };
     }
 
     function clearRows(all = false) {
@@ -856,7 +946,13 @@ export function createEngine(deps = {}) {
             seenFileKeys.clear();
             itemIndex = 0;
             stats = { total: 0, queued: 0, inProgress: 0, completed: 0, failed: 0, skipped: 0, canceled: 0 };
-            emitProgress("md:progressReset", { sessionId: session.id });
+            emitProgress("md:progressReset", {
+                sessionId: session.id,
+                active: session.active,
+                phase: session.phase,
+                stats: { ...stats },
+                rows: [],
+            });
             return { ok: true };
         }
         const keptOrder = [];
@@ -870,7 +966,13 @@ export function createEngine(deps = {}) {
             }
         }
         rowOrder = keptOrder;
-        emitProgress("md:progressReset", { sessionId: session.id, rows: rowOrder.map((id) => serializeRow(rowsById.get(id))) });
+        emitProgress("md:progressReset", {
+            sessionId: session.id,
+            active: session.active,
+            phase: session.phase,
+            stats: { ...stats },
+            rows: rowOrder.map((id) => serializeRow(rowsById.get(id))),
+        });
         return { ok: true };
     }
 
@@ -905,9 +1007,12 @@ export function createEngine(deps = {}) {
 
         if (cmd === "md:start") {
             const tabsApi = getTabsApi();
-            let targetTab = sender?.tab || null;
-            if (!targetTab && typeof message.tabId === "number" && tabsApi?.get) {
+            let targetTab = null;
+            if (typeof message.tabId === "number" && tabsApi?.get) {
                 try { targetTab = await tabsApi.get(message.tabId); } catch { targetTab = null; }
+            }
+            if (!targetTab && sender?.tab && (!sender.tab.url || /^https?:/i.test(sender.tab.url))) {
+                targetTab = sender.tab;
             }
             if (!targetTab && tabsApi?.query) {
                 const activeTabs = await tabsApi.query({ active: true, currentWindow: true });
@@ -918,13 +1023,19 @@ export function createEngine(deps = {}) {
             const injected = await ensureInjected(targetTab.id);
             if (injected.error) return injected;
 
-            ensureSessionStarted({ tabId: targetTab.id, pageUrl: targetTab.url }, mdPrefs, "scanning");
+            ensureSessionStarted(
+                { tabId: targetTab.id, pageUrl: targetTab.url },
+                mdPrefs,
+                "scanning",
+                { reset: message.reset !== false }
+            );
             await openProgressTabIfConfigured(mdPrefs);
 
             if (!tabsApi?.sendMessage) {
                 if (queue.length === 0 && activeCount === 0) {
                     session.active = false;
                     session.phase = "idle";
+                    emitStats();
                 }
                 return { error: "tabs_api_unavailable" };
             }
@@ -953,10 +1064,20 @@ export function createEngine(deps = {}) {
                 if (queue.length === 0 && activeCount === 0) {
                     session.active = false;
                     session.phase = "idle";
+                    emitStats();
                 }
                 console.warn("[BAIM md] Could not start scan in tab:", targetTab.id, err);
                 return { error: "scan_start_failed", message: err?.message || "Failed to contact page" };
             }
+        }
+
+        if (cmd === "md:ensureInjected") {
+            const tabId = message.tabId ?? sender?.tab?.id ?? null;
+            if (typeof tabId !== "number") {
+                return { error: "no_tab", message: "No target tab for Mass Download injection" };
+            }
+            if (message.force) injectedTabs.delete(tabId);
+            return ensureInjected(tabId);
         }
 
         if (cmd === "md:stop") {
@@ -972,7 +1093,7 @@ export function createEngine(deps = {}) {
                 incognito: message.incognito ?? Boolean(tab.incognito),
                 cookieStoreId: message.cookieStoreId || tab.cookieStoreId || undefined,
             };
-            const res = enqueueItems(message.items, context, mdPrefs);
+            const res = enqueueItems(message.items, context, mdPrefs, { reset: Boolean(message.reset) });
             if (res.enqueued > 0 && message.openProgress !== false) {
                 await openProgressTabIfConfigured(mdPrefs);
             }
@@ -992,6 +1113,9 @@ export function createEngine(deps = {}) {
         }
 
         if (cmd === "md:scanDone") {
+            if (message.scanStats && typeof message.scanStats === "object") {
+                session.scanStats = { ...message.scanStats };
+            }
             if (session.active && session.phase === "scanning") {
                 session.phase = queue.length > 0 || activeCount > 0 ? "downloading" : "done";
                 checkSessionComplete();
@@ -1040,8 +1164,12 @@ export function createEngine(deps = {}) {
                 rowOrder.push(task.id);
                 stats.total += 1;
                 stats.skipped += 1;
-                evictOverflowRows();
-                emitProgress("md:progressRow", { sessionId: session.id, row: serializeRow(task) });
+                const evictedIds = evictOverflowRows();
+                emitProgress("md:progressRow", {
+                    sessionId: session.id,
+                    row: serializeRow(task),
+                    ...(evictedIds.length > 0 ? { evictedIds } : {}),
+                });
             }
             emitStats();
             return { ok: true };
@@ -1055,8 +1183,16 @@ export function createEngine(deps = {}) {
             return getLog();
         }
 
+        if (cmd === "md:cancelItem") {
+            return cancelItem(message.id);
+        }
+
         if (cmd === "md:retryItem") {
             return retryItem(message.id, mdPrefs);
+        }
+
+        if (cmd === "md:retryFailed") {
+            return retryFailed(mdPrefs);
         }
 
         if (cmd === "md:clearCompleted") {
@@ -1072,7 +1208,16 @@ export function createEngine(deps = {}) {
             return getStatus(false);
         }
 
+        if (cmd === "md:openProgress") {
+            await openProgressTabIfConfigured(mdPrefs, { focus: true });
+            return { ok: true };
+        }
+
         return { error: "unknown_md_command", message: `Unsupported Mass Download command: ${cmd}` };
+    }
+
+    function onTabNavigated(tabId) {
+        injectedTabs.delete(tabId);
     }
 
     function onTabRemoved(tabId) {
@@ -1090,6 +1235,7 @@ export function createEngine(deps = {}) {
     return Object.freeze({
         handleMessage,
         onDownloadChange,
+        onTabNavigated,
         onTabRemoved,
         onDisabled,
         ensureInjected,
@@ -1109,6 +1255,10 @@ export function handleMessage(message, sender, prefs) {
 
 export function onDownloadChange(delta) {
     return defaultEngine.onDownloadChange(delta);
+}
+
+export function onTabNavigated(tabId) {
+    return defaultEngine.onTabNavigated(tabId);
 }
 
 export function onTabRemoved(tabId) {

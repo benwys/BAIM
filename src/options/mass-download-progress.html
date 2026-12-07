@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-md-lng="MD_PROG_TITLE">Mass Download Progress</title>
+	<link rel="icon" href="../common/img/icon-18.png">
+	<link rel="stylesheet" href="./mass-download-progress.css">
+	<script src="../shared/ns.js" defer></script>
+	<script src="../shared/messages.js" defer></script>
+	<script src="./theme.js" defer></script>
+	<script src="./mass-download-progress.js" defer></script>
+</head>
+<body>
+	<main class="container">
+		<header class="page-header">
+			<div class="header-main">
+				<img class="brand-icon" src="../common/img/icon-48.png" width="40" height="40" alt="" aria-hidden="true">
+				<div class="header-text">
+					<div class="title-row">
+						<h1 data-md-lng="MD_PROG_TITLE">Mass Download Progress</h1>
+						<span id="md-phase" class="phase-badge" data-phase="idle" role="status" aria-live="polite" data-md-lng="MD_PROG_PHASE_IDLE">Idle</span>
+					</div>
+					<p class="subtitle" data-md-lng="MD_PROG_SUBTITLE">Track, cancel, and retry bulk downloads.</p>
+				</div>
+			</div>
+			<a id="md-open-options" class="btn btn-secondary" href="./options.html#mass-download" data-md-lng="MD_PROG_OPEN_OPTIONS">Mass Download settings</a>
+		</header>
+
+		<section id="md-disabled-banner" class="notice-banner notice-warn" role="alert" hidden>
+			<p data-md-lng="MD_PROG_DISABLED">Mass Download is disabled. Enable it in BAIM Options to use bulk downloads.</p>
+		</section>
+
+		<section id="md-error-banner" class="notice-banner notice-error" role="alert" hidden>
+			<p id="md-error-text"></p>
+		</section>
+
+		<section class="stats-grid" aria-label="Download summary">
+			<div class="stat-card stat-total">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_TOTAL">Total</span>
+				<strong id="md-count-total" class="stat-value" data-stat="total">0</strong>
+			</div>
+			<div class="stat-card stat-completed">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_COMPLETED">Completed</span>
+				<strong id="md-count-completed" class="stat-value" data-stat="completed">0</strong>
+			</div>
+			<div class="stat-card stat-in-progress">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_IN_PROGRESS">In progress</span>
+				<strong id="md-count-in-progress" class="stat-value" data-stat="inProgress">0</strong>
+			</div>
+			<div class="stat-card stat-queued">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_QUEUED">Queued</span>
+				<strong id="md-count-queued" class="stat-value" data-stat="queued">0</strong>
+			</div>
+			<div class="stat-card stat-failed">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_FAILED">Failed</span>
+				<strong id="md-count-failed" class="stat-value" data-stat="failed">0</strong>
+			</div>
+			<div class="stat-card stat-skipped">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_SKIPPED">Skipped</span>
+				<strong id="md-count-skipped" class="stat-value" data-stat="skipped">0</strong>
+			</div>
+			<div class="stat-card stat-canceled">
+				<span class="stat-label" data-md-lng="MD_PROG_STAT_CANCELED">Canceled</span>
+				<strong id="md-count-canceled" class="stat-value" data-stat="canceled">0</strong>
+			</div>
+		</section>
+
+		<section class="controls-bar" aria-label="Session controls">
+			<div class="action-group">
+				<button id="md-cancel-all" type="button" class="btn btn-danger" disabled data-md-lng="MD_PROG_CANCEL_ALL">Cancel all</button>
+				<button id="md-retry-failed" type="button" class="btn btn-primary" disabled data-md-lng="MD_PROG_RETRY_FAILED">Retry failed</button>
+				<button id="md-clear-completed" type="button" class="btn btn-secondary" disabled data-md-lng="MD_PROG_CLEAR_DONE">Clear finished</button>
+				<button id="md-clear-all" type="button" class="btn btn-secondary" disabled data-md-lng="MD_PROG_CLEAR_ALL">Clear all</button>
+				<button id="md-save-log" type="button" class="btn btn-secondary" data-md-lng="MD_PROG_SAVE_LOG">Save log</button>
+			</div>
+			<div class="filter-group" role="group" aria-label="Filter items">
+				<button type="button" class="filter-btn" data-filter="all" aria-pressed="true" data-md-lng="MD_PROG_FILTER_ALL">All</button>
+				<button type="button" class="filter-btn" data-filter="active" aria-pressed="false" data-md-lng="MD_PROG_FILTER_ACTIVE">Active</button>
+				<button type="button" class="filter-btn" data-filter="completed" aria-pressed="false" data-md-lng="MD_PROG_STAT_COMPLETED">Completed</button>
+				<button type="button" class="filter-btn" data-filter="failed" aria-pressed="false" data-md-lng="MD_PROG_STAT_FAILED">Failed</button>
+				<button type="button" class="filter-btn" data-filter="skipped" aria-pressed="false" data-md-lng="MD_PROG_STAT_SKIPPED">Skipped</button>
+				<button type="button" class="filter-btn" data-filter="canceled" aria-pressed="false" data-md-lng="MD_PROG_STAT_CANCELED">Canceled</button>
+			</div>
+		</section>
+
+		<section class="table-card" aria-label="Downloads">
+			<div class="table-wrap">
+				<table id="md-table">
+					<thead>
+						<tr>
+							<th scope="col" class="col-index" data-md-lng="MD_PROG_COL_INDEX">#</th>
+							<th scope="col" class="col-file" data-md-lng="MD_PROG_COL_FILE">File</th>
+							<th scope="col" class="col-status" data-md-lng="MD_PROG_COL_STATUS">Status</th>
+							<th scope="col" class="col-details" data-md-lng="MD_PROG_COL_DETAILS">Details</th>
+							<th scope="col" class="col-actions" data-md-lng="MD_PROG_COL_ACTIONS">Actions</th>
+						</tr>
+					</thead>
+					<tbody id="md-rows"></tbody>
+				</table>
+			</div>
+			<p id="md-empty-state" class="empty-state" data-md-lng="MD_PROG_EMPTY">No downloads in this session yet.</p>
+		</section>
+	</main>
+</body>
+</html>

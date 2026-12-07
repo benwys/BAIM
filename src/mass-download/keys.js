@@ -133,20 +133,46 @@
         return u.port ? `${host}:${u.port}` : host;
     }
 
-    function sortedQueryString(searchParams, filterFn) {
+    function decodeQueryComponent(part) {
+        if (!part) return "";
+        const spaced = part.replace(/\+/g, " ");
+        try {
+            return decodeURIComponent(spaced);
+        } catch {
+            return spaced;
+        }
+    }
+
+    function encodeQueryComponent(str) {
+        return encodeURIComponent(str)
+            .replace(/%20/g, "+")
+            .replace(/[!~'()]/g, (ch) => "%" + ch.charCodeAt(0).toString(16).toUpperCase());
+    }
+
+    function sortedQueryString(rawSearch, filterFn) {
+        if (typeof rawSearch !== "string" || !rawSearch) return "";
+        const qs = rawSearch.startsWith("?") ? rawSearch.slice(1) : rawSearch;
+        if (!qs) return "";
+
+        const rawParts = qs.split("&");
         const pairs = [];
-        for (const [k, v] of searchParams.entries()) {
+        for (let i = 0; i < rawParts.length; i++) {
+            const part = rawParts[i];
+            if (!part) continue;
+            const eq = part.indexOf("=");
+            const k = decodeQueryComponent(eq >= 0 ? part.slice(0, eq) : part);
+            const v = eq >= 0 ? decodeQueryComponent(part.slice(eq + 1)) : "";
             const lk = k.toLowerCase();
             if (filterFn && !filterFn(lk, v)) continue;
             pairs.push([k, v]);
         }
-        pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
         if (pairs.length === 0) return "";
-        const out = new root.URLSearchParams();
+        pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0)));
+        const encoded = new Array(pairs.length);
         for (let i = 0; i < pairs.length; i++) {
-            out.append(pairs[i][0], pairs[i][1]);
+            encoded[i] = `${encodeQueryComponent(pairs[i][0])}=${encodeQueryComponent(pairs[i][1])}`;
         }
-        return out.toString();
+        return encoded.join("&");
     }
 
     function fileKey(rawUrl, baseUrl) {
@@ -185,7 +211,7 @@
         }
         pathname = dir + file;
 
-        const query = sortedQueryString(u.searchParams, (lk) => {
+        const query = sortedQueryString(u.search, (lk) => {
             if (lk.startsWith("utm_")) return false;
             return !STRIP_QUERY_PARAMS.has(lk);
         });
@@ -202,7 +228,7 @@
         if (!u) return "";
 
         const host = u.hostname.toLowerCase() + (u.port ? `:${u.port}` : "");
-        const query = sortedQueryString(u.searchParams, null);
+        const query = sortedQueryString(u.search, null);
         return `${u.protocol}//${host}${u.pathname}${query ? "?" + query : ""}`;
     }
 
@@ -260,8 +286,8 @@
         const pathB = b.pathname.length > 1 && b.pathname.endsWith("/") ? b.pathname.slice(0, -1) : b.pathname;
         if (pathA !== pathB) return false;
 
-        const qA = sortedQueryString(a.searchParams, (lk) => !PAGINATION_PARAMS.has(lk));
-        const qB = sortedQueryString(b.searchParams, (lk) => !PAGINATION_PARAMS.has(lk));
+        const qA = sortedQueryString(a.search, (lk) => !PAGINATION_PARAMS.has(lk));
+        const qB = sortedQueryString(b.search, (lk) => !PAGINATION_PARAMS.has(lk));
         return qA === qB;
     }
 
