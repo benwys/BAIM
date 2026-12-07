@@ -1,5 +1,7 @@
 # BAIM Roadmap
 
+> v1 is complete. The v2 plan is in [ROADMAP-v2.md](ROADMAP-v2.md) (SPEC §11 U5–U11, SPEC §12).
+
 The design and the feature IDs (K, P, M, D, N, T-U) are in [SPEC.md](SPEC.md). Each work package (WP) lists its owner role,
 `owns` globs, dependencies, acceptance criteria and gates. Packages in the same wave have **disjoint** `owns` globs.
 Staffing: **Core** = Codex Sol (engine and refactor), **UI** = Gemini A (options, themes, i18n), **Feat** = Gemini B

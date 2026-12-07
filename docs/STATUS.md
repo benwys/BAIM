@@ -1,5 +1,10 @@
 # BAIM status and resume notes
 
+> **v2 planning (2026-12-07):** the v2 plan is in [ROADMAP-v2.md](ROADMAP-v2.md), accepted by the reviewers
+> (V36–V38). Research dispositions are in [research/v2-inputs.md](research/v2-inputs.md), the v2 IDs in
+> [SPEC.md](SPEC.md) §12, and the new user decisions U5–U11 in SPEC §11. Nothing in v2 is implemented until the user
+> approves the plan.
+
 Checkpoint: 2026-12-07 18:55 CET. The v1 plan (M1, W1–W4 in `docs/ROADMAP.md`) is complete: all 25 ledger tasks are
 accepted, no finding is open, and `main` is the accepted head. The swarm `sw-20261206-113521-4b07` is closed and its
 broker is stopped; worker sessions, worktrees and the ledger are kept for follow-up work.
@@ -35,6 +40,7 @@ remote sieve feed left out of the release build. User decisions U1–U4 still us
 
 From ROADMAP: per-site profiles, a local history of previewed media, the thumbnail strip, generic gallery detection,
 HLS/DASH saving, Firefox for Android, Chrome.
+[ROADMAP-v2.md](ROADMAP-v2.md) and [research/v2-inputs.md](research/v2-inputs.md) give each of these a v2 disposition.
 
 ## Resuming the swarm
 
@@ -47,7 +53,7 @@ $TSWARM limits
 $TSWARM resume
 ```
 
-Then add W5 tasks (`$TSWARM task add ... --owner <name>`), sync the worktrees to `main`
+Then add the v2 wave tasks from `docs/ROADMAP-v2.md` (`$TSWARM task add ... --owner <name>`), sync the worktrees to `main`
 (`$TSWARM sync <name> --discard`), clear stale cooldowns (`$TSWARM cooldown clear <group> --global`) and wake workers
 with a board post. Workers: `core` (Codex C), `player` (Codex A), `verifier` and `architect` (Claude, Opus 5.5 xhigh),
 `ui`/`lib`/`feat`/`test` (Gemini 4 Neon accounts), interim reviewers `rev-gm`/`rev-cx` (paused). Do not use
@@ -56,6 +62,8 @@ with a board post. Workers: `core` (Codex C), `player` (Codex A), `verifier` and
   start another turn at once.
 - After a sync, check that the worker's `HEAD` matches the integration head (`tswarm sync <name> --from
   tswarm/$SW/integration --discard` while the worker is idle); a stale `HEAD` once reverted an integrated fix (F37).
+- After a commit made directly on `main` (such as this file), run `tswarm queue rebase` before workers start;
+  otherwise the queue builds on the older integration head and the next landing conflicts.
 
 ## Trying the add-on
 
