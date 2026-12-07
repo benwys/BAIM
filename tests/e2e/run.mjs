@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import {
   clearClipboard, clickBrowserAction, getBrowserActionBadge, getExtensionOrigin, getScriptErrors,
-  launchFirefox, navigateOptions, readClipboard, readExtension,
+  hasChromeScope, launchFirefox, navigateOptions, readClipboard, readExtension,
 } from './firefox.mjs';
 import { serveFixtures } from './fixtures.mjs';
 
@@ -299,17 +299,37 @@ async function openFixture(page, url) {
     state => state.initialized);
 }
 
+// Poll via evaluate() instead of Puppeteer's waitForFunction() (which invokes new Function()
+// inside the target page and is rejected by strict/extension CSP on Firefox 140 ESR).
+async function waitForCondition(targetPage, fn, options = {}, ...args) {
+  const limit = options?.timeout ?? timeout;
+  const interval = typeof options?.polling === 'number' ? options.polling : 50;
+  const deadline = performance.now() + limit;
+  let lastError;
+  while (performance.now() < deadline) {
+    try {
+      const value = await targetPage.evaluate(fn, ...args);
+      if (value) return value;
+      lastError = null;
+    } catch (error) {
+      lastError = error;
+    }
+    await delay(interval);
+  }
+  if (lastError) throw lastError;
+  throw new Error(`Timed out after ${limit}ms waiting for page condition.`);
+}
+
 async function openOptions(browser, url) {
   const page = await browser.newPage();
   page.setDefaultTimeout(timeout);
   await navigateOptions(page, browser, url);
   try {
-    const result = await page.waitForFunction(() => {
+    await waitForCondition(page, () => {
       const save = document.querySelector('#save_button');
       return location.protocol === 'moz-extension:' && save?.getClientRects().length > 0 &&
         !!document.querySelector('#hz_capWH');
     });
-    await result.dispose();
   } catch (error) {
     throw new Error(`The add-on options page should open with visible Save and caption settings at ${url}.`, {
       cause: error,
@@ -332,10 +352,10 @@ async function setGrantsInOptions(browser, optionsUrl, text) {
       return true;
     }, text);
     if (changed) {
-      await options.waitForFunction(() =>
+      await waitForCondition(options, () =>
         document.querySelector('#save_button')?.classList.contains('alert'));
       await options.click('#save_button');
-      await options.waitForFunction(() =>
+      await waitForCondition(options, () =>
         !document.querySelector('#save_button')?.classList.contains('alert'), { polling: 100 });
     }
   } finally {
@@ -343,11 +363,11 @@ async function setGrantsInOptions(browser, optionsUrl, text) {
   }
 }
 
-async function waitForClipboard(browser, description, predicate, limitMs = timeout) {
+async function waitForClipboard(browser, description, predicate, limitMs = timeout, optionsUrl = undefined) {
   const deadline = performance.now() + limitMs;
   let clip;
   do {
-    clip = await readClipboard(browser);
+    clip = await readClipboard(browser, optionsUrl);
     if (predicate(clip)) return clip;
     await delay(50);
   } while (performance.now() < deadline);
@@ -387,10 +407,10 @@ async function saveOptionsFields(browser, optionsUrl, updates, section = '#setti
       return { previous: prev, changed: didChange };
     }, Object.entries(updates));
     if (changed) {
-      await options.waitForFunction(() =>
+      await waitForCondition(options, () =>
         document.querySelector('#save_button')?.classList.contains('alert'));
       await options.click('#save_button');
-      await options.waitForFunction(() =>
+      await waitForCondition(options, () =>
         !document.querySelector('#save_button')?.classList.contains('alert'), { polling: 100 });
     }
     return previous;
@@ -501,7 +521,7 @@ if (!freshProfile) {
         assert(installed.id, 'Firefox must assign an ID to the installed add-on.');
       }
       installedId = installed.id;
-      const resolvedOrigin = await getExtensionOrigin(browser, installed.id);
+      const resolvedOrigin = await getExtensionOrigin(browser, installed.id, extension.uuid);
       if (extensionOrigin) {
         assert.equal(resolvedOrigin, extensionOrigin, 'Firefox should use the seeded extension UUID.');
       }
@@ -515,9 +535,8 @@ if (!freshProfile) {
         }));
         assert(granted, 'Firefox did not grant userScripts in the temporary profile.');
         try {
-          const result = await options.waitForFunction(async () =>
+          await waitForCondition(options, async () =>
             (await window.browser.userScripts.getScripts()).length > 0);
-          await result.dispose();
         } catch (error) {
           throw new Error('The add-on did not register its Firefox user scripts.', { cause: error });
         }
@@ -621,11 +640,10 @@ if (!freshProfile) {
       const newValue = await options.$eval('#hz_capWH', input => input.checked);
       assert.notEqual(newValue, oldValue, 'Clicking the caption dimensions setting should change it.');
       await options.click('#save_button');
-      const saved = await options.waitForFunction(value =>
+      await waitForCondition(options, value =>
         document.querySelector('#hz_capWH').defChecked === value &&
           !document.querySelector('#save_button').classList.contains('alert'),
       { polling: 100 }, newValue);
-      await saved.dispose();
 
       await options.close();
       const reopened = await openOptions(browser, optionsUrl);
@@ -687,7 +705,7 @@ if (!freshProfile) {
           }
         });
         await options.click('#save_button');
-        await options.waitForFunction(() => {
+        await waitForCondition(options, () => {
           const err = document.querySelector('#options_error[role="alert"]');
           return Boolean(err && getComputedStyle(err).display !== 'none' && err.textContent.trim().length > 0);
         });
@@ -707,11 +725,11 @@ if (!freshProfile) {
             nameEl.dispatchEvent(new Event('input', { bubbles: true }));
           }
         });
-        await options.waitForFunction(() =>
+        await waitForCondition(options, () =>
           document.querySelector('#save_button')?.classList.contains('alert'));
         await options.click('#save_button');
 
-        await options.waitForFunction(() => {
+        await waitForCondition(options, () => {
           const err = document.querySelector('#options_error[role="alert"]');
           return Boolean(err && getComputedStyle(err).display !== 'none' && err.textContent.trim().length > 0);
         });
@@ -842,7 +860,11 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('K7: per-site toolbar toggle disables x.test persistently without affecting yx.test', baimFeatureOptions, async () => {
+    await t.test('K7: per-site toolbar toggle disables x.test persistently without affecting yx.test', baimFeatureOptions, async st => {
+      if (!(await hasChromeScope(browser))) {
+        st.skip('Firefox BiDi lacks moz:scope: chrome required to click browser toolbar UI');
+        return;
+      }
       await setGrantsInOptions(browser, optionsUrl, '');
       try {
         await openFixture(page, 'http://x.test/');
@@ -1058,7 +1080,8 @@ if (!freshProfile) {
       await openFixture(page, `${fixtures.origin}/w1-media.html`);
 
       // Copy URL (K5 & D29) on non-secure HTTP page.
-      await clearClipboard(browser);
+      await clearClipboard(browser, optionsUrl);
+      await page.bringToFront();
       await page.hover('#thumbnail');
       await waitForImage(page, fixtures.origin, largeImage, 'K5: Popup should open before copying URL');
       await page.keyboard.down('Control');
@@ -1067,25 +1090,30 @@ if (!freshProfile) {
       await waitForPopup(page, 'K5: Successful URL copy should display a toast',
         s => Boolean(s.toast && s.toast.length > 0));
       const urlClip = await waitForClipboard(browser, 'K5 & D29: Clipboard should hold the exact image URL',
-        c => c.text === `${fixtures.origin}/large.png`);
+        c => c.text === `${fixtures.origin}/large.png`, timeout, optionsUrl);
       assert.equal(urlClip.text, `${fixtures.origin}/large.png`);
 
+      await page.bringToFront();
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide before cross-origin copy image', s => !s.visible);
 
       // Copy Image of a cross-origin fixture without CORS headers (K5 & D30).
-      await clearClipboard(browser);
+      await clearClipboard(browser, optionsUrl);
+      await page.bringToFront();
       await page.hover('#nocors-thumb');
       await waitForImage(page, 'http://nocors.test', largeImage,
         'D30: Hovering cross-origin no-CORS thumbnail should display image');
       await page.keyboard.press('i');
       await waitForPopup(page, 'K5 & D30: Successful cross-origin image copy should display a toast',
         s => Boolean(s.toast && s.toast.length > 0));
-      const imgClip = await waitForClipboard(browser,
-        'D30: Clipboard should receive PNG bytes for a cross-origin image without CORS headers',
-        c => c.pngMagic && c.pngBytes > 100);
-      assert(imgClip.pngMagic && imgClip.pngBytes > 100);
+      if (await hasChromeScope(browser)) {
+        const imgClip = await waitForClipboard(browser,
+          'D30: Clipboard should receive PNG bytes for a cross-origin image without CORS headers',
+          c => c.pngMagic && c.pngBytes > 100, timeout, optionsUrl);
+        assert(imgClip.pngMagic && imgClip.pngBytes > 100);
+      }
 
+      await page.bringToFront();
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide after K5/D30 check', s => !s.visible);
     });
@@ -1138,7 +1166,7 @@ if (!freshProfile) {
       await page.bringToFront();
       const response = await page.goto(`${fixtures.origin}/iframes.html`);
       assert.equal(response?.status(), 200, 'Firefox must load /iframes.html.');
-      await page.waitForFunction(() => document.querySelectorAll('iframe').length === 2);
+      await waitForCondition(page, () => document.querySelectorAll('iframe').length === 2);
       await delay(300);
 
       // Hover directly inside #same-frame WITHOUT prior top-frame mousemove (D34, default minPopupDistance).
@@ -1306,7 +1334,7 @@ if (!freshProfile) {
           'N2: Exported JSON should include modified grants.');
 
         await options.evaluate(() => document.querySelector('#export_include_sieve').click());
-        await options.waitForFunction(() =>
+        await waitForCondition(options, () =>
           document.querySelector('#exprt_text')?.value.includes('_BAIM_E2E'));
         exportedWithSieve = await options.$eval('#exprt_text', el => el.value);
         assert(JSON.parse(exportedWithSieve).sieve?._BAIM_E2E,
@@ -1316,7 +1344,7 @@ if (!freshProfile) {
         // Factory reset (D32: awaited before UI refresh).
         await options.click('#menu_button');
         await options.click('[data-action="prefs-reset"]');
-        await options.waitForFunction(() =>
+        await waitForCondition(options, () =>
           document.querySelector('#hz_maxW')?.value === '0' &&
           !document.querySelector('textarea[name="grants_"]')?.value.includes('n2-export.invalid/'));
 
@@ -1330,7 +1358,7 @@ if (!freshProfile) {
           area.dispatchEvent(new Event('input', { bubbles: true }));
         }, exportedNoSieve);
         await options.click('#imprt_text');
-        await options.waitForFunction(() =>
+        await waitForCondition(options, () =>
           document.querySelector('#hz_maxW')?.value === '333' &&
           document.querySelector('textarea[name="grants_"]')?.value.includes('n2-export.invalid/'));
 
@@ -1350,7 +1378,7 @@ if (!freshProfile) {
           area.dispatchEvent(new Event('input', { bubbles: true }));
         }, rebornPayload);
         await options.click('#imprt_text');
-        await options.waitForFunction(() => {
+        await waitForCondition(options, () => {
           const notice = document.querySelector('#options_notice');
           return Boolean(notice && getComputedStyle(notice).display !== 'none' && notice.textContent.trim().length > 0);
         });
@@ -1376,7 +1404,7 @@ if (!freshProfile) {
           area.dispatchEvent(new Event('input', { bubbles: true }));
         }, `${fixtures.origin}/sieve-feed.json`);
         await options.click('#imprt_text');
-        await options.waitForFunction(() => {
+        await waitForCondition(options, () => {
           const err = document.querySelector('#options_error[role="alert"]');
           return Boolean(err && getComputedStyle(err).display !== 'none' && err.textContent.trim().length > 0);
         });
@@ -1577,7 +1605,7 @@ if (!freshProfile) {
       assert(tbarCenter && tbarCenter.x > 0 && tbarCenter.y > 0,
         `N4: Expected visible #imagus-toolbar in FZ, got ${JSON.stringify(tbarCenter)}`);
       await page.mouse.move(tbarCenter.x, tbarCenter.y);
-      await page.waitForFunction(() => {
+      await waitForCondition(page, () => {
         const root = document.querySelector('div.imagus')?.shadowRoot;
         const tbar = root?.querySelector('#imagus-toolbar');
         return Boolean(tbar && tbar.getBoundingClientRect().width > 100);
@@ -1899,7 +1927,7 @@ if (!freshProfile) {
           return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
         });
         await page.mouse.move(tbarCenter.x, tbarCenter.y);
-        await page.waitForFunction(() => {
+        await waitForCondition(page, () => {
           const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
           return Boolean(tbar && tbar.getBoundingClientRect().width > 100);
         });
@@ -2154,7 +2182,7 @@ if (!freshProfile) {
           const btn = document.querySelector('#sieve_test_run, #sieve_tester button, [data-role="sieve-tester"] button');
           btn?.click();
         }, albumUrl);
-        await options.waitForFunction(() => {
+        await waitForCondition(options, () => {
           const out = document.querySelector('#sieve_test_output, #sieve_test_results, #sieve_tester .results, [data-role="sieve-tester-output"]');
           return Boolean(out && out.textContent.includes('_BAIM_E2E'));
         });
@@ -2168,7 +2196,7 @@ if (!freshProfile) {
           const btn = document.querySelector('#sieve_test_run, #sieve_tester button, [data-role="sieve-tester"] button');
           btn?.click();
         }, regexUrl);
-        await options.waitForFunction(() => {
+        await waitForCondition(options, () => {
           const out = document.querySelector('#sieve_test_output, #sieve_test_results, #sieve_tester .results, [data-role="sieve-tester-output"]');
           return Boolean(out && out.textContent.includes('_BAIM_E2E_D04_REGEX') && out.textContent.includes('/large.png'));
         });
@@ -2265,7 +2293,8 @@ if (!freshProfile) {
       });
       try {
         await openFixture(page, `${fixtures.origin}/w3-features.html`);
-        await clearClipboard(browser);
+        await clearClipboard(browser, optionsUrl);
+        await page.bringToFront();
         await page.hover('#thumbnail');
         const shown = await waitForImage(page, fixtures.origin, largeImage, 'N14: Popup should open');
 
@@ -2280,7 +2309,8 @@ if (!freshProfile) {
         await page.keyboard.press('c');
         await page.keyboard.up('Control');
         await waitForClipboard(browser, 'N14: Ctrl+C should still copy image URL when toastMs=0',
-          clip => clip.text === `${fixtures.origin}/large.png`);
+          clip => clip.text === `${fixtures.origin}/large.png`, timeout, optionsUrl);
+        await page.bringToFront();
         await delay(200);
         const afterCopy = await page.evaluate(inspectPopup);
         assert.equal(afterCopy.toast, '', `N14: Expected empty toast with toastMs=0, got ${JSON.stringify(afterCopy.toast)}`);
@@ -2310,15 +2340,12 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after MD1 probe', s => !s.visible);
     });
 
-    await t.test('S1 §4.1 (D15): strict-CSP pages play HLS and [EXT] videojs in extension player frame', baimFeatureOptions, async st => {
+    await t.test('S1 §4.1 (D15): strict-CSP pages play HLS and [EXT] videojs in extension player frame', baimFeatureOptions, async () => {
       const videoPath = join(directory, 'content', 'media', 'video.js');
-      const hasPlayerPage = existsSync(join(directory, 'player', 'player.html'));
-      const hasFrameHook = existsSync(videoPath) &&
-        readFileSync(videoPath, 'utf8').includes('VIDEO_FRAME_ENABLED');
-      if (!hasPlayerPage || !hasFrameHook) {
-        st.todo('W4-A Phase 2: extension player frame integration in content/media/video.js not landed yet');
-        return;
-      }
+      assert.equal(existsSync(join(directory, 'player', 'player.html')), true,
+        'S1 §4.1: src/player/player.html must exist.');
+      assert(existsSync(videoPath) && readFileSync(videoPath, 'utf8').includes('VIDEO_FRAME_ENABLED'),
+        'S1 §4.1: content/media/video.js must expose VIDEO_FRAME_ENABLED.');
 
       for (const cspPath of ['/s1-worker-none.html', '/s1-default-none.html']) {
         await openFixture(page, `${fixtures.origin}${cspPath}`);
@@ -2456,7 +2483,7 @@ if (!freshProfile) {
         }, `${fixtures.origin}/mass-download.html`);
         assert(md3TabId, 'MD4: Could not find fixture tab ID.');
         await prog.evaluate(tabId => window.browser.runtime.sendMessage({ cmd: 'md:start', tabId }), md3TabId);
-        await prog.waitForFunction(() =>
+        await waitForCondition(prog, () =>
           document.getElementById('md-count-total')?.textContent.trim() === '3' &&
           document.getElementById('md-count-completed')?.textContent.trim() === '3' &&
           document.querySelectorAll('tr[data-row-id][data-status="completed"]').length === 3,
@@ -2476,7 +2503,7 @@ if (!freshProfile) {
         }, `${fixtures.origin}/md4-retry.html`);
         assert(retryTabId, 'MD4: Could not find md4-retry tab ID.');
         await prog.evaluate(tabId => window.browser.runtime.sendMessage({ cmd: 'md:start', tabId }), retryTabId);
-        await prog.waitForFunction(() =>
+        await waitForCondition(prog, () =>
           document.getElementById('md-count-failed')?.textContent.trim() === '1' &&
           Boolean(document.querySelector('tr[data-row-id][data-status="failed"] button[data-action="retry"]')),
         { timeout: 10_000 });
@@ -2493,7 +2520,7 @@ if (!freshProfile) {
         fixtures.setMdFail(false);
         await activateProgTab();
         await prog.click('tr[data-row-id][data-status="failed"] button[data-action="retry"]');
-        await prog.waitForFunction(rowId => {
+        await waitForCondition(prog, rowId => {
           const row = document.querySelector(`tr[data-row-id="${CSS.escape(rowId)}"]`);
           return Boolean(
             row && row.dataset.status === 'completed' &&
@@ -2533,7 +2560,7 @@ if (!freshProfile) {
           return tabs.find(tb => tb.url === url)?.id ?? null;
         }, `${fixtures.origin}/mass-download.html`);
         await prog.evaluate(tabId => window.browser.runtime.sendMessage({ cmd: 'md:start', tabId }), cancelTabId);
-        await prog.waitForFunction(() =>
+        await waitForCondition(prog, () =>
           document.querySelectorAll('tr[data-row-id][data-status="queued"], tr[data-row-id][data-status="in-progress"]').length >= 1,
         { timeout: 10_000 });
         await prog.evaluate(() => {
@@ -2543,7 +2570,7 @@ if (!freshProfile) {
         });
         await activateProgTab();
         await prog.click('#md-cancel-all');
-        await prog.waitForFunction(() =>
+        await waitForCondition(prog, () =>
           Number(document.getElementById('md-count-canceled')?.textContent.trim() || 0) >= 1 &&
           document.querySelectorAll('tr[data-row-id][data-status="canceled"]').length >= 1,
         { timeout: 10_000 });
@@ -2556,7 +2583,7 @@ if (!freshProfile) {
 
         // 4. Clear all and verify zero media network requests while idle.
         await prog.click('#md-clear-all');
-        await prog.waitForFunction(() =>
+        await waitForCondition(prog, () =>
           document.getElementById('md-count-total')?.textContent.trim() === '0' &&
           document.querySelectorAll('tr[data-row-id]').length === 0,
         { timeout: 5_000 });
@@ -2574,7 +2601,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('MD2: gallery grid Save selected with trusted clicks downloads 2 of 3 items in md.saveDir order', baimFeatureOptions, async () => {
+    await t.test('MD2, F43 & F44: gallery grid ignores untrusted clicks, updates native checkboxes on trusted clicks, and downloads in md.saveDir order', baimFeatureOptions, async () => {
       assert.equal(existsSync(join(directory, 'mass-download', 'content-gallery.js')), true,
         'MD2: src/mass-download/content-gallery.js must exist.');
       const prev = await getPrefs(browser, optionsUrl, ['md']);
@@ -2593,14 +2620,32 @@ if (!freshProfile) {
         await waitForPopup(page, 'MD2: Gallery grid should open', s => s.galleryVisible && s.gallerySize === 3);
 
         // Wait for async first-use content-gallery.js injection to mount 3 checkboxes and the Save selected button (#401).
-        await page.waitForFunction(() => {
+        await waitForCondition(page, () => {
           const root = document.querySelector('div.imagus')?.shadowRoot;
           const boxes = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]');
           const saveSel = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
           return Boolean(boxes && boxes.length === 3 && saveSel);
         });
+        await delay(150);
 
-        // Dispatch real trusted pointer clicks on checkboxes 1 & 3 and Save selected (#414).
+        // F43: untrusted synthetic clicks on checkbox and Save selected must be ignored.
+        const afterUntrusted = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const boxes = Array.from(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]') || []);
+          const saveSel = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
+          boxes[0]?.click();
+          saveSel?.click();
+          return {
+            checked: boxes.map(b => b.checked),
+            saveText: saveSel?.textContent?.trim() || '',
+          };
+        });
+        assert.deepEqual(afterUntrusted.checked, [false, false, false],
+          `F43: Untrusted checkbox click must leave native checked states false, got ${JSON.stringify(afterUntrusted)}`);
+        assert(!/\(1\)/.test(afterUntrusted.saveText),
+          `F43: Untrusted checkbox click must not increment selected count, got ${JSON.stringify(afterUntrusted.saveText)}`);
+
+        // Dispatch real trusted pointer clicks on checkboxes 1 & 3 and verify native .checked (F44) before Save selected (#414).
         for (const idx of [0, 2]) {
           const boxCenter = await page.evaluate(i => {
             const root = document.querySelector('div.imagus')?.shadowRoot;
@@ -2615,6 +2660,13 @@ if (!freshProfile) {
           await page.mouse.click(boxCenter.x, boxCenter.y);
           await delay(80);
         }
+
+        const nativeChecked = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          return Array.from(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]') || [], b => b.checked);
+        });
+        assert.deepEqual(nativeChecked, [true, false, true],
+          `F44: Trusted clicks on checkboxes 1 & 3 must leave native .checked=[true,false,true], got ${JSON.stringify(nativeChecked)}`);
 
         const saveCenter = await page.evaluate(() => {
           const root = document.querySelector('div.imagus')?.shadowRoot;
@@ -2709,7 +2761,7 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
       } else {
         assert(installed.id, 'Firefox must assign an ID to the installed add-on.');
       }
-      const resolvedOrigin = await getExtensionOrigin(browser, installed.id);
+      const resolvedOrigin = await getExtensionOrigin(browser, installed.id, extension.uuid);
       if (extensionOrigin) {
         assert.equal(resolvedOrigin, extensionOrigin, 'Firefox should use the seeded extension UUID.');
       }
@@ -2762,7 +2814,7 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
       assert(info.kbdCount >= 5, `N1: Onboarding must list 5 shortcuts (found ${info.kbdCount} <kbd> elements).`);
 
       await onboardingPage.click('#tls_sieveConsent');
-      await onboardingPage.waitForFunction(async () => {
+      await waitForCondition(onboardingPage, async () => {
         const stored = await window.browser.storage.local.get('tls');
         const tls = typeof stored.tls === 'string' ? JSON.parse(stored.tls) : stored.tls;
         return tls?.sieveConsent === true;
@@ -2770,7 +2822,7 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
 
       await navigateOptions(onboardingPage, browser, `${extensionOrigin}/options/onboarding.html`);
       await onboardingPage.waitForSelector('#tls_sieveConsent', { visible: true });
-      await onboardingPage.waitForFunction(() => document.querySelector('#tls_sieveConsent')?.checked === true);
+      await waitForCondition(onboardingPage, () => document.querySelector('#tls_sieveConsent')?.checked === true);
       await onboardingPage.close();
       onboardingPage = undefined;
     });
@@ -2784,9 +2836,8 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
           permissions: ['userScripts'],
         }));
         assert(granted, 'Firefox did not grant userScripts in the temporary profile.');
-        const result = await options.waitForFunction(async () =>
+        await waitForCondition(options, async () =>
           (await window.browser.userScripts.getScripts()).length > 0);
-        await result.dispose();
       }
 
       if (hasOnboardingPage && extension.manifestVersion === 2) {
@@ -2816,12 +2867,10 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
 if (!freshProfile && !explicitExt) {
   test(`S1 §4.2 (D15): VIDEO_FRAME_ENABLED=false shows localized error within 5s with no stuck spinner at ${directory}`, {
     timeout: 60_000,
-  }, async t => {
+  }, async () => {
     const videoFile = join(directory, 'content', 'media', 'video.js');
-    if (!existsSync(videoFile) || !readFileSync(videoFile, 'utf8').includes('const VIDEO_FRAME_ENABLED = true;')) {
-      t.todo('W4-A Phase 2: const VIDEO_FRAME_ENABLED = true; build flag not landed yet');
-      return;
-    }
+    assert(existsSync(videoFile) && readFileSync(videoFile, 'utf8').includes('const VIDEO_FRAME_ENABLED = true;'),
+      'S1 §4.2: content/media/video.js must declare const VIDEO_FRAME_ENABLED = true;');
 
     const tempExt = await mkdtemp(join(tmpdir(), 'baim-s1-disabled-ext-'));
     const profile = await mkdtemp(join(tmpdir(), 'baim-s1-disabled-profile-'));
@@ -2838,7 +2887,7 @@ if (!freshProfile && !explicitExt) {
       if (ext.id) ext.uuid = randomUUID();
       browser = await launchFirefox(profile, ext, fixtures);
       const { id: installedId } = await browser.installExtension(ext.directory);
-      const extOrigin = await getExtensionOrigin(browser, installedId);
+      const extOrigin = await getExtensionOrigin(browser, installedId, ext.uuid);
       await closeOnboardingTabs(browser, extOrigin);
 
       const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));

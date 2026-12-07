@@ -50,3 +50,34 @@ Test hover preview, full zoom (`Z`/`Enter`), rotate (`E`/`R`), album navigation 
 ## 6. Browser Console Hygiene
 
 - [ ] Open the Browser Console (`Ctrl+Shift+J`) and filter by BAIM's `moz-extension://` UUID after completing sections 1–5. Confirm **zero** uncaught errors or unhandled promise rejections.
+
+## 7. Verification Record (W4-D, 2026-12-07)
+
+Tested offline on Linux x86_64 against **Firefox 161.0.1** (`/usr/bin/firefox`) and official **Firefox ESR 140.17.0esr** (`strict_min_version: "140.0"`), commit `99efbe7` (plus gallery grid sizing / F45 / F46 landed in `Q74 6709682`).
+
+### Automated Gates
+- `npm run -s check`: OK (`82 JS, 19 JSON`).
+- `npm run -s lint`: `0` errors, `11` allow-listed warnings (`T-U13`).
+- `npm run -s test:unit`: `80/80` pass, `0` fail, `0` todo (includes U2 release-XPI build-script check and S1 §4.4 token pairing).
+- `npm run -s test:e2e` on **Firefox 161.0.1**: `56/56` pass, `0` fail, `0` todo (`MD1`–`MD4`, `F42`–`F44`, `N7`, `S1 §4.1`–`§4.3` all unconditional).
+- `npm run -s test:e2e` + Marionette chrome-scope pass on **Firefox ESR 140.17.0esr**: `0` real BAIM add-on incompatibilities (`strict_min_version: "140.0"` holds).
+  - `48/56` BiDi rows pass directly (including fresh-install `5/5`, `N6` PiP fallback, `MD1`/`MD3`/`MD4`, `S1 §4.2`).
+  - `K7` (toolbar toggle/badge/reload/`yx.test`), `K5/D29` (`Ctrl+C` URL clipboard), and `Services.console` (`0` errors) pass via Marionette (`-remote-allow-system-access`, since Firefox 140 BiDi lacks `moz:scope: 'chrome'`).
+  - `K5/D30` (`I` cross-origin PNG copy): `browser.clipboard.setImageData` resolves with `"Image copied"` toast and `0` errors; Firefox 140 `HeadlessClipboard` only retains `text/plain` (`hasPngAfterSetData: false`).
+  - `S1 §4.1` (`player/player.html` + 128-bit token pairing): verified playing WebM (`readyState: 4, videoWidth: 320, paused: false`) on both `/s1-worker-none.html` and `/s1-default-none.html`. Local H.264 HLS fixture (`avc1`) could not decode on this host because the host ships `libavcodec.so.63`, which ESR 140's `FFmpegRuntimeLinker` does not dlopen (`MSE avc1: false`, WebM VP8/VP9: `true`).
+  - `MD2` + `F43` + `F44` verified passing on ESR 140 (`[false,false,false]` on untrusted clicks, `[true,false,true]` on trusted clicks, ordered downloads in `md-gal/`).
+
+### Checklist Items Verified Headlessly on Both Firefox 161.0.1 and Firefox 140.17.0esr
+- **§1 Fresh install, migration & storage persistence across browser quit/restart:** PASS on both (`onboarding.html` opens once on fresh install, hover works immediately before completing onboarding, `browser.runtime.reload()` does not reopen onboarding, v0 migration produces `schemaVersion: 1`, IndexedDB prefs survive full browser quit + reopen).
+- **§2 Zero unexpected network traffic on fresh install (`tls.sieveConsent = false`):** PASS on both (`0` non-loopback / GitHub / jsDelivr requests).
+- **§4 Picture-in-Picture (161 vs 140 ESR):** PASS on both (Firefox 161 enters PiP and keeps playing on mouse-out; Firefox 140 ESR omits the PiP button from `#imagus-toolbar` and shows a localized toast on `Alt+Shift+P` with `0` errors).
+- **§4 Polish (`pl`) UI pass (`N13`):** PASS on both (Onboarding `Witamy w Born Again Imagus (BAIM)`, all 6 Options tabs `Preferencje`/`Skróty`/`Reguły`/`Filtry`/`Pobieranie masowe`/`Info`, `Zapisz`, and Mass Download Progress `Postęp pobierania masowego`/`Anuluj wszystkie`; `0` raw `__MSG_` tokens, `0` console errors).
+- **§5 Release XPI (`npm run -s build` → `dist/baim-0.1.0.xpi`):** PASS on both (`152` entries, `0` `background/sieve-remote.mjs` entries; `sieve_check` returns `remote_disabled`; Onboarding and Options → Sieve hide remote consent/update controls; C2 `sieve_preview` → `sieve_apply` → `sieve_undo` succeeds; `0` errors).
+- **§5 Mass Download (`MD1`–`MD4`):** PASS on both (`md.enabled=false` inert by default; MD2 gallery save, MD3 visible-mode page scan, MD4 live counters + in-place retry/cancel + idle silence).
+- **§6 Browser Console Hygiene:** PASS on both (`0` uncaught add-on errors in `Services.console`).
+
+### Remaining Interactive Human Sign-Off (Requires Live Internet / Physical Desktop GUI)
+- **§1** Signed XPI install + toolbar "Options" context menu surviving normal non-temporary browser restart (`F17`), and C1 bundled sieve upgrade between two signed builds.
+- **§2** Live Private Window cookie isolation and Multi-Account Containers UI (`cookieStoreId`).
+- **§3** Real-world websites (Reddit, X/Twitter, Pixiv, YouTube, Imgur, Wikipedia, Steam Store strict-CSP trailer).
+- **§4** Physical OS clipboard paste into GIMP/Krita/LibreOffice, OS AZERTY/Cyrillic keyboard layout switch, physical trackpad smooth wheel, HiDPI 150%/200% & secondary monitor, and OS light/dark theme live switch.

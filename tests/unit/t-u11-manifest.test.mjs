@@ -137,4 +137,18 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
       assert.equal(js.indexOf('shared/sieve-index.js'), js.indexOf('shared/filename.js') + 1);
     }
   });
+
+  test('U2 release packaging: package.json build excludes background/sieve-remote.mjs', () => {
+    const pkg = JSON.parse(readFileSync(join(SRC_DIR, '..', 'package.json'), 'utf8'));
+    const buildCmd = pkg.scripts?.build || '';
+    const buildDevCmd = pkg.scripts?.['build:dev'] || '';
+    assert.match(buildCmd, /\bweb-ext\s+build\b/, 'scripts.build must invoke web-ext build.');
+    assert.match(buildCmd, /--ignore-files\s+[^\n]*background\/sieve-remote\.mjs/,
+      'scripts.build must exclude background/sieve-remote.mjs from the AMO release XPI.');
+    assert.match(buildCmd, /--filename\s+baim-\{version\}\.xpi/,
+      'scripts.build must emit baim-{version}.xpi.');
+    assert.match(buildDevCmd, /\bweb-ext\s+build\b/, 'scripts["build:dev"] must invoke web-ext build.');
+    assert.equal(buildDevCmd.includes('sieve-remote.mjs'), false,
+      'scripts["build:dev"] must retain background/sieve-remote.mjs for local dev builds.');
+  });
 });

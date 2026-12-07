@@ -254,13 +254,39 @@ export async function seedProfile(profile, extension, fixtures, seedStorage) {
   return { seededStorage: true };
 }
 
+const chromeScopeCache = new WeakMap();
+const bidiErrorsByBrowser = new WeakMap();
+
+export async function hasChromeScope(browser) {
+  if (chromeScopeCache.has(browser)) return chromeScopeCache.get(browser);
+  let supported = false;
+  try {
+    const { result: { contexts } } = await browser.connection.send(
+      'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
+    );
+    if (contexts?.length) {
+      const { result } = await browser.connection.send('script.callFunction', {
+        target: { context: contexts[0].context },
+        functionDeclaration: (() => typeof globalThis.WebExtensionPolicy !== 'undefined').toString(),
+        arguments: [],
+        awaitPromise: false,
+      });
+      supported = result.type === 'success' && result.result?.value === true;
+    }
+  } catch {
+    supported = false;
+  }
+  chromeScopeCache.set(browser, supported);
+  return supported;
+}
+
 export async function launchFirefox(profile, extension, fixtures, { seedStorage = true } = {}) {
   const { seededStorage } = await seedProfile(profile, extension, fixtures, seedStorage);
   const downloadsDir = join(profile, 'downloads');
   await mkdir(downloadsDir, { recursive: true });
   const executablePath = process.env.BAIM_FIREFOX || '/usr/bin/firefox';
   const puppeteer = await loadPuppeteer();
-  return puppeteer.launch({
+  const browser = await puppeteer.launch({
     browser: 'firefox',
     executablePath,
     protocol: 'webDriverBiDi',
@@ -299,9 +325,33 @@ export async function launchFirefox(profile, extension, fixtures, { seedStorage 
       'browser.download.manager.showWhenStarting': false,
     },
   });
+
+  // Collect BiDi log.entryAdded errors as a fallback when Firefox lacks chrome-scope BiDi (e.g. 140 ESR).
+  const bidiErrors = [];
+  bidiErrorsByBrowser.set(browser, bidiErrors);
+  try {
+    await browser.connection.send('session.subscribe', { events: ['log.entryAdded'] });
+    browser.connection.on('log.entryAdded', evt => {
+      if (evt?.level !== 'error') return;
+      const frames = evt.stackTrace?.callFrames || [];
+      const urls = frames.map(f => f?.url || '').filter(Boolean);
+      bidiErrors.push({
+        text: evt.text || '',
+        urls,
+        firstFrame: frames[0] ? `${frames[0].url}:${frames[0].lineNumber}` : '',
+      });
+    });
+  } catch {}
+
+  return browser;
 }
 
-export async function getExtensionOrigin(browser, addonId) {
+export async function getExtensionOrigin(browser, addonId, fallbackUuid) {
+  if (!(await hasChromeScope(browser))) {
+    assert(fallbackUuid,
+      `Firefox BiDi lacks chrome scope and no seeded UUID was provided for add-on ${addonId}.`);
+    return `moz-extension://${fallbackUuid}`;
+  }
   const { result: { contexts } } = await browser.connection.send(
     'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
   );
@@ -383,7 +433,19 @@ export async function navigateOptions(page, browser, url) {
   });
 }
 
-export async function clearClipboard(browser) {
+export async function clearClipboard(browser, optionsUrl) {
+  if (!(await hasChromeScope(browser))) {
+    if (!optionsUrl) return;
+    const p = await browser.newPage();
+    try {
+      await navigateOptions(p, browser, optionsUrl);
+      await p.waitForSelector('#save_button', { timeout: 6_000 });
+      await p.evaluate(() => navigator.clipboard.writeText('').catch(() => {}));
+    } finally {
+      await p.close();
+    }
+    return;
+  }
   const { result: { contexts } } = await browser.connection.send(
     'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
   );
@@ -399,7 +461,37 @@ export async function clearClipboard(browser) {
   assert.equal(result.type, 'success', 'Firefox could not clear the clipboard.');
 }
 
-export async function readClipboard(browser) {
+export async function readClipboard(browser, optionsUrl) {
+  if (!(await hasChromeScope(browser))) {
+    assert(optionsUrl, 'optionsUrl is required to read clipboard when BiDi chrome scope is unavailable.');
+    const p = await browser.newPage();
+    try {
+      await navigateOptions(p, browser, optionsUrl);
+      await p.waitForSelector('#save_button', { timeout: 6_000 });
+      return await p.evaluate(async () => {
+        let text = '';
+        let pngBytes = 0;
+        let pngMagic = false;
+        try {
+          text = await navigator.clipboard.readText();
+        } catch {}
+        try {
+          const items = await navigator.clipboard.read();
+          const pngItem = items.find(it => it.types.includes('image/png'));
+          if (pngItem) {
+            const blob = await pngItem.getType('image/png');
+            const buf = new Uint8Array(await blob.arrayBuffer());
+            pngBytes = buf.length;
+            pngMagic = buf.length >= 8 &&
+              buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47;
+          }
+        } catch {}
+        return { text, pngBytes, pngMagic };
+      });
+    } finally {
+      await p.close();
+    }
+  }
   const { result: { contexts } } = await browser.connection.send(
     'browsingContext.getTree', { 'moz:scope': 'chrome', maxDepth: 0 },
   );
@@ -451,6 +543,12 @@ export async function readClipboard(browser) {
 }
 
 export async function getScriptErrors(browser, origin) {
+  if (!(await hasChromeScope(browser))) {
+    const captured = bidiErrorsByBrowser.get(browser) || [];
+    return captured
+      .filter(e => e.urls.some(u => u.startsWith(`${origin}/`)) || e.text.includes(`${origin}/`))
+      .map(e => `${e.text} (${e.firstFrame || origin})`);
+  }
   // The browser console includes the extension's hidden background page, content
   // scripts, and MV3 USER_SCRIPT world, outside Puppeteer's pageerror coverage.
   const { result: { contexts } } = await browser.connection.send(
