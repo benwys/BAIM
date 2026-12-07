@@ -161,6 +161,27 @@ const album = new DOMParser().parseFromString($._, 'text/html');
 return Array.from(album.querySelectorAll('li a'), link =>
     [new URL(link.getAttribute('href'), $[0]).href, link.textContent]);`,
     },
+    _BAIM_E2E_ALBUM_N7: {
+      link: `^${host}/album-n7\\.html$`,
+      res: `:
+const album = new DOMParser().parseFromString($._, 'text/html');
+return Array.from(album.querySelectorAll('li a'), link =>
+    [new URL(link.getAttribute('href'), $[0]).href, link.textContent]);`,
+    },
+    _BAIM_E2E_MD1_PROBE: {
+      link: `^${host}/md1-probe$`,
+      to: `:
+const b = typeof BAIM === 'object' ? BAIM.bridge : null;
+const fns = ['probeElement', 'resolveElement', 'onGalleryState', 'getOpenGallery',
+  'setHoverSuppressed', 'getOverlayRoot', 'getPrefs', 'onPrefsChanged'];
+const hasBridge = Boolean(b && Object.isFrozen(b) && fns.every(k => typeof b[k] === 'function'));
+const hasMdGlobals = Boolean(
+  (typeof BAIM === 'object' && BAIM.md) ||
+  typeof globalThis.__baimMd !== 'undefined' ||
+  typeof globalThis.mdScan !== 'undefined',
+);
+return hasBridge && !hasMdGlobals ? '${origin}/large.png' : '';`,
+    },
     _BAIM_E2E_D31_XHR: {
       link: `^${host}/d31-xhr$`,
       url: ':""',

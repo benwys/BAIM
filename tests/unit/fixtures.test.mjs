@@ -51,6 +51,23 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   const feedJson = await feed.json();
   assert(feedJson.N8_ADDED_PUBLIC && feedJson.N8_UPDATED && feedJson.N8_CONFLICT);
 
+  const m3u8 = await fetch(`${fixtures.origin}/hls/clip.m3u8`);
+  assert.equal(m3u8.status, 200);
+  assert.equal(m3u8.headers.get('content-type'), 'application/vnd.apple.mpegurl');
+  assert.match(await m3u8.text(), /#EXTM3U[\s\S]*clip0\.ts/);
+
+  const tsSeg = await fetch(`${fixtures.origin}/hls/clip0.ts`);
+  assert.equal(tsSeg.status, 200);
+  assert.equal(tsSeg.headers.get('content-type'), 'video/mp2t');
+  const tsBytes = new Uint8Array(await tsSeg.arrayBuffer());
+  assert(tsBytes.length > 188 && tsBytes[0] === 0x47, 'HLS segment must start with MPEG-TS sync byte 0x47.');
+
+  for (const pagePath of ['/w3-features.html', '/album-n7.html', '/mass-download.html', '/index.html']) {
+    const res = await fetch(`${fixtures.origin}${pagePath}`);
+    assert.equal(res.status, 200, `Fixture ${pagePath} should serve HTTP 200.`);
+    assert.match(res.headers.get('content-type') || '', /text\/html/);
+  }
+
   const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
   const externalResponse = once(externalRequest, 'response');
   externalRequest.end();

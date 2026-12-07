@@ -42,6 +42,8 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
   test('web-ext lint reports 0 errors and only SPEC §9 allow-listed warnings', () => {
     const manifest = JSON.parse(readFileSync(join(SRC_DIR, 'manifest.json'), 'utf8'));
     const isLegacyMv3 = Number(manifest.manifest_version) === 3;
+    const S1_MV2_CSP = "script-src 'self'; object-src 'self'; worker-src 'self' blob:";
+    const hasExactS1Csp = !isLegacyMv3 && manifest.content_security_policy === S1_MV2_CSP;
 
     const bin = findWebExtBin();
     const run = spawnSync(
@@ -63,6 +65,7 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
     const disallowed = [];
     let dangerousEvalCount = 0;
     let androidMinVersionCount = 0;
+    let manifestCspCount = 0;
 
     for (const w of warnings) {
       const file = (w.file || '').replaceAll('\\', '/');
@@ -84,6 +87,11 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
       }
       if (w.code === 'ANDROID_INCOMPATIBLE_API') {
         continue; // Permanent: Firefox desktop only.
+      }
+      if (hasExactS1Csp && w.code === 'MANIFEST_CSP' && file === 'manifest.json') {
+        manifestCspCount++;
+        if (manifestCspCount > 1) disallowed.push(`${desc} (exceeds max 1)`);
+        continue; // S1 W4-A: exact MV2 worker-src 'self' blob: CSP for vendored VHS transmuxer.
       }
       if (isLegacyMv3 && w.code === 'KEY_FIREFOX_UNSUPPORTED_BY_MIN_VERSION') {
         continue; // Removed by M1-A (strict_min_version 140.0).

@@ -131,4 +131,27 @@ describe('T-U4: shared/shortcuts (SPEC §3, N3)', () => {
       .map(pair => [...pair].sort()).sort((a, b) => a.join(':').localeCompare(b.join(':')));
     assert.deepEqual(triple, [['a', 'b'], ['a', 'c'], ['b', 'c']]);
   });
+
+  test('N7: default key bindings have zero conflicts and no reserved combos', t => {
+    const shortcuts = requireShared(t, 'shortcuts', 'M1-B');
+    const schema = requireShared(t, 'schema', 'M1-B');
+    if (!shortcuts || !schema) return;
+    const defaults = toHost(schema.defaults());
+    assert.deepEqual(
+      toHost(shortcuts.conflicts(defaults.keys)),
+      [],
+      `SPEC N7: shortcuts.conflicts(defaults.keys) must be empty, got ${JSON.stringify(toHost(shortcuts.conflicts(defaults.keys)))}`,
+    );
+    for (const [action, combo] of Object.entries(defaults.keys)) {
+      assert.equal(
+        shortcuts.isReserved(combo),
+        false,
+        `Default key ${action}=${JSON.stringify(combo)} must not be a Firefox-reserved combo.`,
+      );
+    }
+    assert.equal(defaults.keys.slideshow, 'Shift+S');
+    assert.equal(defaults.keys.pip, '');
+    assert.equal(defaults.keys.hz_grants, '');
+    assert.notEqual(defaults.keys.md_start, 'Ctrl+Q');
+  });
 });

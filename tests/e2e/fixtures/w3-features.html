@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM W3 feature fixtures</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+  a { display: inline-block; padding: 8px 12px; border: 1px solid #888; }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<main>
+  <a id="thumb-link" href="/large.png"><img id="thumbnail" src="/thumb.png" width="64" height="48" alt="Image thumbnail"></a>
+  <a id="hls-link" href="/hls/clip.m3u8">HLS stream fixture</a>
+  <a id="video-link-1" href="/clip.webm?v=1">WebM video 1</a>
+  <a id="video-link-2" href="/clip.webm?v=2">WebM video 2</a>
+  <a id="album-n7" href="/album-n7.html">Three-item slideshow album</a>
+  <a id="md1-probe" href="/md1-probe">MD1 bridge probe</a>
+</main>
+<button id="outside" type="button">Move away from the media</button>
+</html>

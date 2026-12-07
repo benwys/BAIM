@@ -4,10 +4,14 @@ import { createServer } from 'node:http';
 
 const routes = {
   '/': ['index.html', 'text/html; charset=utf-8'],
+  '/index.html': ['index.html', 'text/html; charset=utf-8'],
   '/album.html': ['album.html', 'text/html; charset=utf-8'],
+  '/album-n7.html': ['album-n7.html', 'text/html; charset=utf-8'],
   '/sieve-compat.html': ['sieve-compat.html', 'text/html; charset=utf-8'],
   '/w1-media.html': ['w1-media.html', 'text/html; charset=utf-8'],
   '/w2-features.html': ['w2-features.html', 'text/html; charset=utf-8'],
+  '/w3-features.html': ['w3-features.html', 'text/html; charset=utf-8'],
+  '/mass-download.html': ['mass-download.html', 'text/html; charset=utf-8'],
   '/album3.html': ['album3.html', 'text/html; charset=utf-8'],
   '/iframes.html': ['iframes.html', 'text/html; charset=utf-8'],
   '/iframe-inner.html': ['iframe-inner.html', 'text/html; charset=utf-8'],
@@ -18,6 +22,8 @@ const routes = {
   '/album-one.png': ['album-one.png', 'image/png'],
   '/album-two.png': ['album-two.png', 'image/png'],
   '/clip.webm': ['clip.webm', 'video/webm'],
+  '/hls/clip.m3u8': ['hls/clip.m3u8', 'application/vnd.apple.mpegurl'],
+  '/hls/clip0.ts': ['hls/clip0.ts', 'video/mp2t'],
   '/favicon.ico': ['thumb.png', 'image/png'],
 };
 

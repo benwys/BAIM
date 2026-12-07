@@ -56,6 +56,7 @@ function inspectPopup() {
         action: el.dataset.action || el.dataset.cmd || el.className || '',
         title: el.getAttribute('title') || '',
         ariaLabel: el.getAttribute('aria-label') || '',
+        tabIndex: el.tabIndex,
       }))
     : [];
   const infoEl = root.querySelector('#imagus-info, .imagus-info, [data-role="info"]');
@@ -73,6 +74,7 @@ function inspectPopup() {
     },
     popupRotate: popup.dataset.rotate ?? '',
     popupTransform: popupStyle.transform,
+    popupTransitionDuration: popupStyle.transitionDuration,
     popupBoxShadow: popupStyle.boxShadow,
     popupZIndex: Number(popupStyle.zIndex) || 0,
     image: image && {
@@ -95,6 +97,16 @@ function inspectPopup() {
       height: video.videoHeight,
       readyState: video.readyState,
       time: video.currentTime,
+      volume: video.volume,
+      playbackRate: video.playbackRate,
+      loop: video.loop,
+      paused: video.paused,
+      muted: video.muted,
+      inPip: Boolean(
+        document.pictureInPictureElement === host ||
+        (root && root.pictureInPictureElement === video),
+      ),
+      vjsCount: root.querySelectorAll('.video-js').length,
       visible: visible(video),
       error: video.error?.message,
     },
@@ -1791,6 +1803,452 @@ if (!freshProfile) {
         'D31: Sync XHR sieve rule with parenthesized .open() URL must transform and resolve /large.png');
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide after D31 check', s => !s.visible);
+    });
+
+    await t.test('F36: untrusted page-script clicks and injected data-action nodes in toolbar have no effect', baimFeatureOptions, async st => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      try {
+        await openFixture(page, `${fixtures.origin}/w2-features.html`);
+        await page.hover('#thumbnail');
+        await waitForImage(page, fixtures.origin, largeImage, 'F36: Popup should open before FZ');
+        await page.keyboard.press('Enter');
+        await delay(200);
+
+        // Page-world script attempts synthetic .click() on real button plus injected <span>/<button> [data-action].
+        await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const tbar = root?.querySelector('#imagus-toolbar');
+          const buttons = Array.from(tbar?.querySelectorAll('button, [data-action], [role="button"]') || []);
+          const infoTarget = buttons.find(el => /info/i.test(`${el.dataset.action || ''} ${el.id || ''} ${el.title || ''} ${el.getAttribute('aria-label') || ''}`));
+          infoTarget?.click();
+
+          if (tbar) {
+            for (const [tag, action] of [['span', 'toggleScaleUp'], ['button', 'hz_fullSpace']]) {
+              const spoof = document.createElement(tag);
+              spoof.dataset.action = action;
+              tbar.appendChild(spoof);
+              spoof.click();
+              spoof.remove();
+            }
+          }
+        });
+        await delay(250);
+
+        const state = await page.evaluate(inspectPopup);
+        const after = await getPrefs(browser, optionsUrl, ['hz']);
+        const infoOpened = Boolean(state.infoVisible);
+        const prefsMutated = after.hz.scaleUp !== prev.hz.scaleUp || after.hz.fullSpace !== prev.hz.fullSpace;
+
+        if (infoOpened || prefsMutated) {
+          st.todo(`W3-B F36: toolbar still executes untrusted/injected clicks (infoOpened=${infoOpened}, prefsMutated=${prefsMutated})`);
+          return;
+        }
+        assert.equal(infoOpened, false, 'F36: Synthetic untrusted .click() on info button must be ignored.');
+        assert.equal(prefsMutated, false, 'F36: Injected [data-action] click must not mutate prefs.');
+      } finally {
+        await page.bringToFront();
+        await page.keyboard.press('Escape');
+        await waitForPopup(page, 'Popup should hide after F36 check', s => !s.visible);
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
+    await t.test('K2: local HLS fixture (.m3u8 + .ts) plays on no-CSP page and videojs works cleanly after reinit', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      try {
+        await openFixture(page, `${fixtures.origin}/w3-features.html`);
+        fixtures.clearRequests();
+        await page.hover('#hls-link');
+        const playing = await waitForPopup(
+          page,
+          'K2: Hovering local HLS .m3u8 link should load and play via Video.js',
+          s => s.visible && s.video?.visible && s.video.readyState >= 2 &&
+            s.video.width > 0 && s.video.time > 0.05 && !s.video.error,
+          10_000,
+        );
+        assert.equal(playing.video.width, 320);
+        assert.equal(playing.video.height, 180);
+        assert(fixtures.requests.some(r => r.pathname === '/hls/clip.m3u8'),
+          'K2: Expected /hls/clip.m3u8 request in fixture log.');
+        assert(fixtures.requests.some(r => r.pathname === '/hls/clip0.ts'),
+          'K2: Expected /hls/clip0.ts segment request in fixture log.');
+
+        await page.hover('#outside');
+        await waitForPopup(page, 'K2: Popup should hide after initial HLS playback', s => !s.visible);
+
+        // Trigger a non-runtime pref change that invokes reinit, then verify HLS still plays with a single player.
+        await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, maxW: 640 } });
+        await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, maxW: prev.hz.maxW } });
+        await page.bringToFront();
+        await page.hover('#outside');
+        await delay(200);
+        await page.hover('#hls-link');
+        const replayed = await waitForPopup(
+          page,
+          'K2: HLS should play cleanly after reinit without duplicate videojs injection',
+          s => s.visible && s.video?.visible && s.video.readyState >= 2 &&
+            s.video.width > 0 && s.video.time > 0.05 && !s.video.error,
+          10_000,
+        );
+        assert(replayed.video.vjsCount <= 1, `K2: Expected at most 1 Video.js container after reinit, got ${replayed.video.vjsCount}`);
+        await page.hover('#outside');
+        await waitForPopup(page, 'K2: Popup should hide after post-reinit HLS check', s => !s.visible);
+      } finally {
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
+    await t.test('N6: video remembered volume, speed keys (1.25x), loop, wheel volume, and Picture-in-Picture', baimFeatureOptions, async st => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys']);
+      await patchPrefs(browser, optionsUrl, {
+        hz: { ...prev.hz, videoRememberVolume: true, wheelVolume: true, mediaVolume: 0.8 },
+        keys: { ...prev.keys, pip: 'Alt+Shift+P', videoLoop: 'Alt+Shift+V' },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/w3-features.html`);
+        await page.hover('#video-link-1');
+        await waitForPopup(page, 'N6: First WebM video should open and play',
+          s => s.visible && s.video?.visible && s.video.readyState >= 2 && !s.video.error);
+
+        // Speed key ] -> playbackRate 1.25, \ -> reset to 1.0.
+        await page.keyboard.press(']');
+        await delay(150);
+        const afterSpeedUp = await page.evaluate(inspectPopup);
+        if (Math.abs((afterSpeedUp.video?.playbackRate ?? 1) - 1.25) > 0.02) {
+          st.todo(`W3-B: N6 speed key ] gave playbackRate=${afterSpeedUp.video?.playbackRate} (expected 1.25)`);
+          return;
+        }
+        assert(Math.abs(afterSpeedUp.video.playbackRate - 1.25) <= 0.02);
+        await page.keyboard.press('\\');
+        await delay(150);
+        const afterSpeedReset = await page.evaluate(inspectPopup);
+        assert(Math.abs(afterSpeedReset.video.playbackRate - 1) <= 0.02,
+          `N6: Speed reset \\ should restore playbackRate 1, got ${afterSpeedReset.video?.playbackRate}`);
+
+        // Remembered volume: set volume to 0.3, close, open second video -> 0.3.
+        await page.evaluate(() => {
+          const video = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-popup video');
+          if (video) {
+            video.volume = 0.3;
+            video.dispatchEvent(new Event('volumechange'));
+          }
+        });
+        await delay(300);
+        await page.hover('#outside');
+        await waitForPopup(page, 'N6: First video popup should hide', s => !s.visible);
+
+        await page.hover('#video-link-2');
+        const secondVideo = await waitForPopup(page, 'N6: Second WebM video should open',
+          s => s.visible && s.video?.visible && s.video.readyState >= 2 && !s.video.error);
+        if (Math.abs(secondVideo.video.volume - 0.3) > 0.05) {
+          st.todo(`W3-B: N6 remembered volume did not persist (got ${secondVideo.video.volume}, expected 0.3)`);
+          return;
+        }
+        assert(Math.abs(secondVideo.video.volume - 0.3) <= 0.05,
+          `N6: Second video should inherit remembered volume 0.3, got ${secondVideo.video.volume}`);
+
+        // Loop toggle via keys.videoLoop.
+        const loopBefore = secondVideo.video.loop;
+        await page.keyboard.down('Alt');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('V');
+        await page.keyboard.up('Shift');
+        await page.keyboard.up('Alt');
+        await delay(150);
+        const afterLoop = await page.evaluate(inspectPopup);
+        assert.equal(afterLoop.video.loop, !loopBefore, 'N6: videoLoop hotkey must toggle video.loop.');
+
+        // Wheel-to-volume over popup video (hz.wheelVolume=true).
+        const volBeforeWheel = afterLoop.video.volume;
+        const vidCenter = {
+          x: afterLoop.popupRect.left + afterLoop.popupRect.width / 2,
+          y: afterLoop.popupRect.top + afterLoop.popupRect.height / 2,
+        };
+        await page.mouse.move(vidCenter.x, vidCenter.y);
+        await page.mouse.wheel({ deltaY: -120 });
+        await delay(150);
+        const afterWheel = await page.evaluate(inspectPopup);
+        assert(afterWheel.video.volume > volBeforeWheel,
+          `N6: Wheel-up with hz.wheelVolume=true should raise volume (${volBeforeWheel} -> ${afterWheel.video.volume})`);
+
+        // Picture-in-Picture via keys.pip: either enters PiP and keeps playing on mouse-out, or shows localized toast.
+        await page.evaluate(() => {
+          window.__baimPipEntered = false;
+          const video = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-popup video');
+          video?.addEventListener('enterpictureinpicture', () => { window.__baimPipEntered = true; }, { once: true });
+        });
+        await page.keyboard.down('Alt');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('P');
+        await page.keyboard.up('Shift');
+        await page.keyboard.up('Alt');
+        await delay(400);
+
+        const pipCheck = await page.evaluate(() => {
+          const host = document.querySelector('div.imagus');
+          const root = host?.shadowRoot;
+          const video = root?.querySelector('#imagus-popup video');
+          const msgArea = root?.querySelector('#imagus-message-area');
+          return {
+            entered: Boolean(window.__baimPipEntered || document.pictureInPictureElement === host || root?.pictureInPictureElement === video),
+            toast: msgArea?.textContent?.trim() || '',
+          };
+        });
+        if (!pipCheck.entered && !pipCheck.toast) {
+          st.todo('W3-B: N6 PiP action neither entered PiP nor showed a localized toast');
+          return;
+        }
+        if (pipCheck.entered) {
+          await page.hover('#outside');
+          await waitForPopup(page, 'N6: Popup chrome should hide on mouse-out while PiP stays active', s => !s.visible);
+          await delay(300);
+          const pipAlive = await page.evaluate(() => {
+            const root = document.querySelector('div.imagus')?.shadowRoot;
+            const video = root?.querySelector('#imagus-popup video');
+            return { paused: video?.paused, inPip: Boolean(document.pictureInPictureElement) };
+          });
+          assert.equal(pipAlive.inPip, true, 'N6: PiP must stay active after popup hides.');
+          assert.equal(pipAlive.paused, false, 'N6: Video must keep playing while in PiP after mouse-out.');
+          await page.evaluate(() => document.exitPictureInPicture?.().catch(() => {}));
+          await delay(200);
+        } else {
+          assert(pipCheck.toast.length > 0, 'N6: Refused PiP must display a localized error toast.');
+        }
+      } finally {
+        await page.evaluate(() => document.exitPictureInPicture?.().catch(() => {})).catch(() => {});
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after N6 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz, keys: prev.keys });
+      }
+    });
+
+    await t.test('N7: album neighbour preload and 1s slideshow advancing 3 items in <= 3.5s', baimFeatureOptions, async st => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      await patchPrefs(browser, optionsUrl, {
+        hz: { ...prev.hz, slideshowSec: 1, preloadAlbum: 1 },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/w3-features.html`);
+        fixtures.clearRequests();
+        await page.hover('#album-n7');
+        const first = await waitForImage(page, fixtures.origin, { ...firstImage, path: '/album-one.png?n7=1' },
+          'N7: Hovering 3-item album should show slide 1');
+        assert.equal(first.albumCount, '1 / 3');
+
+        // Preload: neighbour /album-two.png?n7=2 must be requested BEFORE navigation.
+        const preloadDeadline = performance.now() + 1_500;
+        let preloaded = false;
+        while (performance.now() < preloadDeadline) {
+          if (fixtures.requests.some(r => r.url.includes('/album-two.png?n7=2'))) {
+            preloaded = true;
+            break;
+          }
+          await delay(50);
+        }
+        if (!preloaded) {
+          st.todo('W3-A: N7 album neighbour preload not landed yet');
+          return;
+        }
+        assert.equal(preloaded, true, 'N7: Neighbour image must be preloaded before user navigates.');
+
+        // Slideshow: Shift+S moves through items 1 -> 2 -> 3 within <= 3.5s.
+        const startedAt = performance.now();
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('S');
+        await page.keyboard.up('Shift');
+        const reachedEnd = await tryWaitForPopup(
+          page,
+          s => s.visible && s.albumCount === '3 / 3',
+          3_500,
+        );
+        const elapsed = performance.now() - startedAt;
+        if (!reachedEnd.matched) {
+          st.todo(`W3-A: N7 slideshow did not reach 3 / 3 within 3.5s (last=${reachedEnd.state?.albumCount})`);
+          return;
+        }
+        assert(elapsed <= 3_500, `N7: Slideshow at 1s should traverse 3 items in <= 3.5s, took ${elapsed.toFixed(0)}ms`);
+
+        // Any key stops slideshow (counter stays on 3 / 3 for 1.5s).
+        await page.keyboard.press('b');
+        await delay(1_500);
+        const afterStop = await page.evaluate(inspectPopup);
+        assert.equal(afterStop.albumCount, '3 / 3', 'N7: Pressing any key must stop the slideshow.');
+
+        await page.hover('#outside');
+        await waitForPopup(page, 'Popup should hide after N7 check', s => !s.visible);
+      } finally {
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after N7 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
+    await t.test('N9: options sieve tester matches _BAIM_E2E for fixture album URL', baimFeatureOptions, async st => {
+      await withOptions(browser, optionsUrl, async options => {
+        await options.click('nav#nav_menu a[href="#sieve"]');
+        await options.waitForSelector('#sieve_container > div', { visible: true });
+
+        const hasTester = await options.evaluate(() => Boolean(
+          document.querySelector('#sieve_test_url, #sieve_tester input, [data-role="sieve-tester"] input'),
+        ));
+        if (!hasTester) {
+          st.todo('W3-C: N9 options sieve tester UI not landed yet');
+          return;
+        }
+
+        const albumUrl = `${fixtures.origin}/album.html`;
+        await options.evaluate(url => {
+          const input = document.querySelector('#sieve_test_url, #sieve_tester input, [data-role="sieve-tester"] input');
+          input.value = url;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          const btn = document.querySelector('#sieve_test_run, #sieve_tester button, [data-role="sieve-tester"] button');
+          btn?.click();
+        }, albumUrl);
+        await options.waitForFunction(() => {
+          const out = document.querySelector('#sieve_test_output, #sieve_test_results, #sieve_tester .results, [data-role="sieve-tester-output"]');
+          return Boolean(out && out.textContent.includes('_BAIM_E2E'));
+        });
+      });
+    });
+
+    await t.test('N11: options controls are labelled, Tab reaches Save with visible focus, and FZ toolbar buttons are focusable', baimFeatureOptions, async st => {
+      await withOptions(browser, optionsUrl, async options => {
+        const unlabeled = [];
+        for (const hash of ['#settings', '#tools', '#sieve', '#grants', '#info']) {
+          await options.click(`nav#nav_menu a[href="${hash}"]`);
+          await delay(80);
+          const missing = await options.evaluate(sec => {
+            const out = [];
+            const controls = document.querySelectorAll('input:not([type="hidden"]), select, textarea, button');
+            for (const el of controls) {
+              const style = getComputedStyle(el);
+              if (style.display === 'none' || style.visibility === 'hidden' || el.getClientRects().length === 0) continue;
+              if (el.closest('.ace_editor')) continue;
+              const hasAria = Boolean(el.getAttribute('aria-label')?.trim() || el.getAttribute('aria-labelledby')?.trim());
+              const hasTitle = Boolean(el.getAttribute('title')?.trim());
+              const hasLabelFor = Boolean(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent?.trim());
+              const hasWrapLabel = Boolean(el.closest('label')?.textContent?.trim());
+              const hasBtnText = el.tagName === 'BUTTON' && Boolean(el.textContent?.trim());
+              if (!hasAria && !hasTitle && !hasLabelFor && !hasWrapLabel && !hasBtnText) {
+                out.push(`${sec}:${el.tagName.toLowerCase()}#${el.id || el.name || el.className}`);
+              }
+            }
+            return out;
+          }, hash);
+          unlabeled.push(...missing);
+        }
+
+        // Verify Tab reaches #save_button with visible focus styling.
+        await options.click('nav#nav_menu a[href="#settings"]');
+        await options.evaluate(() => document.body.focus());
+        let reachedSave = false;
+        let saveFocusVisible = false;
+        for (let i = 0; i < 120; i++) {
+          await options.keyboard.press('Tab');
+          const active = await options.evaluate(() => {
+            const el = document.activeElement;
+            if (!el) return { id: '', focusVisible: false };
+            const s = getComputedStyle(el);
+            return {
+              id: el.id || '',
+              focusVisible: (s.outlineStyle !== 'none' && s.outlineWidth !== '0px') || s.boxShadow !== 'none',
+            };
+          });
+          if (active.id === 'save_button') {
+            reachedSave = true;
+            saveFocusVisible = active.focusVisible;
+            break;
+          }
+        }
+
+        if (unlabeled.length > 0 || !reachedSave || !saveFocusVisible) {
+          st.todo(`W3-C: N11 a11y gaps (unlabeled=${unlabeled.length}: ${unlabeled.slice(0, 5).join(', ')}; reachedSave=${reachedSave}; focusVisible=${saveFocusVisible})`);
+          return;
+        }
+        assert.deepEqual(unlabeled, [], `N11: Unlabeled controls in options: ${unlabeled.join(', ')}`);
+        assert.equal(reachedSave, true, 'N11: Keyboard Tab navigation must reach #save_button.');
+        assert.equal(saveFocusVisible, true, 'N11: #save_button must show a visible focus indicator.');
+      });
+
+      // Verify FZ popup toolbar buttons are keyboard-focusable.
+      await openFixture(page, `${fixtures.origin}/w2-features.html`);
+      await page.hover('#thumbnail');
+      await waitForImage(page, fixtures.origin, largeImage, 'N11: Popup should open before FZ');
+      await page.keyboard.press('Enter');
+      await delay(200);
+      const fz = await page.evaluate(inspectPopup);
+      assert(fz.toolbarButtons.length > 0, 'N11: Toolbar buttons must exist in FZ.');
+      for (const btn of fz.toolbarButtons) {
+        assert(btn.tag === 'button' || btn.tabIndex >= 0,
+          `N11: FZ toolbar button must be focusable: ${JSON.stringify(btn)}`);
+      }
+      await page.keyboard.press('Escape');
+      await waitForPopup(page, 'Popup should hide after N11 check', s => !s.visible);
+    });
+
+    await t.test('N14: hz.reduceMotion=on removes popup transitions and hz.toastMs=0 suppresses toasts', baimFeatureOptions, async st => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      await patchPrefs(browser, optionsUrl, {
+        hz: { ...prev.hz, reduceMotion: 'on', toastMs: 0 },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/w3-features.html`);
+        await clearClipboard(browser);
+        await page.hover('#thumbnail');
+        const shown = await waitForImage(page, fixtures.origin, largeImage, 'N14: Popup should open');
+
+        const durations = String(shown.popupTransitionDuration || '0s')
+          .split(',')
+          .map(d => parseFloat(d.trim()) || 0);
+        const noTransition = durations.every(d => d === 0);
+
+        // Copy URL: clipboard should update, but toastMs=0 must suppress the toast.
+        await page.keyboard.down('Control');
+        await page.keyboard.press('c');
+        await page.keyboard.up('Control');
+        await waitForClipboard(browser, 'N14: Ctrl+C should still copy image URL when toastMs=0',
+          clip => clip.text === `${fixtures.origin}/large.png`);
+        await delay(200);
+        const afterCopy = await page.evaluate(inspectPopup);
+        const toastSuppressed = afterCopy.toast === '';
+
+        if (!noTransition || !toastSuppressed) {
+          st.todo(`W3-B: N14 not landed yet (transitionDuration=${shown.popupTransitionDuration}, toast=${JSON.stringify(afterCopy.toast)})`);
+          return;
+        }
+        assert.equal(noTransition, true, `N14: Expected 0s transition with reduceMotion=on, got ${shown.popupTransitionDuration}`);
+        assert.equal(toastSuppressed, true, `N14: Expected empty toast with toastMs=0, got ${JSON.stringify(afterCopy.toast)}`);
+
+        await page.hover('#outside');
+        await waitForPopup(page, 'Popup should hide after N14 check', s => !s.visible);
+      } finally {
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after N14 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
+    await t.test('MD1: with md.enabled=false, BAIM.bridge exists, no md content globals exist, and md:start returns md_disabled', baimFeatureOptions, async st => {
+      const prefs = await getPrefs(browser, optionsUrl, ['md']);
+      assert.equal(prefs.md?.enabled, false, 'MD1: md.enabled must be false by default.');
+
+      const startRes = await sendBg(browser, optionsUrl, { cmd: 'md:start' });
+      await openFixture(page, `${fixtures.origin}/w3-features.html`);
+      await page.hover('#md1-probe');
+      const probe = await tryWaitForPopup(
+        page,
+        s => showsImage(s, `${fixtures.origin}/large.png`, largeImage),
+        2_000,
+      );
+      await page.hover('#outside');
+      await waitForPopup(page, 'Popup should hide after MD1 probe', s => !s.visible);
+
+      if (startRes?.error !== 'md_disabled' || !probe.matched) {
+        st.todo(`W3-A: MD1 not landed yet (md:start=${JSON.stringify(startRes)}, bridgeProbe=${probe.matched})`);
+        return;
+      }
+      assert.deepEqual(startRes, { error: 'md_disabled' });
+      assert.equal(probe.matched, true, 'MD1: BAIM.bridge must exist (frozen, 8 methods) with zero md content globals.');
     });
 
     await t.test('no uncaught add-on script errors across options tabs, onboarding, and fixture pages', {

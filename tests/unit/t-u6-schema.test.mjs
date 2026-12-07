@@ -40,8 +40,8 @@ describe('shared/messages (SPEC §3, §4)', () => {
       'sieve_apply', 'sieve_undo',
     ];
     const expectedNotifies = [
-      'download_state', 'open', 'prefs_changed', 'reinit', 'enable', 'disable',
-      'ignore_element', 'from_frame', 'to_frame',
+      'download_state', 'open', 'options', 'prefs_changed', 'reinit', 'enable',
+      'disable', 'ignore_element', 'from_frame', 'to_frame',
     ];
     const deleted = [
       'loadScripts', 'get_status', 'resolve_cache', 'cfg_del',
@@ -72,10 +72,7 @@ describe('shared/messages (SPEC §3, §4)', () => {
   test('SPEC §4: shared/messages includes options (OPEN_OPTIONS) in NOTIFY', t => {
     const msg = requireShared(t, 'msg', 'M1-B');
     if (!msg) return;
-    if (!msg.NOTIFY.has('options')) {
-      t.todo('W3-A: shared/messages missing OPEN_OPTIONS ("options") per post-M1 review #5');
-      return;
-    }
+    assert.equal(msg.NOTIFY.has('options'), true, 'NOTIFY set must include "options"');
     assert.equal(msg.OPEN_OPTIONS, 'options');
     assert.equal(msg.REQUEST.has('options'), false);
   });
