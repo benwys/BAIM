@@ -2081,7 +2081,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('N7: album neighbour preload and 1s slideshow advancing 3 items in <= 3.5s', baimFeatureOptions, async st => {
+    await t.test('N7: album neighbour preload and 1s slideshow advancing 3 items in <= 3.5s', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       await patchPrefs(browser, optionsUrl, {
         hz: { ...prev.hz, slideshowSec: 1, preloadAlbum: 1, pileCycle: true },
@@ -2104,10 +2104,6 @@ if (!freshProfile) {
           }
           await delay(50);
         }
-        if (!preloaded) {
-          st.todo('W3-A: N7 album neighbour preload not landed yet');
-          return;
-        }
         assert.equal(preloaded, true, 'N7: Neighbour image must be preloaded before user navigates.');
 
         // Slideshow: Shift+S moves through items 1 -> 2 -> 3 within <= 3.5s.
@@ -2115,19 +2111,16 @@ if (!freshProfile) {
         await page.keyboard.down('Shift');
         await page.keyboard.press('S');
         await page.keyboard.up('Shift');
-        const reachedEnd = await tryWaitForPopup(
+        await waitForPopup(
           page,
+          'N7: Slideshow at 1s must reach item 3 / 3 within 3.5s',
           s => s.visible && s.albumCount === '3 / 3',
           3_500,
         );
         const elapsed = performance.now() - startedAt;
-        if (!reachedEnd.matched) {
-          st.todo(`W3-A: N7 slideshow did not reach 3 / 3 within 3.5s (last=${reachedEnd.state?.albumCount})`);
-          return;
-        }
         assert(elapsed <= 3_500, `N7: Slideshow at 1s should traverse 3 items in <= 3.5s, took ${elapsed.toFixed(0)}ms`);
 
-        // Any key stops slideshow (counter stays on 3 / 3 for 1.5s).
+        // Any key stops the actively cycling slideshow (counter stays on 3 / 3 for 1.5s).
         await page.keyboard.press('b');
         await delay(1_500);
         const afterStop = await page.evaluate(inspectPopup);
@@ -2301,27 +2294,20 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('MD1: with md.enabled=false, BAIM.bridge exists, no md content globals exist, and md:start returns md_disabled', baimFeatureOptions, async st => {
+    await t.test('MD1: with md.enabled=false, BAIM.bridge exists, no md content globals exist, and md:start returns md_disabled', baimFeatureOptions, async () => {
       const prefs = await getPrefs(browser, optionsUrl, ['md']);
       assert.equal(prefs.md?.enabled, false, 'MD1: md.enabled must be false by default.');
 
       const startRes = await sendBg(browser, optionsUrl, { cmd: 'md:start' });
+      assert.deepEqual(startRes, { error: 'md_disabled' },
+        `MD1: md:start must return { error: "md_disabled" } when md.enabled=false, got ${JSON.stringify(startRes)}`);
+
       await openFixture(page, `${fixtures.origin}/w3-features.html`);
       await page.hover('#md1-probe');
-      const probe = await tryWaitForPopup(
-        page,
-        s => showsImage(s, `${fixtures.origin}/large.png`, largeImage),
-        2_000,
-      );
+      await waitForImage(page, fixtures.origin, largeImage,
+        'MD1: BAIM.bridge must exist (frozen, 8 methods) with zero md content globals');
       await page.hover('#outside');
       await waitForPopup(page, 'Popup should hide after MD1 probe', s => !s.visible);
-
-      if (startRes?.error !== 'md_disabled' || !probe.matched) {
-        st.todo(`W3-A: MD1 not landed yet (md:start=${JSON.stringify(startRes)}, bridgeProbe=${probe.matched})`);
-        return;
-      }
-      assert.deepEqual(startRes, { error: 'md_disabled' });
-      assert.equal(probe.matched, true, 'MD1: BAIM.bridge must exist (frozen, 8 methods) with zero md content globals.');
     });
 
     await t.test('S1 §4.1 (D15): strict-CSP pages play HLS and [EXT] videojs in extension player frame', baimFeatureOptions, async st => {
@@ -2360,17 +2346,16 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('MD3: download all media on page filters out icon and HTML link and downloads 3 images', baimFeatureOptions, async st => {
-      if (!existsSync(join(directory, 'mass-download', 'content-scan.js'))) {
-        st.todo('W4-B: src/mass-download/content-scan.js not landed yet');
-        return;
-      }
+    await t.test('MD3: download all media on page filters out icon, HTML, and album links in visible mode and downloads 3 images', baimFeatureOptions, async () => {
+      assert.equal(existsSync(join(directory, 'mass-download', 'content-scan.js')), true,
+        'MD3: src/mass-download/content-scan.js must exist.');
       const prev = await getPrefs(browser, optionsUrl, ['md', 'keys']);
       assert.equal(prev.keys?.downloadAll ?? '', '', 'MD3: keys.downloadAll must be unbound by default.');
       await patchPrefs(browser, optionsUrl, {
         md: {
           ...prev.md,
           enabled: true,
+          albumMode: 'visible',
           minImageSize: 500,
           excludedExtensions: ['ico'],
           excludedKeywords: ['icon'],
@@ -2391,10 +2376,7 @@ if (!freshProfile) {
         assert(activeTabId, 'MD3: Could not locate active fixture tab ID.');
 
         const res = await sendBg(browser, optionsUrl, { cmd: 'md:start', tabId: activeTabId });
-        if (res?.error === 'md_disabled' || res === undefined) {
-          st.todo(`W3-A/W4-B: md:start background hook not wired yet (${JSON.stringify(res)})`);
-          return;
-        }
+        assert(res && !res.error, `MD3: md:start failed: ${JSON.stringify(res)}`);
         const expected = [
           `${fixtures.origin}/large.png?md=1`,
           `${fixtures.origin}/album-one.png?md=2`,
@@ -2410,21 +2392,28 @@ if (!freshProfile) {
           if (newlyDone.length >= 3) break;
           await delay(150);
         }
+        // Brief settle to ensure no fourth disallowed album/icon download arrives.
+        await delay(300);
+        newlyDone = (await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async () => (await window.browser.downloads.search({}))
+            .map(d => ({ id: d.id, url: d.url, state: d.state, filename: d.filename })))))
+          .filter(d => !beforeIds.has(d.id) && d.state === 'complete');
         assert.equal(newlyDone.length, 3,
           `MD3: Expected exactly 3 downloaded images, got ${JSON.stringify(newlyDone)}`);
         for (const u of expected) {
           assert(newlyDone.some(d => d.url === u), `MD3: Missing expected download ${u}`);
         }
-        assert(!newlyDone.some(d => d.url.includes('favicon.ico') || d.url.includes('index.html')),
-          `MD3: Icon and HTML links must not be downloaded: ${JSON.stringify(newlyDone)}`);
+        assert(!newlyDone.some(d => d.url.includes('favicon.ico') || d.url.includes('index.html') || d.url.includes('n7=')),
+          `MD3: Icon, HTML, and disallowed album links must not be downloaded: ${JSON.stringify(newlyDone)}`);
       } finally {
         await patchPrefs(browser, optionsUrl, { md: prev.md });
       }
     });
 
-    await t.test('MD4: progress page shows accurate counters, incremental DOM rows, and makes zero media requests while idle', baimFeatureOptions, async () => {
+    await t.test('MD4 & F42: progress page tracks live downloads, preserves row DOM identity on retry/cancel, and stays idle', baimFeatureOptions, async () => {
       assert.equal(existsSync(join(directory, 'options', 'mass-download-progress.html')), true,
         'MD4: src/options/mass-download-progress.html must exist.');
+      const prev = await getPrefs(browser, optionsUrl, ['md']);
       const prog = await browser.newPage();
       prog.setDefaultTimeout(timeout);
       try {
@@ -2439,21 +2428,155 @@ if (!freshProfile) {
         assert.equal(controls.counters, true, 'MD4: Progress page must render all 7 status counters.');
         assert.equal(controls.buttons, true, 'MD4: Progress page must render all 4 control buttons.');
 
+        const activateProgTab = () => prog.evaluate(async () => {
+          const tab = await window.browser.tabs.getCurrent();
+          if (tab) await window.browser.tabs.update(tab.id, { active: true });
+        });
+
+        // 1. Live download counts match actual MD3 downloads (3 completed).
+        await patchPrefs(browser, optionsUrl, {
+          md: {
+            ...prev.md,
+            enabled: true,
+            albumMode: 'visible',
+            minImageSize: 500,
+            excludedExtensions: ['ico'],
+            excludedKeywords: ['icon'],
+            showProgressTab: false,
+            concurrency: 2,
+            delayMs: 0,
+          },
+        });
+        const md4BeforeIds = new Set(await prog.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => d.id)));
+        await openFixture(page, `${fixtures.origin}/mass-download.html`);
+        const md3TabId = await prog.evaluate(async url => {
+          const tabs = await window.browser.tabs.query({});
+          return tabs.find(tb => tb.url === url)?.id ?? null;
+        }, `${fixtures.origin}/mass-download.html`);
+        assert(md3TabId, 'MD4: Could not find fixture tab ID.');
+        await prog.evaluate(tabId => window.browser.runtime.sendMessage({ cmd: 'md:start', tabId }), md3TabId);
+        await prog.waitForFunction(() =>
+          document.getElementById('md-count-total')?.textContent.trim() === '3' &&
+          document.getElementById('md-count-completed')?.textContent.trim() === '3' &&
+          document.querySelectorAll('tr[data-row-id][data-status="completed"]').length === 3,
+        { timeout: 10_000 });
+        const md4ActualDone = (await prog.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => ({ id: d.id, state: d.state }))))
+          .filter(d => !md4BeforeIds.has(d.id) && d.state === 'complete');
+        assert.equal(md4ActualDone.length, 3,
+          `MD4 & F42: Progress page completed counter (3) must match actual completed downloads, saw ${md4ActualDone.length}`);
+
+        // 2. Retry + incremental DOM <tr> node identity preservation (failed -> completed).
+        fixtures.setMdFail(true);
+        await openFixture(page, `${fixtures.origin}/md4-retry.html`);
+        const retryTabId = await prog.evaluate(async url => {
+          const tabs = await window.browser.tabs.query({});
+          return tabs.find(tb => tb.url === url)?.id ?? null;
+        }, `${fixtures.origin}/md4-retry.html`);
+        assert(retryTabId, 'MD4: Could not find md4-retry tab ID.');
+        await prog.evaluate(tabId => window.browser.runtime.sendMessage({ cmd: 'md:start', tabId }), retryTabId);
+        await prog.waitForFunction(() =>
+          document.getElementById('md-count-failed')?.textContent.trim() === '1' &&
+          Boolean(document.querySelector('tr[data-row-id][data-status="failed"] button[data-action="retry"]')),
+        { timeout: 10_000 });
+
+        const failedRowId = await prog.evaluate(() => {
+          const row = document.querySelector('tr[data-row-id][data-status="failed"]');
+          if (!row) return '';
+          row.__baimRetryNode = row.dataset.rowId;
+          return row.dataset.rowId;
+        });
+        assert(failedRowId.length > 0, 'MD4: Failed row must expose data-row-id.');
+        const retryBeforeIds = new Set(await prog.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => d.id)));
+        fixtures.setMdFail(false);
+        await activateProgTab();
+        await prog.click('tr[data-row-id][data-status="failed"] button[data-action="retry"]');
+        await prog.waitForFunction(rowId => {
+          const row = document.querySelector(`tr[data-row-id="${CSS.escape(rowId)}"]`);
+          return Boolean(
+            row && row.dataset.status === 'completed' &&
+            document.getElementById('md-count-completed')?.textContent.trim() === '1' &&
+            document.getElementById('md-count-failed')?.textContent.trim() === '0',
+          );
+        }, { timeout: 10_000 }, failedRowId);
+        const retryPreservedDom = await prog.evaluate(rowId => {
+          const row = document.querySelector(`tr[data-row-id="${CSS.escape(rowId)}"]`);
+          return Boolean(row && row.__baimRetryNode === rowId);
+        }, failedRowId);
+        assert.equal(retryPreservedDom, true,
+          'MD4 & F42: Retry must update the existing <tr> node in place rather than rebuilding the table.');
+        const retryActualDone = (await prog.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => ({ id: d.id, url: d.url, state: d.state }))))
+          .filter(d => !retryBeforeIds.has(d.id) && d.state === 'complete');
+        assert(retryActualDone.some(d => d.url.includes('/md-fail-once.png')),
+          `MD4 & F42: Retry must complete /md-fail-once.png download, saw ${JSON.stringify(retryActualDone)}`);
+
+        // 3. Cancel + incremental DOM <tr> node identity preservation (queued/in-progress -> canceled).
+        await patchPrefs(browser, optionsUrl, {
+          md: {
+            ...prev.md,
+            enabled: true,
+            albumMode: 'visible',
+            minImageSize: 500,
+            excludedExtensions: ['ico'],
+            excludedKeywords: ['icon'],
+            showProgressTab: false,
+            concurrency: 1,
+            delayMs: 2_500,
+          },
+        });
+        await openFixture(page, `${fixtures.origin}/mass-download.html`);
+        const cancelTabId = await prog.evaluate(async url => {
+          const tabs = await window.browser.tabs.query({});
+          return tabs.find(tb => tb.url === url)?.id ?? null;
+        }, `${fixtures.origin}/mass-download.html`);
+        await prog.evaluate(tabId => window.browser.runtime.sendMessage({ cmd: 'md:start', tabId }), cancelTabId);
+        await prog.waitForFunction(() =>
+          document.querySelectorAll('tr[data-row-id][data-status="queued"], tr[data-row-id][data-status="in-progress"]').length >= 1,
+        { timeout: 10_000 });
+        await prog.evaluate(() => {
+          for (const row of document.querySelectorAll('tr[data-row-id]')) {
+            row.__baimCancelNode = row.dataset.rowId;
+          }
+        });
+        await activateProgTab();
+        await prog.click('#md-cancel-all');
+        await prog.waitForFunction(() =>
+          Number(document.getElementById('md-count-canceled')?.textContent.trim() || 0) >= 1 &&
+          document.querySelectorAll('tr[data-row-id][data-status="canceled"]').length >= 1,
+        { timeout: 10_000 });
+        const cancelPreservedDom = await prog.evaluate(() => {
+          const rows = Array.from(document.querySelectorAll('tr[data-row-id][data-status="canceled"]'));
+          return rows.length > 0 && rows.every(r => r.__baimCancelNode === r.dataset.rowId);
+        });
+        assert.equal(cancelPreservedDom, true,
+          'MD4 & F42: Canceling active/queued rows must preserve existing <tr> DOM nodes.');
+
+        // 4. Clear all and verify zero media network requests while idle.
+        await prog.click('#md-clear-all');
+        await prog.waitForFunction(() =>
+          document.getElementById('md-count-total')?.textContent.trim() === '0' &&
+          document.querySelectorAll('tr[data-row-id]').length === 0,
+        { timeout: 5_000 });
+
         fixtures.clearRequests();
         await delay(1_500);
         const idleMedia = fixtures.requests.filter(r => /\.(png|jpg|webp|webm|mp4|m3u8|ts)$/i.test(r.pathname));
         assert.equal(idleMedia.length, 0,
           `MD4: Progress page must make zero media requests while idle, saw ${JSON.stringify(idleMedia)}`);
       } finally {
+        fixtures.setMdFail(false);
+        await prog.evaluate(() => window.browser.runtime.sendMessage({ cmd: 'md:stop' })).catch(() => {});
         await prog.close();
+        await patchPrefs(browser, optionsUrl, { md: prev.md });
       }
     });
 
-    await t.test('MD2: gallery grid Save selected downloads 2 of 3 items in md.saveDir order', baimFeatureOptions, async st => {
-      if (!existsSync(join(directory, 'mass-download', 'content-gallery.js'))) {
-        st.todo('W4-B Batch 2: src/mass-download/content-gallery.js not landed yet');
-        return;
-      }
+    await t.test('MD2: gallery grid Save selected with trusted clicks downloads 2 of 3 items in md.saveDir order', baimFeatureOptions, async () => {
+      assert.equal(existsSync(join(directory, 'mass-download', 'content-gallery.js')), true,
+        'MD2: src/mass-download/content-gallery.js must exist.');
       const prev = await getPrefs(browser, optionsUrl, ['md']);
       await patchPrefs(browser, optionsUrl, {
         md: { ...prev.md, enabled: true, saveDir: 'md-gal', showProgressTab: false, delayMs: 0 },
@@ -2469,35 +2592,62 @@ if (!freshProfile) {
         await page.keyboard.press('a');
         await waitForPopup(page, 'MD2: Gallery grid should open', s => s.galleryVisible && s.gallerySize === 3);
 
-        const clicked = await page.evaluate(() => {
+        // Wait for async first-use content-gallery.js injection to mount 3 checkboxes and the Save selected button (#401).
+        await page.waitForFunction(() => {
           const root = document.querySelector('div.imagus')?.shadowRoot;
-          const boxes = Array.from(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]') || []);
-          if (boxes.length < 3) return false;
-          boxes[0].click();
-          boxes[2].click();
+          const boxes = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]');
           const saveSel = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
-          if (!saveSel) return false;
-          saveSel.click();
-          return true;
+          return Boolean(boxes && boxes.length === 3 && saveSel);
         });
-        if (!clicked) {
-          st.todo('W4-B Batch 2: MD2 gallery save controls not yet mounted in #imagus-gallery');
-          return;
+
+        // Dispatch real trusted pointer clicks on checkboxes 1 & 3 and Save selected (#414).
+        for (const idx of [0, 2]) {
+          const boxCenter = await page.evaluate(i => {
+            const root = document.querySelector('div.imagus')?.shadowRoot;
+            const el = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[i];
+            if (!el) return null;
+            el.scrollIntoView({ block: 'nearest' });
+            const r = el.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          }, idx);
+          assert(boxCenter && boxCenter.x > 0 && boxCenter.y > 0,
+            `MD2: Checkbox ${idx} must have a clickable rect, got ${JSON.stringify(boxCenter)}`);
+          await page.mouse.click(boxCenter.x, boxCenter.y);
+          await delay(80);
         }
+
+        const saveCenter = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const btn = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
+          if (!btn) return null;
+          btn.scrollIntoView({ block: 'nearest' });
+          const r = btn.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        assert(saveCenter && saveCenter.x > 0 && saveCenter.y > 0,
+          `MD2: Save selected button must have a clickable rect, got ${JSON.stringify(saveCenter)}`);
+        await page.mouse.click(saveCenter.x, saveCenter.y);
+
         const deadline = performance.now() + 10_000;
         let done = [];
         while (performance.now() < deadline) {
           done = await withOptions(browser, optionsUrl, opt =>
             opt.evaluate(async () => (await window.browser.downloads.search({}))
               .map(d => ({ id: d.id, url: d.url, state: d.state, filename: d.filename }))));
-          done = done.filter(d => !beforeIds.has(d.id) && d.state === 'complete');
+          done = done.filter(d => !beforeIds.has(d.id) && d.state === 'complete').sort((a, b) => a.id - b.id);
           if (done.length >= 2) break;
           await delay(150);
         }
         assert.equal(done.length, 2, `MD2: Selecting 2 of 3 items should create 2 downloads, got ${JSON.stringify(done)}`);
         assert(done.every(d => d.filename.replaceAll('\\', '/').includes('/md-gal/')),
           `MD2: Downloads should save into md.saveDir (md-gal/), got ${JSON.stringify(done)}`);
+        assert.deepEqual(
+          done.map(d => d.url),
+          [`${fixtures.origin}/album-one.png?n7=1`, `${fixtures.origin}/large.png?n7=3`],
+          `MD2: Selected items must download in ascending album order, got ${JSON.stringify(done.map(d => d.url))}`,
+        );
       } finally {
+        await page.bringToFront().catch(() => {});
         await page.keyboard.press('Escape').catch(() => {});
         await waitForPopup(page, 'Popup should hide after MD2 check', s => !s.visible).catch(() => {});
         await patchPrefs(browser, optionsUrl, { md: prev.md });

@@ -12,6 +12,8 @@ const routes = {
   '/w2-features.html': ['w2-features.html', 'text/html; charset=utf-8'],
   '/w3-features.html': ['w3-features.html', 'text/html; charset=utf-8'],
   '/mass-download.html': ['mass-download.html', 'text/html; charset=utf-8'],
+  '/md4-retry.html': ['md4-retry.html', 'text/html; charset=utf-8'],
+  '/md-fail-once.png': ['large.png', 'image/png'],
   '/album3.html': ['album3.html', 'text/html; charset=utf-8'],
   '/iframes.html': ['iframes.html', 'text/html; charset=utf-8'],
   '/iframe-inner.html': ['iframe-inner.html', 'text/html; charset=utf-8'],
@@ -57,6 +59,7 @@ export async function serveFixtures() {
 
   const requests = [];
   let albumRefresh;
+  let mdFailGet = false;
   const server = createServer(async (request, response) => {
     const url = URL.parse(request.url, origin);
     if (!url || (url.origin !== origin && !virtualOrigins.has(url.origin))) {
@@ -76,6 +79,10 @@ export async function serveFixtures() {
     const file = files.get(url.pathname);
     if (!file) {
       response.writeHead(404).end();
+      return;
+    }
+    if (url.pathname === '/md-fail-once.png' && request.method === 'GET' && mdFailGet) {
+      response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Simulated MD4 failure');
       return;
     }
     if (url.pathname === '/album.html' && request.method === 'GET' && albumRefresh) {
@@ -126,6 +133,9 @@ export async function serveFixtures() {
     requests,
     clearRequests() {
       requests.length = 0;
+    },
+    setMdFail(fail) {
+      mdFailGet = Boolean(fail);
     },
     deferAlbumRefresh() {
       const gate = { ...Promise.withResolvers(), initialRequestSeen: false };

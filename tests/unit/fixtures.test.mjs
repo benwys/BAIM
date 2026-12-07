@@ -71,11 +71,21 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   const tsBytes = new Uint8Array(await tsSeg.arrayBuffer());
   assert(tsBytes.length > 188 && tsBytes[0] === 0x47, 'HLS segment must start with MPEG-TS sync byte 0x47.');
 
-  for (const pagePath of ['/w3-features.html', '/album-n7.html', '/mass-download.html', '/index.html']) {
+  for (const pagePath of ['/w3-features.html', '/album-n7.html', '/mass-download.html', '/md4-retry.html', '/index.html']) {
     const res = await fetch(`${fixtures.origin}${pagePath}`);
     assert.equal(res.status, 200, `Fixture ${pagePath} should serve HTTP 200.`);
     assert.match(res.headers.get('content-type') || '', /text\/html/);
   }
+
+  fixtures.setMdFail(true);
+  const headOk = await fetch(`${fixtures.origin}/md-fail-once.png`, { method: 'HEAD' });
+  assert.equal(headOk.status, 200);
+  const getFail = await fetch(`${fixtures.origin}/md-fail-once.png`);
+  assert.equal(getFail.status, 404);
+  fixtures.setMdFail(false);
+  const getOk = await fetch(`${fixtures.origin}/md-fail-once.png`);
+  assert.equal(getOk.status, 200);
+  assert.equal(getOk.headers.get('content-type'), 'image/png');
 
   const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
   const externalResponse = once(externalRequest, 'response');
