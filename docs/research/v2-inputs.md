@@ -76,7 +76,7 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 
 | ID | Item | Disposition | v2 ID / WP | Reason |
 |---|---|---|---|---|
-| UI1 | Shortcut capture: `Escape` cannot be bound, no per-key clear/reset, dead `keys.hz_open` | Planned | B12, V2-W1-D | Defect: the default `hz_reset` cannot be restored |
+| UI1 | Shortcut capture: `Escape` cannot be bound, no per-key clear/reset, dead `keys.hz_open` | Planned (capture, resets); Rejected (`hz_open`) | B12, V2-W1-D | Defect: the default `hz_reset` cannot be restored. `keys.hz_open` is not dead: `[EXT]` reads it (SPEC §2.5), and Options writes `""` on purpose (`options.js` "to avoid conflicts with EXTENSION") |
 | UI2 | No unsaved-changes guard; search misses advanced rows and has no empty state; grants not validated before save | Planned | B12, V2-W1-D | Silent loss of edits and invalid grants (D16) |
 | UI3 | Sieve editor: filter chips, inline validation, keyboard reorder; non-CSS style pickers | Planned except the style pickers | N27, V2-W3-C | Style pickers are deferred: `hz.css` covers them, and SPEC §8 keeps the CSS API |
 | UI4 | Options: no breakpoints, no reduced-motion or forced-colors rules; large global files | Planned (CSS); modularity only where touched | N25, V2-W2-C | No framework rewrite (UIN2) |

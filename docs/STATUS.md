@@ -1,5 +1,9 @@
 # BAIM status and resume notes
 
+> **v2 planning (2026-12-07):** the v2 plan is in [ROADMAP-v2.md](ROADMAP-v2.md). Research dispositions are in
+> [research/v2-inputs.md](research/v2-inputs.md), the v2 IDs in [SPEC.md](SPEC.md) §12, and the new user decisions
+> U5–U11 in SPEC §11. Nothing in v2 is implemented until the user approves the plan.
+
 Checkpoint: 2026-12-06 16:05 CET. The swarm `sw-20261206-113521-4b07` is paused and its broker is stopped; all
 worker sessions, worktrees and the work ledger are kept, so the work can resume where it stopped.
 
