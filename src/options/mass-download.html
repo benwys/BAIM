@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title data-lng="MD_TITLE">Mass Download settings</title>
+	<link rel="shortcut icon" href="../common/img/icon-18.png">
+	<link rel="stylesheet" href="./options.css">
+	<link rel="stylesheet" href="./mass-download.css">
+	<script src="../shared/ns.js"></script>
+	<script src="../shared/settings-schema.js"></script>
+	<script src="../shared/messages.js"></script>
+	<script src="../common/app.js"></script>
+	<script src="./theme.js"></script>
+	<script src="./mass-download.js"></script>
+</head>
+<body data-md-standalone="true" style="display: none;">
+	<header class="md_standalone_header">
+		<h1 data-lng="MD_TITLE"></h1>
+		<a href="./options.html#mass-download" data-lng="MD_OPEN_FULL_OPTIONS"></a>
+	</header>
+	<section id="md_page_error" class="warning error" role="alert" style="display: none;"></section>
+	<section id="md_page_status" class="notice" role="status" aria-live="polite" style="display: none;"></section>
+	<form id="md_standalone_form" action="#" method="post" autocomplete="off" novalidate>
+		<div id="md_form_body"></div>
+		<div class="md_standalone_actions">
+			<button id="save_button" type="submit" class="inline_btn primary_btn" data-lng="BUTTON_SAVE" title="[Ctrl + S]"></button>
+		</div>
+	</form>
+</body>
+</html>

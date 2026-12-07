@@ -1337,5 +1337,526 @@
   },
   "SIV_DIFF_REMOVED": {
     "message": "(usunięta w źródle)"
+  },
+  "SIV_TEST_LABEL": {
+    "message": "Przetestuj URL na regułach:"
+  },
+  "SIV_TEST_PLACEHOLDER": {
+    "message": "https://example.com/strona-lub-obraz"
+  },
+  "SIV_TEST_RUN": {
+    "message": "Testuj"
+  },
+  "SIV_TEST_INCLUDE_OFF": {
+    "message": "Uwzględnij wyłączone reguły"
+  },
+  "SIV_TEST_NO_MATCH": {
+    "message": "Brak pasujących reguł dla tego adresu URL."
+  },
+  "SIV_TEST_MATCHES": {
+    "message": "Pasujące reguły: $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "SIV_TEST_NEEDS_PAGE_CONTEXT": {
+    "message": "Wymaga kontekstu strony"
+  },
+  "SIV_TEST_JS_FIELDS": {
+    "message": "JS: $FIELDS$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
+  },
+  "SIV_TEST_FIELD_URL": {
+    "message": "URL pobierania"
+  },
+  "SIV_TEST_FIELD_TO": {
+    "message": "Cel"
+  },
+  "SIV_TEST_GROUPS": {
+    "message": "Grupy"
+  },
+  "SIV_TEST_OPEN_RULE": {
+    "message": "Przejdź do reguły $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "SIV_FIELD_LINK": {
+    "message": "Wzorzec linku"
+  },
+  "SIV_FIELD_URL": {
+    "message": "Wyrażenie URL pobierania"
+  },
+  "SIV_FIELD_RES": {
+    "message": "Ekstraktor odpowiedzi"
+  },
+  "SIV_FIELD_IMG": {
+    "message": "Wzorzec obrazu"
+  },
+  "SIV_FIELD_TO": {
+    "message": "Wyrażenie docelowe"
+  },
+  "SIV_FIELD_NOTE": {
+    "message": "Notatka reguły"
+  },
+  "SIV_RULE_UNNAMED": {
+    "message": "Nienazwana reguła"
+  },
+  "OPTIONS_MENU": {
+    "message": "Menu akcji ustawień"
+  },
+  "CLOSE": {
+    "message": "Zamknij"
+  },
+  "HZ_ENDIS_TRIGGER": {
+    "message": "Klawisz wyzwalacza aktywacji"
+  },
+  "SIV_SEARCH_LABEL": {
+    "message": "Szukaj reguł"
+  },
+  "IMPR_TEXTAREA_LABEL": {
+    "message": "Tekst JSON do importu"
+  },
+  "EXPR_TEXTAREA_LABEL": {
+    "message": "Wyeksportowane ustawienia JSON"
+  },
+  "SC_FRAME_PREV": {
+    "message": "Poprzednia klatka wideo"
+  },
+  "SC_FRAME_NEXT": {
+    "message": "Następna klatka wideo"
+  },
+  "SC_ZOOM_IN": {
+    "message": "Powiększ"
+  },
+  "SC_ZOOM_OUT": {
+    "message": "Pomniejsz"
+  },
+  "SC_ALBUM_STEP_PREV": {
+    "message": "Skocz wstecz w albumie"
+  },
+  "SC_ALBUM_STEP_NEXT": {
+    "message": "Skocz naprzód w albumie"
+  },
+  "SC_ALBUM_START": {
+    "message": "Pierwszy element albumu"
+  },
+  "SC_ALBUM_END": {
+    "message": "Ostatni element albumu"
+  },
+  "SC_MEDIA_VOL_UP": {
+    "message": "Zwiększ głośność"
+  },
+  "SC_MEDIA_VOL_DOWN": {
+    "message": "Zmniejsz głośność"
+  },
+  "SC_MEDIA_SPEED_DOWN": {
+    "message": "Zmniejsz prędkość odtwarzania"
+  },
+  "SC_MEDIA_SPEED_UP": {
+    "message": "Zwiększ prędkość odtwarzania"
+  },
+  "SC_MEDIA_SPEED_RESET": {
+    "message": "Resetuj prędkość odtwarzania"
+  },
+  "SC_MEDIA_SEEK_BACK": {
+    "message": "Przewiń wstecz"
+  },
+  "SC_MEDIA_SEEK_FORWARD": {
+    "message": "Przewiń naprzód"
+  },
+  "HZ_VIDEO_REMEMBER_VOL": {
+    "message": "Zapamiętaj głośność wideo"
+  },
+  "HZ_VIDEO_LOOP": {
+    "message": "Zapętlaj wideo domyślnie"
+  },
+  "HZ_VIDEO_LOOP_TIP": {
+    "message": "Domyślny stan zapętlania filmów w podglądzie, o ile nie jest nadpisany przez tryb zapętlania."
+  },
+  "HZ_WHEEL_VOLUME": {
+    "message": "Reguluj głośność wideo kółkiem myszy"
+  },
+  "HZ_WHEEL_VOLUME_TIP": {
+    "message": "Przewijanie kółkiem myszy nad filmem w podglądzie zmienia jego głośność."
+  },
+  "HZ_SLIDESHOWSEC": {
+    "message": "Interwał pokazu slajdów albumu (sekundy)"
+  },
+  "HZ_SLIDESHOWSEC_TIP": {
+    "message": "Liczba sekund między automatycznymi zmianami podczas pokazu slajdów albumu."
+  },
+  "HZ_PRELOADALBUM": {
+    "message": "Wstępnie wczytuj sąsiednie elementy albumu"
+  },
+  "HZ_PRELOADALBUM_TIP": {
+    "message": "Liczba sąsiednich elementów (±N) wczytywanych wstępnie wokół bieżącego elementu albumu (0 wyłącza)."
+  },
+  "HZ_REDUCE_MOTION": {
+    "message": "Ogranicz ruch i animacje"
+  },
+  "HZ_REDUCE_MOTION_TIP": {
+    "message": "Wyłącza animacje i przejścia podglądu lub podąża za preferencją systemu operacyjnego."
+  },
+  "HZ_REDUCE_MOTION_SYSTEM": {
+    "message": "Systemowe"
+  },
+  "HZ_REDUCE_MOTION_ON": {
+    "message": "Włączone (bez animacji)"
+  },
+  "HZ_REDUCE_MOTION_OFF": {
+    "message": "Wyłączone (zezwalaj na animacje)"
+  },
+  "HZ_TOAST_MS": {
+    "message": "Czas wyświetlania powiadomień (ms)"
+  },
+  "HZ_TOAST_MS_TIP": {
+    "message": "Czas widoczności komunikatów podglądu w milisekundach (0 wyłącza powiadomienia)."
+  },
+  "SC_ALBUM_SLIDESHOW": {
+    "message": "włącz/wyłącz pokaz slajdów albumu"
+  },
+  "SC_MEDIA_PIP": {
+    "message": "przełącz Obraz w obrazie (Firefox 153+)"
+  },
+  "SC_MEDIA_LOOP_TOGGLE": {
+    "message": "przełącz zapętlanie wideo"
+  },
+  "SC_MD_DOWNLOAD_ALL": {
+    "message": "pobierz wszystkie media ze strony (Pobieranie masowe)"
+  },
+  "NAV_MD": {
+    "message": "Pobieranie masowe"
+  },
+  "MD_TITLE": {
+    "message": "Ustawienia pobierania masowego"
+  },
+  "MD_INTRO": {
+    "message": "Pobieranie masowe to opcjonalny, odizolowany moduł. Gdy jest wyłączony, do stron internetowych nie są wstrzykiwane żadne dodatkowe skrypty."
+  },
+  "MD_ENABLED": {
+    "message": "Włącz moduł pobierania masowego"
+  },
+  "MD_STATUS_OFF": {
+    "message": "Wyłączony — moduł pozostaje nieaktywny"
+  },
+  "MD_STATUS_ON": {
+    "message": "Włączony — ładowany na żądanie"
+  },
+  "MD_SECTION_GENERAL": {
+    "message": "Ogólne"
+  },
+  "MD_SAVEDIR": {
+    "message": "Podfolder pobierania"
+  },
+  "MD_SAVEDIR_TIP": {
+    "message": "Podfolder w katalogu Pobrane przeglądarki Firefox dla masowego zapisu (obsługuje tokeny, np. {host}, {date}, {title}; puste zapisuje w katalogu głównym Pobrane)."
+  },
+  "MD_ALBUM_MODE": {
+    "message": "Tryb obsługi albumów"
+  },
+  "MD_ALBUM_MODE_TIP": {
+    "message": "Określa, czy masowe skanowanie pomija albumy, rozwija tylko bieżącą galerię, czy wszystkie albumy na stronie."
+  },
+  "MD_ALBUM_VISIBLE": {
+    "message": "Tylko widoczne media (pomiń albumy)"
+  },
+  "MD_ALBUM_CURRENT": {
+    "message": "Tylko albumy bieżącej galerii"
+  },
+  "MD_ALBUM_ALL": {
+    "message": "Rozwiń wszystkie albumy"
+  },
+  "MD_SECTION_FILTERS": {
+    "message": "Filtry"
+  },
+  "MD_MIN_IMAGE_SIZE": {
+    "message": "Minimalny rozmiar obrazu (KB)"
+  },
+  "MD_MIN_IMAGE_SIZE_TIP": {
+    "message": "Pomija obrazy mniejsze niż podany rozmiar w kilobajtach (0 wyłącza filtr)."
+  },
+  "MD_MIN_VIDEO_SIZE": {
+    "message": "Minimalny rozmiar wideo (KB)"
+  },
+  "MD_MIN_VIDEO_SIZE_TIP": {
+    "message": "Pomija filmy mniejsze niż podany rozmiar w kilobajtach (0 wyłącza filtr)."
+  },
+  "MD_EXCLUDED_EXT": {
+    "message": "Wykluczone rozszerzenia plików"
+  },
+  "MD_EXCLUDED_EXT_TIP": {
+    "message": "Rozszerzenia oddzielone przecinkiem lub spacją do pominięcia (np. ico, svg, gif)."
+  },
+  "MD_EXCLUDED_EXT_PH": {
+    "message": "ico, svg"
+  },
+  "MD_EXCLUDED_KEYWORDS": {
+    "message": "Wykluczone słowa kluczowe (URL / tekst)"
+  },
+  "MD_EXCLUDED_KEYWORDS_TIP": {
+    "message": "Jedno słowo kluczowe w wierszu (lub oddzielone przecinkiem). Pasujące linki i elementy są pomijane podczas skanowania."
+  },
+  "MD_EXCLUDED_KEYWORDS_PH": {
+    "message": "avatar\nbanner\nlogo"
+  },
+  "MD_DOWNLOAD_UNKNOWN": {
+    "message": "Pobieraj, gdy rozmiar pliku jest nieznany"
+  },
+  "MD_DOWNLOAD_UNKNOWN_TIP": {
+    "message": "Pozwala pobierać pliki, gdy serwer nie podaje nagłówka Content-Length."
+  },
+  "MD_SECTION_QUEUE": {
+    "message": "Kolejka i postęp"
+  },
+  "MD_CONCURRENCY": {
+    "message": "Maks. równoległych pobrań"
+  },
+  "MD_CONCURRENCY_TIP": {
+    "message": "Maksymalna liczba jednoczesnych pobrań w kolejce pobierania masowego (1–10)."
+  },
+  "MD_DELAY_MS": {
+    "message": "Opóźnienie między pobraniami (ms)"
+  },
+  "MD_DELAY_MS_TIP": {
+    "message": "Przerwa w milisekundach przed rozpoczęciem kolejnego pobrania (pomaga unikać limitów zapytań)."
+  },
+  "MD_SHOW_PROGRESS_TAB": {
+    "message": "Automatycznie otwieraj kartę postępu"
+  },
+  "MD_MAX_PROGRESS_RECORDS": {
+    "message": "Maks. liczba wpisów w dzienniku postępu"
+  },
+  "MD_MAX_PROGRESS_RECORDS_TIP": {
+    "message": "Maksymalna liczba wierszy przechowywanych w tabeli postępu pobierania masowego (10–5000)."
+  },
+  "MD_HOTKEY_NOTE": {
+    "message": "Skonfiguruj skrót pobierania masowego w zakładce Skróty (domyślnie nieprzypisany; Ctrl+Q jest zarezerwowane)."
+  },
+  "MD_OPEN_FULL_OPTIONS": {
+    "message": "Otwórz pełne Opcje"
+  },
+  "MD_SAVE_DONE": {
+    "message": "Zapisano ustawienia pobierania masowego."
+  },
+  "MD_SAVE_FAILED": {
+    "message": "Nie udało się zapisać ustawień pobierania masowego."
+  },
+  "TOOLBAR_PIP": {
+    "message": "Obraz w obrazie"
+  },
+  "VIDEO_PIP_UNSUPPORTED": {
+    "message": "Tryb Obraz w obrazie nie jest obsługiwany w tej przeglądarce."
+  },
+  "VIDEO_PIP_FAILED": {
+    "message": "Nie udało się uruchomić trybu Obraz w obrazie."
+  },
+  "TOOLBAR_LOOP": {
+    "message": "Przełącz zapętlanie"
+  },
+  "VIDEO_LOOP_ON": {
+    "message": "Zapętlanie: włączone"
+  },
+  "VIDEO_LOOP_OFF": {
+    "message": "Zapętlanie: wyłączone"
+  },
+  "VIDEO_LOAD_ERROR": {
+    "message": "Nie można odtworzyć tego filmu."
+  },
+  "VIDEO_BLOCKED_BY_SITE": {
+    "message": "Ta strona blokuje odtwarzacz wideo. Naciśnij O, aby otworzyć stronę wideo."
+  },
+  "MD_MENU_DOWNLOAD_ALL": {
+    "message": "Pobierz wszystkie media"
+  },
+  "MD_SCAN_START": {
+    "message": "Skanowanie strony w poszukiwaniu mediów..."
+  },
+  "MD_SCAN_PROGRESS": {
+    "message": "Skanowanie: znaleziono $FOUND$...",
+    "placeholders": {
+      "found": {
+        "content": "$1"
+      }
+    }
+  },
+  "MD_SCAN_DOWNLOADING": {
+    "message": "Pobieranie: $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "MD_SCAN_DONE": {
+    "message": "Pobieranie masowe zakończone: pobrano $DONE$, błędy: $FAILED$, pominięto: $SKIPPED$.",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "skipped": {
+        "content": "$3"
+      }
+    }
+  },
+  "MD_SCAN_EMPTY": {
+    "message": "Nie znaleziono pasujących mediów na tej stronie."
+  },
+  "MD_SCAN_STOPPED": {
+    "message": "Pobieranie masowe zostało zatrzymane."
+  },
+  "MD_SCAN_BUSY": {
+    "message": "Skanowanie pobierania masowego jest już uruchomione."
+  },
+  "MD_BTN_STOP": {
+    "message": "Zatrzymaj"
+  },
+  "MD_BTN_PROGRESS": {
+    "message": "Postęp"
+  },
+  "MD_GAL_SELECT_ALL": {
+    "message": "Zaznacz wszystko"
+  },
+  "MD_GAL_DESELECT_ALL": {
+    "message": "Odznacz wszystko"
+  },
+  "MD_GAL_SAVE_SELECTED": {
+    "message": "Zapisz zaznaczone ($COUNT$)",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "MD_GAL_SAVE_ALL": {
+    "message": "Zapisz wszystko"
+  },
+  "MD_GAL_SAVING": {
+    "message": "Zapisywanie..."
+  },
+  "MD_GAL_SAVE_FAILED": {
+    "message": "Nie udało się rozpocząć pobierania galerii."
+  },
+  "MD_PROG_TITLE": {
+    "message": "Postęp pobierania masowego"
+  },
+  "MD_PROG_SUBTITLE": {
+    "message": "Śledź, anuluj i ponawiaj masowe pobierania."
+  },
+  "MD_PROG_DISABLED": {
+    "message": "Pobieranie masowe jest wyłączone. Włącz je w Opcjach BAIM, aby korzystać z masowego pobierania."
+  },
+  "MD_PROG_OPEN_OPTIONS": {
+    "message": "Ustawienia pobierania masowego"
+  },
+  "MD_PROG_PHASE_IDLE": {
+    "message": "Bezczynny"
+  },
+  "MD_PROG_PHASE_SCANNING": {
+    "message": "Skanowanie strony..."
+  },
+  "MD_PROG_PHASE_DOWNLOADING": {
+    "message": "Pobieranie..."
+  },
+  "MD_PROG_PHASE_DONE": {
+    "message": "Zakończono"
+  },
+  "MD_PROG_STAT_TOTAL": {
+    "message": "Razem"
+  },
+  "MD_PROG_STAT_COMPLETED": {
+    "message": "Ukończono"
+  },
+  "MD_PROG_STAT_IN_PROGRESS": {
+    "message": "W trakcie"
+  },
+  "MD_PROG_STAT_QUEUED": {
+    "message": "W kolejce"
+  },
+  "MD_PROG_STAT_FAILED": {
+    "message": "Nieudane"
+  },
+  "MD_PROG_STAT_SKIPPED": {
+    "message": "Pominięte"
+  },
+  "MD_PROG_STAT_CANCELED": {
+    "message": "Anulowane"
+  },
+  "MD_PROG_CANCEL_ALL": {
+    "message": "Anuluj wszystkie"
+  },
+  "MD_PROG_RETRY_FAILED": {
+    "message": "Ponów nieudane"
+  },
+  "MD_PROG_CLEAR_DONE": {
+    "message": "Wyczyść ukończone"
+  },
+  "MD_PROG_CLEAR_ALL": {
+    "message": "Wyczyść wszystko"
+  },
+  "MD_PROG_SAVE_LOG": {
+    "message": "Zapisz dziennik"
+  },
+  "MD_PROG_FILTER_ALL": {
+    "message": "Wszystkie"
+  },
+  "MD_PROG_FILTER_ACTIVE": {
+    "message": "Aktywne"
+  },
+  "MD_PROG_COL_INDEX": {
+    "message": "#"
+  },
+  "MD_PROG_COL_FILE": {
+    "message": "Plik"
+  },
+  "MD_PROG_COL_STATUS": {
+    "message": "Status"
+  },
+  "MD_PROG_COL_DETAILS": {
+    "message": "Szczegóły"
+  },
+  "MD_PROG_COL_ACTIONS": {
+    "message": "Akcje"
+  },
+  "MD_PROG_ACTION_CANCEL": {
+    "message": "Anuluj"
+  },
+  "MD_PROG_ACTION_RETRY": {
+    "message": "Ponów"
+  },
+  "MD_PROG_EMPTY": {
+    "message": "Brak pobrań w tej sesji."
+  },
+  "MD_PROG_STATUS_QUEUED": {
+    "message": "W kolejce"
+  },
+  "MD_PROG_STATUS_IN_PROGRESS": {
+    "message": "W trakcie"
+  },
+  "MD_PROG_STATUS_COMPLETED": {
+    "message": "Ukończono"
+  },
+  "MD_PROG_STATUS_FAILED": {
+    "message": "Nieudane"
+  },
+  "MD_PROG_STATUS_SKIPPED": {
+    "message": "Pominięte"
+  },
+  "MD_PROG_STATUS_CANCELED": {
+    "message": "Anulowane"
   }
 }

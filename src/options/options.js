@@ -146,7 +146,12 @@ var processLNG = function (nodes) {
             string = _(els[l].dataset["lng"]);
             attrs = els[l].dataset["lngattr"];
             if (attrs) {
-                if (/^(title|placeholder)$/.test(attrs)) els[l][attrs] = string;
+                for (const attrName of attrs.split(",")) {
+                    const trimmed = attrName.trim();
+                    if (/^(title|placeholder|aria-label)$/i.test(trimmed)) {
+                        els[l].setAttribute(trimmed, string);
+                    }
+                }
                 els[l].removeAttribute("data-lngattr");
             } else insertHTML(els[l], string);
             els[l].removeAttribute("data-lng");
@@ -216,7 +221,8 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
             textArea.focus();
         }
     };
-    importer.querySelector("b").onclick = importer.visible;
+    const imprtClose = $("imprt_close") || importer.querySelector("b");
+    if (imprtClose) imprtClose.onclick = importer.visible;
     importer.ondata = async function (data, button) {
         var options = this.querySelectorAll('input[type="checkbox"]');
         options = { clear: options[0].checked, overwrite: options[1].checked };
@@ -414,6 +420,18 @@ var load = function () {
             });
             fld.value = fld.defValue = shosts.join("\n");
 
+        } else if (pref[0] === "md" && (pref[1] === "minImageSize" || pref[1] === "minVideoSize")) {
+            fld.value = fld.defValue = BAIM.options.massDownload
+                ? String(BAIM.options.massDownload.bytesToKb(prefs.md?.[pref[1]]))
+                : "0";
+        } else if (pref[0] === "md" && pref[1] === "excludedExtensions") {
+            fld.value = fld.defValue = BAIM.options.massDownload
+                ? BAIM.options.massDownload.formatExtensions(prefs.md?.[pref[1]])
+                : "";
+        } else if (pref[0] === "md" && pref[1] === "excludedKeywords") {
+            fld.value = fld.defValue = BAIM.options.massDownload
+                ? BAIM.options.massDownload.formatKeywords(prefs.md?.[pref[1]])
+                : "";
         } else if (pref[0] === "keys") {
             m = pref[1].replace("-", "_");
             if (prefs.keys && prefs.keys[m] !== void 0) fld.value = fld.defValue = prefs.keys[m];
@@ -476,6 +494,7 @@ var load = function () {
     BAIM.options.shortcutsUI?.refreshConflicts();
     BAIM.options.sieveUpdateUI?.refreshConflictBanner();
     BAIM.options.sieveUpdateUI?.refreshUndoState();
+    BAIM.options.massDownload?.updateEnabledState();
 };
 
 function createSaveRuleRow(host, dir) {
@@ -647,6 +666,25 @@ var save = async function () {
                         el.op + (el.rules || el.opts || "") + ":" + el.url;
                 })
                 .join("\n");
+        } else if (pref[0] === "md" && (pref[1] === "minImageSize" || pref[1] === "minVideoSize")) {
+            let kb = parseFloat(fld.value);
+            if (!Number.isFinite(kb) || kb < 0) kb = 0;
+            if (fld.max !== "" && fld.max !== undefined) kb = Math.min(parseFloat(fld.max), kb);
+            kb = Math.round(kb);
+            fld.value = String(kb);
+            prefs.md[pref[1]] = BAIM.options.massDownload ? BAIM.options.massDownload.kbToBytes(kb) : kb * 1024;
+        } else if (pref[0] === "md" && pref[1] === "excludedExtensions") {
+            const parsed = BAIM.options.massDownload
+                ? BAIM.options.massDownload.parseExtensions(fld.value)
+                : [];
+            prefs.md[pref[1]] = parsed;
+            fld.value = BAIM.options.massDownload ? BAIM.options.massDownload.formatExtensions(parsed) : "";
+        } else if (pref[0] === "md" && pref[1] === "excludedKeywords") {
+            const parsed = BAIM.options.massDownload
+                ? BAIM.options.massDownload.parseKeywords(fld.value)
+                : [];
+            prefs.md[pref[1]] = parsed;
+            fld.value = BAIM.options.massDownload ? BAIM.options.massDownload.formatKeywords(parsed) : "";
         } else if (pref[0] === "keys") {
             m = pref[1].replace("-", "_");
             prefs.keys[m] = fld.value;
@@ -698,6 +736,7 @@ var save = async function () {
     renderAdvancedNoUi();
     refreshHistoryPermissionNote();
     BAIM.options.shortcutsUI?.refreshConflicts();
+    BAIM.options.massDownload?.updateEnabledState();
     updateSavedValues();
     return true;
 };
@@ -721,7 +760,12 @@ var download = function (data, filename, exportAsText) {
 function onValueChange (e) {
     if (e.stopPropagation) e.stopPropagation();
     var t = e.target;
-    if (t.id === 'sieve_search' || t.id === 'options_search') return;
+    if (
+        t.id === 'sieve_search' ||
+        t.id === 'options_search' ||
+        t.id === 'sieve_test_url' ||
+        t.id === 'sieve_test_include_disabled'
+    ) return;
 
     const id = t.id || t.name || t.dataset.id;
     if (!id) return;
@@ -783,11 +827,14 @@ function optionsPageSearch() {
         var regex = new RegExp(str.trim() || ".", "i");
         input.style.color = "";
         $("clear_options_search").style.visibility = "visible";
-        $("settings_sec").style.display = $("tools_sec").style.display = $("grants_sec").style.display = "";
+        $("settings_sec").style.display =
+            $("tools_sec").style.display =
+            $("grants_sec").style.display =
+            $("mass-download_sec").style.display = "";
         $("sieve_sec").style.display = $("info_sec").style.display = "none";
         $("nav_menu").querySelectorAll("a.active").forEach(a => a.classList.remove("active"));
 
-        var rows = document.querySelectorAll("#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, .sub_shortcuts li");
+        var rows = document.querySelectorAll("#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, #mass-download_sec .prow, .sub_shortcuts li");
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
             var text = (row.textContent || "") + " " +
@@ -812,7 +859,7 @@ function clearOptionsSearch() {
     if (!input) return;
 
     var hiddenRows =
-        document.querySelectorAll("#settings_sec .prow.hidden, #tools_sec .prow.hidden, #grants_sec .prow.hidden, .sub_shortcuts li.hidden");
+        document.querySelectorAll("#settings_sec .prow.hidden, #tools_sec .prow.hidden, #grants_sec .prow.hidden, #mass-download_sec .prow.hidden, .sub_shortcuts li.hidden");
     var wasSearching = !!input.value || !!hiddenRows.length;
     input.value = "";
     input.style.color = "";
@@ -823,7 +870,7 @@ function clearOptionsSearch() {
     hiddenRows.forEach(row => row.classList.remove("hidden"));
     var hash = (location.hash.slice(1) || "settings").split("/")[0];
 
-    ["settings", "tools", "sieve", "grants", "info"]
+    ["settings", "tools", "sieve", "grants", "mass-download", "info"]
         .forEach(sec => $(sec + "_sec").style.display = sec === hash ? "" : "none");
 
     $("nav_menu").querySelectorAll("a").forEach(a => a.classList.remove("active"));
@@ -854,7 +901,8 @@ window.onhashchange = function () {
             });
         } else if (hash === "grants")
             section.querySelector(".action_buttons").onclick = function (e) {
-                if (e.target.dataset.action === "show-details") {
+                const btn = e.target.closest("[data-action]");
+                if (btn && btn.dataset.action === "show-details") {
                     $("grants_help").style.display = $("grants_help").style.display === "block" ? "none" : "block";
                 }
             };
@@ -945,10 +993,12 @@ window.addEventListener(
         });
 
         var menu = $("nav_menu");
+        BAIM.options.massDownload?.initOptionsTab($("mass-download_sec"));
         processLNG(document.querySelectorAll('body'));
         BAIM.options.settingsIO.init();
         BAIM.options.shortcutsUI.init();
         BAIM.options.sieveUpdateUI.init();
+        BAIM.options.sieveTestUI?.init();
 
         $("save_rules_add")?.addEventListener("click", function () {
             const list = $("save_rules_list");
@@ -1082,11 +1132,13 @@ window.addEventListener(
         var menu_dropdown = $("menu_dropdown");
         menu_button.addEventListener("click", function (e) {
             e.stopPropagation();
-            menu_dropdown.classList.toggle("open");
+            const isOpen = menu_dropdown.classList.toggle("open");
+            menu_button.setAttribute("aria-expanded", isOpen ? "true" : "false");
         });
         document.addEventListener("click", function (e) {
             if (!e.target.closest("#menu_wrap")) {
                 menu_dropdown.classList.remove("open");
+                menu_button.setAttribute("aria-expanded", "false");
             }
         });
         menu_dropdown.addEventListener("click", async function (e) {
@@ -1094,6 +1146,7 @@ window.addEventListener(
             if (!btn) return;
             var action = btn.dataset.action;
             menu_dropdown.classList.remove("open");
+            menu_button.setAttribute("aria-expanded", "false");
             switch (action) {
                 case "prefs-import":
                     BAIM.options.settingsIO.closeExportDialog();
@@ -1145,11 +1198,13 @@ window.addEventListener(
             if (!message || message.cmd !== MSG.PREFS_CHANGED || !Array.isArray(message.changed)) return;
             const hasUi = message.changed.includes("ui") || message.changed.includes("ui.theme");
             const hasTls = message.changed.includes("tls");
+            const hasMd = message.changed.includes("md") || message.changed.some(k => k.startsWith("md."));
             const hasSieveState = message.changed.some(k => ["sieveUpdate", "sieveMeta", "sieveBackup"].includes(k));
-            if (hasUi || hasTls || hasSieveState) {
+            if (hasUi || hasTls || hasMd || hasSieveState) {
                 const keys = [];
                 if (hasUi) keys.push("ui");
                 if (hasTls) keys.push("tls");
+                if (hasMd) keys.push("md");
                 if (hasSieveState) keys.push("sieveUpdate", "sieveMeta", "sieveBackup");
                 readPrefs(keys).then(() => {
                     if (hasUi) {
@@ -1163,6 +1218,12 @@ window.addEventListener(
                         const consentEl = $("tls_sieveConsent");
                         if (consentEl && !input_changes["tls_sieveConsent"]) {
                             consentEl.checked = consentEl.defChecked = !!cfg.tls?.sieveConsent;
+                        }
+                    }
+                    if (hasMd && !Object.keys(input_changes).some(k => k.startsWith("md_"))) {
+                        const mdSec = $("mass-download_sec");
+                        if (mdSec && cfg.md) {
+                            BAIM.options.massDownload?.applyToDom(mdSec, cfg.md);
                         }
                     }
                     if (hasSieveState) {

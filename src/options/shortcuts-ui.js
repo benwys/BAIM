@@ -33,6 +33,8 @@
             const txt = clone.textContent.replace(/^[\s,/]+|[\s,:]+$/g, "").trim();
             if (txt) return txt;
         }
+        const ariaLabel = input.getAttribute("aria-label");
+        if (ariaLabel && ariaLabel.trim()) return ariaLabel.trim();
         return keyNameFromInput(input);
     }
 

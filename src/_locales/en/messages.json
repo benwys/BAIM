@@ -1337,5 +1337,526 @@
   },
   "SIV_DIFF_REMOVED": {
     "message": "(removed upstream)"
+  },
+  "SIV_TEST_LABEL": {
+    "message": "Test URL against rules:"
+  },
+  "SIV_TEST_PLACEHOLDER": {
+    "message": "https://example.com/page-or-image"
+  },
+  "SIV_TEST_RUN": {
+    "message": "Test"
+  },
+  "SIV_TEST_INCLUDE_OFF": {
+    "message": "Include disabled rules"
+  },
+  "SIV_TEST_NO_MATCH": {
+    "message": "No matching rules for this URL."
+  },
+  "SIV_TEST_MATCHES": {
+    "message": "Matching rules: $COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "SIV_TEST_NEEDS_PAGE_CONTEXT": {
+    "message": "Needs page context"
+  },
+  "SIV_TEST_JS_FIELDS": {
+    "message": "JS: $FIELDS$",
+    "placeholders": {
+      "fields": {
+        "content": "$1"
+      }
+    }
+  },
+  "SIV_TEST_FIELD_URL": {
+    "message": "Fetch URL"
+  },
+  "SIV_TEST_FIELD_TO": {
+    "message": "Target"
+  },
+  "SIV_TEST_GROUPS": {
+    "message": "Captures"
+  },
+  "SIV_TEST_OPEN_RULE": {
+    "message": "Jump to rule $NAME$",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      }
+    }
+  },
+  "SIV_FIELD_LINK": {
+    "message": "Link pattern"
+  },
+  "SIV_FIELD_URL": {
+    "message": "Fetch URL expression"
+  },
+  "SIV_FIELD_RES": {
+    "message": "Response extractor"
+  },
+  "SIV_FIELD_IMG": {
+    "message": "Image pattern"
+  },
+  "SIV_FIELD_TO": {
+    "message": "Target expression"
+  },
+  "SIV_FIELD_NOTE": {
+    "message": "Rule note"
+  },
+  "SIV_RULE_UNNAMED": {
+    "message": "Unnamed sieve rule"
+  },
+  "OPTIONS_MENU": {
+    "message": "Settings actions menu"
+  },
+  "CLOSE": {
+    "message": "Close"
+  },
+  "HZ_ENDIS_TRIGGER": {
+    "message": "Activation trigger key"
+  },
+  "SIV_SEARCH_LABEL": {
+    "message": "Search sieve rules"
+  },
+  "IMPR_TEXTAREA_LABEL": {
+    "message": "Import JSON text"
+  },
+  "EXPR_TEXTAREA_LABEL": {
+    "message": "Exported settings JSON"
+  },
+  "SC_FRAME_PREV": {
+    "message": "Previous video frame"
+  },
+  "SC_FRAME_NEXT": {
+    "message": "Next video frame"
+  },
+  "SC_ZOOM_IN": {
+    "message": "Zoom in"
+  },
+  "SC_ZOOM_OUT": {
+    "message": "Zoom out"
+  },
+  "SC_ALBUM_STEP_PREV": {
+    "message": "Previous album jump"
+  },
+  "SC_ALBUM_STEP_NEXT": {
+    "message": "Next album jump"
+  },
+  "SC_ALBUM_START": {
+    "message": "First album item"
+  },
+  "SC_ALBUM_END": {
+    "message": "Last album item"
+  },
+  "SC_MEDIA_VOL_UP": {
+    "message": "Volume up"
+  },
+  "SC_MEDIA_VOL_DOWN": {
+    "message": "Volume down"
+  },
+  "SC_MEDIA_SPEED_DOWN": {
+    "message": "Decrease playback speed"
+  },
+  "SC_MEDIA_SPEED_UP": {
+    "message": "Increase playback speed"
+  },
+  "SC_MEDIA_SPEED_RESET": {
+    "message": "Reset playback speed"
+  },
+  "SC_MEDIA_SEEK_BACK": {
+    "message": "Seek backward"
+  },
+  "SC_MEDIA_SEEK_FORWARD": {
+    "message": "Seek forward"
+  },
+  "HZ_VIDEO_REMEMBER_VOL": {
+    "message": "Remember video volume"
+  },
+  "HZ_VIDEO_LOOP": {
+    "message": "Loop videos by default"
+  },
+  "HZ_VIDEO_LOOP_TIP": {
+    "message": "Default loop state for popup videos unless overridden by the loop mode setting."
+  },
+  "HZ_WHEEL_VOLUME": {
+    "message": "Adjust video volume with mouse wheel"
+  },
+  "HZ_WHEEL_VOLUME_TIP": {
+    "message": "Scroll the mouse wheel over a video popup to change its volume."
+  },
+  "HZ_SLIDESHOWSEC": {
+    "message": "Album slideshow interval (seconds)"
+  },
+  "HZ_SLIDESHOWSEC_TIP": {
+    "message": "Seconds between automatic album advances while slideshow mode is active."
+  },
+  "HZ_PRELOADALBUM": {
+    "message": "Preload neighbouring album items"
+  },
+  "HZ_PRELOADALBUM_TIP": {
+    "message": "Number of neighbouring items (±N) to preload around the current album item (0 disables)."
+  },
+  "HZ_REDUCE_MOTION": {
+    "message": "Reduce motion"
+  },
+  "HZ_REDUCE_MOTION_TIP": {
+    "message": "Disable popup animations and transitions, or follow your system preference."
+  },
+  "HZ_REDUCE_MOTION_SYSTEM": {
+    "message": "System"
+  },
+  "HZ_REDUCE_MOTION_ON": {
+    "message": "On (no animations)"
+  },
+  "HZ_REDUCE_MOTION_OFF": {
+    "message": "Off (allow animations)"
+  },
+  "HZ_TOAST_MS": {
+    "message": "Toast notification duration (ms)"
+  },
+  "HZ_TOAST_MS_TIP": {
+    "message": "How long popup toast messages stay visible in milliseconds (0 disables toasts)."
+  },
+  "SC_ALBUM_SLIDESHOW": {
+    "message": "toggle album slideshow"
+  },
+  "SC_MEDIA_PIP": {
+    "message": "toggle Picture-in-Picture (Firefox 153+)"
+  },
+  "SC_MEDIA_LOOP_TOGGLE": {
+    "message": "toggle video loop"
+  },
+  "SC_MD_DOWNLOAD_ALL": {
+    "message": "download all media on page (Mass Download)"
+  },
+  "NAV_MD": {
+    "message": "Mass Download"
+  },
+  "MD_TITLE": {
+    "message": "Mass Download settings"
+  },
+  "MD_INTRO": {
+    "message": "Mass Download is an optional isolated module. While disabled, no extra scripts are injected into web pages."
+  },
+  "MD_ENABLED": {
+    "message": "Enable Mass Download module"
+  },
+  "MD_STATUS_OFF": {
+    "message": "Disabled — module stays inert"
+  },
+  "MD_STATUS_ON": {
+    "message": "Enabled — loaded on demand"
+  },
+  "MD_SECTION_GENERAL": {
+    "message": "General"
+  },
+  "MD_SAVEDIR": {
+    "message": "Download subfolder"
+  },
+  "MD_SAVEDIR_TIP": {
+    "message": "Subfolder inside Firefox's Downloads directory for bulk saves (supports tokens such as {host}, {date}, {title}; empty saves to Downloads root)."
+  },
+  "MD_ALBUM_MODE": {
+    "message": "Album handling mode"
+  },
+  "MD_ALBUM_MODE_TIP": {
+    "message": "Choose whether mass scans skip albums, expand only the current gallery, or expand all albums on the page."
+  },
+  "MD_ALBUM_VISIBLE": {
+    "message": "Visible media only (skip albums)"
+  },
+  "MD_ALBUM_CURRENT": {
+    "message": "Current gallery albums only"
+  },
+  "MD_ALBUM_ALL": {
+    "message": "Expand all albums"
+  },
+  "MD_SECTION_FILTERS": {
+    "message": "Filters"
+  },
+  "MD_MIN_IMAGE_SIZE": {
+    "message": "Minimum image size (KB)"
+  },
+  "MD_MIN_IMAGE_SIZE_TIP": {
+    "message": "Skip images smaller than this size in kilobytes (0 disables the filter)."
+  },
+  "MD_MIN_VIDEO_SIZE": {
+    "message": "Minimum video size (KB)"
+  },
+  "MD_MIN_VIDEO_SIZE_TIP": {
+    "message": "Skip videos smaller than this size in kilobytes (0 disables the filter)."
+  },
+  "MD_EXCLUDED_EXT": {
+    "message": "Excluded file extensions"
+  },
+  "MD_EXCLUDED_EXT_TIP": {
+    "message": "Comma- or space-separated extensions to skip (for example: ico, svg, gif)."
+  },
+  "MD_EXCLUDED_EXT_PH": {
+    "message": "ico, svg"
+  },
+  "MD_EXCLUDED_KEYWORDS": {
+    "message": "Excluded URL / text keywords"
+  },
+  "MD_EXCLUDED_KEYWORDS_TIP": {
+    "message": "One keyword per line (or comma-separated). Matching links or elements are skipped during mass scans."
+  },
+  "MD_EXCLUDED_KEYWORDS_PH": {
+    "message": "avatar\nbanner\nlogo"
+  },
+  "MD_DOWNLOAD_UNKNOWN": {
+    "message": "Download when file size is unknown"
+  },
+  "MD_DOWNLOAD_UNKNOWN_TIP": {
+    "message": "Allow downloading files when the server does not report Content-Length."
+  },
+  "MD_SECTION_QUEUE": {
+    "message": "Queue & progress"
+  },
+  "MD_CONCURRENCY": {
+    "message": "Max concurrent downloads"
+  },
+  "MD_CONCURRENCY_TIP": {
+    "message": "Maximum number of simultaneous downloads in the Mass Download queue (1–10)."
+  },
+  "MD_DELAY_MS": {
+    "message": "Delay between downloads (ms)"
+  },
+  "MD_DELAY_MS_TIP": {
+    "message": "Pause in milliseconds before starting the next download (helps avoid rate limits)."
+  },
+  "MD_SHOW_PROGRESS_TAB": {
+    "message": "Open progress tab automatically"
+  },
+  "MD_MAX_PROGRESS_RECORDS": {
+    "message": "Max progress log entries"
+  },
+  "MD_MAX_PROGRESS_RECORDS_TIP": {
+    "message": "Maximum number of rows kept in the Mass Download progress table (10–5000)."
+  },
+  "MD_HOTKEY_NOTE": {
+    "message": "Configure the Mass Download hotkey in the Shortcuts tab (unbound by default; Ctrl+Q is reserved)."
+  },
+  "MD_OPEN_FULL_OPTIONS": {
+    "message": "Open full Options"
+  },
+  "MD_SAVE_DONE": {
+    "message": "Mass Download settings saved."
+  },
+  "MD_SAVE_FAILED": {
+    "message": "Could not save Mass Download settings."
+  },
+  "TOOLBAR_PIP": {
+    "message": "Picture-in-Picture"
+  },
+  "VIDEO_PIP_UNSUPPORTED": {
+    "message": "Picture-in-Picture is not supported in this browser."
+  },
+  "VIDEO_PIP_FAILED": {
+    "message": "Could not start Picture-in-Picture."
+  },
+  "TOOLBAR_LOOP": {
+    "message": "Toggle loop"
+  },
+  "VIDEO_LOOP_ON": {
+    "message": "Loop: on"
+  },
+  "VIDEO_LOOP_OFF": {
+    "message": "Loop: off"
+  },
+  "VIDEO_LOAD_ERROR": {
+    "message": "Could not play this video."
+  },
+  "VIDEO_BLOCKED_BY_SITE": {
+    "message": "This site blocks the video player. Press O to open the video's page."
+  },
+  "MD_MENU_DOWNLOAD_ALL": {
+    "message": "Download all media"
+  },
+  "MD_SCAN_START": {
+    "message": "Scanning page for media..."
+  },
+  "MD_SCAN_PROGRESS": {
+    "message": "Scanning: $FOUND$ found...",
+    "placeholders": {
+      "found": {
+        "content": "$1"
+      }
+    }
+  },
+  "MD_SCAN_DOWNLOADING": {
+    "message": "Downloading: $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
+  "MD_SCAN_DONE": {
+    "message": "Mass Download complete: $DONE$ downloaded, $FAILED$ failed, $SKIPPED$ skipped.",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "failed": {
+        "content": "$2"
+      },
+      "skipped": {
+        "content": "$3"
+      }
+    }
+  },
+  "MD_SCAN_EMPTY": {
+    "message": "No matching media found on this page."
+  },
+  "MD_SCAN_STOPPED": {
+    "message": "Mass Download stopped."
+  },
+  "MD_SCAN_BUSY": {
+    "message": "A Mass Download scan is already running."
+  },
+  "MD_BTN_STOP": {
+    "message": "Stop"
+  },
+  "MD_BTN_PROGRESS": {
+    "message": "Progress"
+  },
+  "MD_GAL_SELECT_ALL": {
+    "message": "Select all"
+  },
+  "MD_GAL_DESELECT_ALL": {
+    "message": "Deselect all"
+  },
+  "MD_GAL_SAVE_SELECTED": {
+    "message": "Save selected ($COUNT$)",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "MD_GAL_SAVE_ALL": {
+    "message": "Save all"
+  },
+  "MD_GAL_SAVING": {
+    "message": "Saving..."
+  },
+  "MD_GAL_SAVE_FAILED": {
+    "message": "Failed to start gallery download."
+  },
+  "MD_PROG_TITLE": {
+    "message": "Mass Download Progress"
+  },
+  "MD_PROG_SUBTITLE": {
+    "message": "Track, cancel, and retry bulk downloads."
+  },
+  "MD_PROG_DISABLED": {
+    "message": "Mass Download is disabled. Enable it in BAIM Options to use bulk downloads."
+  },
+  "MD_PROG_OPEN_OPTIONS": {
+    "message": "Mass Download settings"
+  },
+  "MD_PROG_PHASE_IDLE": {
+    "message": "Idle"
+  },
+  "MD_PROG_PHASE_SCANNING": {
+    "message": "Scanning page..."
+  },
+  "MD_PROG_PHASE_DOWNLOADING": {
+    "message": "Downloading..."
+  },
+  "MD_PROG_PHASE_DONE": {
+    "message": "Complete"
+  },
+  "MD_PROG_STAT_TOTAL": {
+    "message": "Total"
+  },
+  "MD_PROG_STAT_COMPLETED": {
+    "message": "Completed"
+  },
+  "MD_PROG_STAT_IN_PROGRESS": {
+    "message": "In progress"
+  },
+  "MD_PROG_STAT_QUEUED": {
+    "message": "Queued"
+  },
+  "MD_PROG_STAT_FAILED": {
+    "message": "Failed"
+  },
+  "MD_PROG_STAT_SKIPPED": {
+    "message": "Skipped"
+  },
+  "MD_PROG_STAT_CANCELED": {
+    "message": "Canceled"
+  },
+  "MD_PROG_CANCEL_ALL": {
+    "message": "Cancel all"
+  },
+  "MD_PROG_RETRY_FAILED": {
+    "message": "Retry failed"
+  },
+  "MD_PROG_CLEAR_DONE": {
+    "message": "Clear finished"
+  },
+  "MD_PROG_CLEAR_ALL": {
+    "message": "Clear all"
+  },
+  "MD_PROG_SAVE_LOG": {
+    "message": "Save log"
+  },
+  "MD_PROG_FILTER_ALL": {
+    "message": "All"
+  },
+  "MD_PROG_FILTER_ACTIVE": {
+    "message": "Active"
+  },
+  "MD_PROG_COL_INDEX": {
+    "message": "#"
+  },
+  "MD_PROG_COL_FILE": {
+    "message": "File"
+  },
+  "MD_PROG_COL_STATUS": {
+    "message": "Status"
+  },
+  "MD_PROG_COL_DETAILS": {
+    "message": "Details"
+  },
+  "MD_PROG_COL_ACTIONS": {
+    "message": "Actions"
+  },
+  "MD_PROG_ACTION_CANCEL": {
+    "message": "Cancel"
+  },
+  "MD_PROG_ACTION_RETRY": {
+    "message": "Retry"
+  },
+  "MD_PROG_EMPTY": {
+    "message": "No downloads in this session yet."
+  },
+  "MD_PROG_STATUS_QUEUED": {
+    "message": "Queued"
+  },
+  "MD_PROG_STATUS_IN_PROGRESS": {
+    "message": "In progress"
+  },
+  "MD_PROG_STATUS_COMPLETED": {
+    "message": "Completed"
+  },
+  "MD_PROG_STATUS_FAILED": {
+    "message": "Failed"
+  },
+  "MD_PROG_STATUS_SKIPPED": {
+    "message": "Skipped"
+  },
+  "MD_PROG_STATUS_CANCELED": {
+    "message": "Canceled"
   }
 }

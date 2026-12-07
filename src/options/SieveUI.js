@@ -79,6 +79,7 @@ var sieve_sec,
                             $("save_button").classList.add("alert");
                         }
                         t.textContent = t.parentNode.rule = rname;
+                        t.removeAttribute("aria-label");
                         t.contentEditable = false;
                         t.className = "";
                         if (e.key === "Enter") {
@@ -101,6 +102,9 @@ var sieve_sec,
                     SieveUI.remove();
                 } else if (t.isContentEditable || t.nodeName === "INPUT" || t.nodeName === "TEXTAREA") {
                     return;
+                } else if ((e.key === "Enter" || e.key === " ") && t.dataset?.action === "rule") {
+                    e.preventDefault();
+                    t.click();
                 } else if (e.key === "Escape" && !(e.ctrlKey || e.metaKey)) {
                     sieve_container.querySelectorAll("div.selected").forEach(el => el.classList.remove("selected"));
                 } else if (e.key === "Delete" && !(e.ctrlKey || e.metaKey)) {
@@ -112,7 +116,9 @@ var sieve_sec,
             sieve_container.onclick = SieveUI.click;
             sieve_container.oncontextmenu = SieveUI.rightClick;
             sieve_sec.querySelector(".action_buttons").onclick = function (e) {
-                switch (e.target.dataset.action) {
+                const actionBtn = e.target.closest("[data-action]");
+                if (!actionBtn) return;
+                switch (actionBtn.dataset.action) {
                     case "●":
                         SieveUI.select("add");
                         break;
@@ -389,6 +395,71 @@ var sieve_sec,
             }
             return output;
         },
+        getSnapshot: function () {
+            const output = {};
+            if (!sieve_sec) return Object.assign({}, SieveUI.sieve || cfg?.sieve || {});
+            const rules = sieve_sec.querySelectorAll("#sieve_container > div");
+            for (let i = 0; i < rules.length; ++i) {
+                const row = rules[i];
+                const header = row.querySelector(":scope > [data-action='rule']");
+                const optName = header ? header.textContent.trim().replace(/\s+/g, " ") : "";
+                if (!optName) continue;
+
+                const params = row.querySelectorAll("[data-name]");
+                if (!params.length) {
+                    const existing = SieveUI.sieve && SieveUI.sieve[row.rule];
+                    if (existing && typeof existing === "object") {
+                        const copy = Object.assign({}, existing);
+                        if (row.classList.contains("disabled")) copy.off = 1;
+                        else delete copy.off;
+                        output[optName] = copy;
+                    }
+                    continue;
+                }
+
+                const rule = {};
+                if (row.classList.contains("disabled")) rule.off = 1;
+                for (let j = 0; j < params.length; ++j) {
+                    const fieldName = params[j].dataset.name;
+                    switch (fieldName) {
+                        case "useimg":
+                            if (params[j].checked) rule.useimg = 1;
+                            break;
+                        case "note": {
+                            const val = (params[j].value || "").trim().replace(/\r\n?/g, "\n");
+                            if (val) rule.note = val;
+                            break;
+                        }
+                        case "link":
+                        case "url":
+                        case "res":
+                        case "img":
+                        case "to": {
+                            const val = params[j].env?.editor?.getValue();
+                            if (typeof val === "string" && val !== "") {
+                                rule[fieldName] = val.replace(/\r\n?/g, "\n");
+                            }
+                            break;
+                        }
+                        case "link_ci":
+                        case "img_ci":
+                        case "link_dc":
+                        case "img_dc":
+                        case "link_loop":
+                        case "img_loop": {
+                            const [side, flag] = fieldName.split("_");
+                            const bit = side === "img" ? 2 : 1;
+                            if (params[j].checked) {
+                                rule[flag] = (rule[flag] || 0) | bit;
+                            }
+                            break;
+                        }
+                    }
+                }
+                output[optName] = rule;
+            }
+            return output;
+        },
         countRules: function (msg) {
             const countTotal = sieve_sec.querySelectorAll("#sieve_container > div:not(.hidden)")?.length;
             const countActive = sieve_sec.querySelectorAll("#sieve_container > div:not(.hidden, .disabled)")?.length;
@@ -412,12 +483,12 @@ var sieve_sec,
                 {
                     tag: "div", attrs: { class: "action_buttons" },
                     nodes: [
-                        { tag: "span", attrs: { title: _("SIV_REN_RULE"), "data-action": "rename" },  nodes: ["✏️"] },
-                        { tag: "span", attrs: { title: _("SIV_TOG_RULE"), "data-action": "toggle", class: "bold" },  nodes: ["Ø"] },
-                        { tag: "span", attrs: { title: _("SIV_DEL_RULE"), "data-action": "delete", class: "bold" },  nodes: ["-"] },
-                        { tag: "span", attrs: { title: _("SIV_EXP_RULE"), "data-action": "export", class: "bold" },  nodes: ["↑"] },
-                        { tag: "span", attrs: { title: _("SIV_COPY_RULE"), "data-action": "copy" },  nodes: ["📋"] },
-                        { tag: "span", attrs: { title: _("SIV_FORMAT_JS"), "data-action": "format" },  nodes: ["{}"] },
+                        { tag: "button", attrs: { type: "button", title: _("SIV_REN_RULE"), "aria-label": _("SIV_REN_RULE"), "data-action": "rename" },  nodes: ["✏️"] },
+                        { tag: "button", attrs: { type: "button", title: _("SIV_TOG_RULE"), "aria-label": _("SIV_TOG_RULE"), "data-action": "toggle", class: "bold" },  nodes: ["Ø"] },
+                        { tag: "button", attrs: { type: "button", title: _("SIV_DEL_RULE"), "aria-label": _("SIV_DEL_RULE"), "data-action": "delete", class: "bold" },  nodes: ["-"] },
+                        { tag: "button", attrs: { type: "button", title: _("SIV_EXP_RULE"), "aria-label": _("SIV_EXP_RULE"), "data-action": "export", class: "bold" },  nodes: ["↑"] },
+                        { tag: "button", attrs: { type: "button", title: _("SIV_COPY_RULE"), "aria-label": _("SIV_COPY_RULE"), "data-action": "copy" },  nodes: ["📋"] },
+                        { tag: "button", attrs: { type: "button", title: _("SIV_FORMAT_JS"), "aria-label": _("SIV_FORMAT_JS"), "data-action": "format" },  nodes: ["{}"] },
                     ]
                 }
             ]);
@@ -430,11 +501,11 @@ var sieve_sec,
                         { tag: "label", nodes: ["Link:"] },
                         { tag: "pre", attrs: { "data-name": "link", placeholder: "link", class: "tar_small" } },
                         { tag: "input", attrs: { type: "checkbox", id: "link_ci", "data-name": "link_ci" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        { tag: "label", attrs: { class: "checkbox", "aria-hidden": "true" } },
                         { tag: "input", attrs: { type: "checkbox", id: "link_dc", "data-name": "link_dc" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        { tag: "label", attrs: { class: "checkbox", "aria-hidden": "true" } },
                         { tag: "input", attrs: { type: "checkbox", id: "link_loop", "data-name": "link_loop" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        { tag: "label", attrs: { class: "checkbox", "aria-hidden": "true" } },
                     ]
                 },
                 {
@@ -458,13 +529,14 @@ var sieve_sec,
                     tag: "div",
                     attrs: { class: "rule_line" },
                     nodes: [
-                        { tag: "label", nodes: [""] },
+                        { tag: "span", attrs: { class: "rule_spacer" } },
                         {
-                            tag: "label",
+                            tag: "span",
+                            attrs: { class: "useimg_wrap" },
                             nodes: [
-                                { tag: "input", attrs: { type: "checkbox", "data-name": "useimg" } },
-                                { tag: "label", attrs: { class: "checkbox" } },
-                                " " + _("SIV_USEIMG"),
+                                { tag: "input", attrs: { type: "checkbox", id: "useimg" + c, "data-name": "useimg" } },
+                                { tag: "label", attrs: { for: "useimg" + c, class: "checkbox", "aria-hidden": "true" } },
+                                { tag: "label", attrs: { for: "useimg" + c }, nodes: [" " + _("SIV_USEIMG")] },
                             ]
                         }
                     ]
@@ -476,11 +548,11 @@ var sieve_sec,
                         { tag: "label", nodes: ["Img:"] },
                         { tag: "pre", attrs: { "data-name": "img", placeholder: "img", class: "tar_small" } },
                         { tag: "input", attrs: { type: "checkbox", id: "img_ci", "data-name": "img_ci" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        { tag: "label", attrs: { class: "checkbox", "aria-hidden": "true" } },
                         { tag: "input", attrs: { type: "checkbox", id: "img_dc", "data-name": "img_dc" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        { tag: "label", attrs: { class: "checkbox", "aria-hidden": "true" } },
                         { tag: "input", attrs: { type: "checkbox", id: "img_loop", "data-name": "img_loop" } },
-                        { tag: "label", attrs: { class: "checkbox" } },
+                        { tag: "label", attrs: { class: "checkbox", "aria-hidden": "true" } },
                     ]
                 },
                 {
@@ -496,11 +568,18 @@ var sieve_sec,
                     tag: "div",
                     attrs: { class: "rule_line" },
                     nodes: [
-                        { tag: "label", nodes: ["Note:"] },
+                        { tag: "label", attrs: { for: "note" + c }, nodes: ["Note:"] },
                         { tag: "textarea", attrs: { id: "note" + c, "data-name": "note", placeholder: "note", class: "" } },
                     ]
                 }
             ]);
+            const aceFieldLabels = {
+                link: _("SIV_FIELD_LINK"),
+                url: _("SIV_FIELD_URL"),
+                res: _("SIV_FIELD_RES"),
+                img: _("SIV_FIELD_IMG"),
+                to: _("SIV_FIELD_TO"),
+            };
             vals = vals.querySelectorAll("input, textarea, [data-name]");
             for (const el of vals) {
                 if (el.id?.includes('_')) {
@@ -512,6 +591,7 @@ var sieve_sec,
                         : inp_name[1] === "dc" ? _("SIV_DC")
                         : _("SIV_LOOP");
                     el.nextSibling.title = flagTitle;
+                    el.setAttribute("aria-label", `${inp_name[0]}: ${flagTitle}`);
 
                 } else if (el.nodeName === 'PRE' && el.dataset.name) {
                     let value = sd[el.dataset.name] || "";
@@ -547,6 +627,9 @@ var sieve_sec,
                     const textArea = el.querySelector(":scope > textarea");
                     textArea.defValue = value || "";
                     textArea.dataset.id = el.dataset.name + c;
+                    if (aceFieldLabels[el.dataset.name]) {
+                        textArea.setAttribute("aria-label", aceFieldLabels[el.dataset.name]);
+                    }
 
                     let currentIsCode = isCode;
                     let modeSyncQueued = false;
@@ -590,7 +673,13 @@ var sieve_sec,
             if (open) container.classList.add("opened");
             container.rule = name;
             buildNodes(container, [
-                { tag: "span", attrs: { "data-action": "rule" } },
+                {
+                    tag: "span",
+                    attrs: Object.assign(
+                        { "data-action": "rule", tabindex: "0", role: "button" },
+                        name ? {} : { "aria-label": _("SIV_RULE_UNNAMED") }
+                    ),
+                },
                 { tag: "div", attrs: { "data-form": "1" } },
             ]);
             if (name) container.firstChild.textContent = name;
@@ -617,13 +706,13 @@ var sieve_sec,
         },
         click: function (e) {
             e.stopPropagation();
-            const target = e.target;
-            const action = target.dataset?.action;
+            const target = e.target.closest("[data-action]");
+            const action = target?.dataset?.action;
             if (!action || e.button !== 0) return;
 
             if (action === "rule") {
                 if (e.shiftKey && SieveUI.lastClicked !== null) {
-                    let child = e.target.parentNode;
+                    let child = target.parentNode;
                     let currentIndex = 0;
                     while ((child = child.previousElementSibling)) currentIndex++;
                     SieveUI.select(
@@ -633,16 +722,16 @@ var sieve_sec,
                     );
                 } else if (e.ctrlKey || e.metaKey) {
                     SieveUI.lastClicked = 0;
-                    let child = e.target.parentNode;
+                    let child = target.parentNode;
                     while ((child = child.previousElementSibling)) SieveUI.lastClicked++;
-                    e.target.parentNode.classList.toggle("selected");
+                    target.parentNode.classList.toggle("selected");
                     e.preventDefault();
-                } else if (!e.target.isContentEditable &&
+                } else if (!target.isContentEditable &&
                     (!e.clientX || Math.abs(SieveUI.lastXY[0] - e.clientX) < 4) &&
                     (!e.clientY || Math.abs(SieveUI.lastXY[1] - e.clientY) < 4)
                 ) {
-                    e.target.parentNode.classList.toggle("opened");
-                    if (!e.target.nextElementSibling.textContent) SieveUI.genData(e.target.parentNode);
+                    target.parentNode.classList.toggle("opened");
+                    if (!target.nextElementSibling.textContent) SieveUI.genData(target.parentNode);
                 }
 
             } else if (action === "delete") {

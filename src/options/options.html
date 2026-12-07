@@ -1,9 +1,11 @@
 <!DOCTYPE html>
+<html lang="en">
 <head>
 	<meta charset="utf-8">
 	<title> </title>
 	<link rel="shortcut icon" href="../common/img/icon-18.png">
 	<link rel="stylesheet" href="./options.css">
+	<link rel="stylesheet" href="./mass-download.css">
 	<script src="../shared/ns.js"></script>
 	<script src="../shared/url.js"></script>
 	<script src="../shared/grants.js"></script>
@@ -11,11 +13,14 @@
 	<script src="../shared/shortcuts.js"></script>
 	<script src="../shared/settings-schema.js"></script>
 	<script src="../shared/messages.js"></script>
+	<script src="../shared/sieve-test.js"></script>
 	<script src="../common/app.js"></script>
 	<script src="./theme.js"></script>
 	<script src="./settings-io.js"></script>
 	<script src="./shortcuts-ui.js"></script>
 	<script src="./sieve-update-ui.js"></script>
+	<script src="./sieve-test-ui.js"></script>
+	<script src="./mass-download.js"></script>
 	<script src="./options.js"></script>
 	<script src="./SieveUI.js"></script>
 	<script src="../lib/ace/ace.js"></script>
@@ -28,10 +33,11 @@
 		<a href="#tools" data-lng="SHORTCUTS"></a>
 		<a href="#sieve" data-lng="NAV_SIEVE"></a>
 		<a href="#grants" data-lng="NAV_GRANTS"></a>
+		<a href="#mass-download" data-lng="NAV_MD"></a>
 		<a href="#info" data-lng="NAV_INFO"></a>
 		<div class="options_search">
-			<input id="options_search" tabindex="1" type="text" class="searchinput" maxlength="255" data-lng="SEARCH" data-lngattr="placeholder">
-			<span id="clear_options_search" class="clear_options_search" title="[Esc]">×</span>
+			<input id="options_search" type="text" class="searchinput" maxlength="255" data-lng="SEARCH" data-lngattr="placeholder,aria-label">
+			<button type="button" id="clear_options_search" class="clear_options_search" title="[Esc]" data-lng="CLEAR" data-lngattr="aria-label">×</button>
 		</div>
 	</nav>
 
@@ -40,15 +46,15 @@
 		<section id="options_notice" class="notice" role="status" style="display: none;"></section>
 		<div id="right_panel">
 			<aside>
-				<a href="#info" class="logo" data-lng="APP_NAME" data-lngattr="title"></a>
+				<a href="#info" class="logo" data-lng="APP_NAME" data-lngattr="title,aria-label"></a>
 				<a href="#info" data-lng="GET_HELP"></a>
 				<b id="app_version"></b>
 				<hr>
 				<div class="op_buttons">
 					<button id="save_button" type="submit" data-lng="BUTTON_SAVE" title="[Ctrl + S]"></button>
 					<div id="menu_wrap">
-						<button id="menu_button" type="button">
-							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6" width="10" height="6" fill="currentColor">
+						<button id="menu_button" type="button" data-lng="OPTIONS_MENU" data-lngattr="title,aria-label" aria-haspopup="menu" aria-expanded="false">
+							<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 6" width="10" height="6" fill="currentColor" aria-hidden="true">
 								<polygon points="0,0 10,0 5,6"/>
 							</svg>
 						</button>
@@ -61,7 +67,7 @@
 				</div>
 				<!-- <div class="advanced">
 					<input type="checkbox" id="tls_advanced" name="tls_advanced">
-					<label for="tls_advanced" class="checkbox"></label>
+					<label for="tls_advanced" class="checkbox" aria-hidden="true"></label>
 					<label for="tls_advanced" data-lng="ADVANCED"></label>
 				</div> -->
 			</aside>
@@ -78,7 +84,7 @@
 						<option value="1" selected data-lng="HZ_DISABLED"></option>
 					</select>
 					<span class="clean" data-lng="HZ_ENDIS_WHEN"></span>
-					<select name="hz_actTrigger" class="fn">
+					<select id="hz_actTrigger" name="hz_actTrigger" class="fn" data-lng="HZ_ENDIS_TRIGGER" data-lngattr="aria-label">
 						<option value="0" data-lng="HZ_ENDIS_NONE"></option>
 						<option value="m2" data-lng="HZ_ENDIS_RIGHT_BUTTON"></option>
 						<option>shift</option>
@@ -99,7 +105,7 @@
 				<label class="sub_opt" for="hz_delayOnIdle" data-lng="HZ_DELAYONIDLE"></label>
 				<span>
 					<input id="hz_delayOnIdle" name="hz_delayOnIdle" type="checkbox" checked>
-					<label for="hz_delayOnIdle" class="checkbox"></label>
+					<label for="hz_delayOnIdle" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -107,7 +113,7 @@
 				<label for="hz_waitHide" data-lng="HZ_WAITHIDE"></label>
 				<span>
 					<input id="hz_waitHide" name="hz_waitHide" type="checkbox">
-					<label for="hz_waitHide" class="checkbox"></label>
+					<label for="hz_waitHide" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -141,7 +147,7 @@
 				<label for="hz_hiRes" data-lng="HZ_HIRES"></label>
 				<span>
 					<input id="hz_hiRes" name="hz_hiRes" type="checkbox" checked>
-					<label for="hz_hiRes" class="checkbox"></label>
+					<label for="hz_hiRes" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -160,7 +166,7 @@
 				<label for="hz_history" data-lng="HZ_HISTORY"></label>
 				<span>
 					<input id="hz_history" name="hz_history" type="checkbox">
-					<label for="hz_history" class="checkbox"></label>
+					<label for="hz_history" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 			<div id="hz_history_perm_note" class="perm_note" role="status" style="display: none;">
@@ -172,7 +178,7 @@
 				<label for="hz_smoothScroll" data-lng="HZ_SMOOTHSCROLL"></label>
 				<span>
 					<input id="hz_smoothScroll" name="hz_smoothScroll" type="checkbox" checked>
-					<label for="hz_smoothScroll" class="checkbox"></label>
+					<label for="hz_smoothScroll" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -200,7 +206,7 @@
 				<label for="hz_pileCycle" data-lng="HZ_PILECYCLE"></label>
 				<span>
 					<input id="hz_pileCycle" name="hz_pileCycle" type="checkbox">
-					<label for="hz_pileCycle" class="checkbox"></label>
+					<label for="hz_pileCycle" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -209,6 +215,22 @@
 				<label for="hz_albumStep" data-lng="HZ_ALBUMSTEP"></label>
 				<span>
 					<input id="hz_albumStep" name="hz_albumStep" type="number" step="1" min="1" max="50" value="5">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_SLIDESHOWSEC_TIP"></div>
+				<label for="hz_slideshowSec" data-lng="HZ_SLIDESHOWSEC"></label>
+				<span>
+					<input id="hz_slideshowSec" name="hz_slideshowSec" type="number" step="0.5" min="0.5" max="60" value="4">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_PRELOADALBUM_TIP"></div>
+				<label for="hz_preloadAlbum" data-lng="HZ_PRELOADALBUM"></label>
+				<span>
+					<input id="hz_preloadAlbum" name="hz_preloadAlbum" type="number" step="1" min="0" max="20" value="1">
 				</span>
 			</div>
 
@@ -243,7 +265,7 @@
 				<label for="hz_autoplay" data-lng="HZ_AUTOPLAY"></label>
 				<span>
 					<input id="hz_autoplay" name="hz_autoplay" type="checkbox" checked>
-					<label for="hz_autoplay" class="checkbox"></label>
+					<label for="hz_autoplay" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -289,7 +311,33 @@
 				<label for="hz_invertWheel" data-lng="HZ_INVERTWHEEL"></label>
 				<span>
 					<input id="hz_invertWheel" name="hz_invertWheel" type="checkbox">
-					<label for="hz_invertWheel" class="checkbox"></label>
+					<label for="hz_invertWheel" class="checkbox" aria-hidden="true"></label>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_videoRememberVolume" data-lng="HZ_VIDEO_REMEMBER_VOL"></label>
+				<span>
+					<input id="hz_videoRememberVolume" name="hz_videoRememberVolume" type="checkbox" checked>
+					<label for="hz_videoRememberVolume" class="checkbox" aria-hidden="true"></label>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_VIDEO_LOOP_TIP"></div>
+				<label for="hz_videoLoop" data-lng="HZ_VIDEO_LOOP"></label>
+				<span>
+					<input id="hz_videoLoop" name="hz_videoLoop" type="checkbox" checked>
+					<label for="hz_videoLoop" class="checkbox" aria-hidden="true"></label>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_WHEEL_VOLUME_TIP"></div>
+				<label for="hz_wheelVolume" data-lng="HZ_WHEEL_VOLUME"></label>
+				<span>
+					<input id="hz_wheelVolume" name="hz_wheelVolume" type="checkbox">
+					<label for="hz_wheelVolume" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -299,7 +347,7 @@
 				<label for="hz_capText" data-lng="HZ_CAP_TEXT"></label>
 				<span>
 					<input id="hz_capText" name="hz_capText" type="checkbox" checked>
-					<label for="hz_capText" class="checkbox"></label>
+					<label for="hz_capText" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -307,7 +355,7 @@
 				<label for="hz_capLinkText" class="sub_opt" data-lng="HZ_CAP_LINKTEXT"></label>
 				<span>
 					<input id="hz_capLinkText" name="hz_capLinkText" type="checkbox" checked>
-					<label for="hz_capLinkText" class="checkbox"></label>
+					<label for="hz_capLinkText" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div> -->
 
@@ -335,7 +383,7 @@
 				<label for="hz_capWrapByDef" data-lng="HZ_CAP_WRAP"></label>
 				<span>
 					<input id="hz_capWrapByDef" name="hz_capWrapByDef" type="checkbox" checked>
-					<label for="hz_capWrapByDef" class="checkbox"></label>
+					<label for="hz_capWrapByDef" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -343,7 +391,7 @@
 				<label for="hz_capOver" data-lng="HZ_CAP_OVER"></label>
 				<span>
 					<input id="hz_capOver" name="hz_capOver" type="checkbox" checked>
-					<label for="hz_capOver" class="checkbox"></label>
+					<label for="hz_capOver" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -351,7 +399,7 @@
 				<label for="hz_capWH" data-lng="HZ_CAP_WH"></label>
 				<span>
 					<input id="hz_capWH" name="hz_capWH" type="checkbox">
-					<label for="hz_capWH" class="checkbox"></label>
+					<label for="hz_capWH" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -361,7 +409,7 @@
 				<label for="hz_fzDefault" data-lng="HZ_FZDEFAULT"></label>
 				<span>
 					<input id="hz_fzDefault" name="hz_fzDefault" type="checkbox">
-					<label for="hz_fzDefault" class="checkbox"></label>
+					<label for="hz_fzDefault" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -412,7 +460,7 @@
 				<label for="hz_zoomInHover" data-lng="HZ_ZOOMINHOVER"></label>
 				<span>
 					<input id="hz_zoomInHover" name="hz_zoomInHover" type="checkbox">
-					<label for="hz_zoomInHover" class="checkbox"></label>
+					<label for="hz_zoomInHover" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -466,6 +514,26 @@
 			</div>
 
 			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_REDUCE_MOTION_TIP"></div>
+				<label for="hz_reduceMotion" data-lng="HZ_REDUCE_MOTION"></label>
+				<span>
+					<select id="hz_reduceMotion" name="hz_reduceMotion">
+						<option value="system" selected data-lng="HZ_REDUCE_MOTION_SYSTEM"></option>
+						<option value="on" data-lng="HZ_REDUCE_MOTION_ON"></option>
+						<option value="off" data-lng="HZ_REDUCE_MOTION_OFF"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_TOAST_MS_TIP"></div>
+				<label for="hz_toastMs" data-lng="HZ_TOAST_MS"></label>
+				<span>
+					<input id="hz_toastMs" name="hz_toastMs" type="number" step="100" min="0" max="30000" value="2500">
+				</span>
+			</div>
+
+			<div class="prow tiptop">
 				<div class="tip" data-lng="HZ_MAXWH_TIP"></div>
 				<label for="hz_maxW" data-lng="HZ_MAXW"></label>
 				<span>
@@ -495,7 +563,7 @@
 				<label for="hz_pixelated" data-lng="HZ_PIXELATED"></label>
 				<span>
 					<input id="hz_pixelated" name="hz_pixelated" type="checkbox">
-					<label for="hz_pixelated" class="checkbox"></label>
+					<label for="hz_pixelated" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -532,7 +600,7 @@
 				<label for="hz_fullspace" data-lng="HZ_FULLSPACE"></label>
 				<span>
 					<input id="hz_fullspace" name="hz_fullspace" type="checkbox" checked>
-					<label for="hz_fullspace" class="checkbox"></label>
+					<label for="hz_fullspace" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -541,7 +609,7 @@
 				<label for="hz_scaleUp" data-lng="HZ_SCALEUP"></label>
 				<span>
 					<input id="hz_scaleUp" name="hz_scaleUp" type="checkbox" checked>
-					<label for="hz_scaleUp" class="checkbox"></label>
+					<label for="hz_scaleUp" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -549,7 +617,7 @@
 				<label for="hz_move" data-lng="HZ_MOVE"></label>
 				<span>
 					<input id="hz_move" name="hz_move" type="checkbox" checked>
-					<label for="hz_move" class="checkbox"></label>
+					<label for="hz_move" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -557,7 +625,7 @@
 				<label for="hz_follow" data-lng="HZ_FOLLOW"></label>
 				<span>
 					<input id="hz_follow" name="hz_follow" type="checkbox" checked>
-					<label for="hz_follow" class="checkbox"></label>
+					<label for="hz_follow" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div> -->
 
@@ -582,7 +650,7 @@
 				<label for="hz_thumbAsBG" data-lng="HZ_THUMBASBG"></label>
 				<span>
 					<input id="hz_thumbAsBG" name="hz_thumbAsBG" type="checkbox">
-					<label for="hz_thumbAsBG" class="checkbox"></label>
+					<label for="hz_thumbAsBG" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div> -->
 
@@ -659,7 +727,7 @@
 			<div class="prow left advanced">
 				<span>
 					<input id="hz_scOffInInput" name="hz_scOffInInput" type="checkbox" checked>
-					<label for="hz_scOffInInput" class="checkbox"></label>
+					<label for="hz_scOffInInput" class="checkbox" aria-hidden="true"></label>
 				</span>
 				<label for="hz_scOffInInput" data-lng="HZ_SCOFFININPUT"></label>
 			</div>
@@ -667,7 +735,7 @@
 			<div class="prow left advanced">
 				<span>
 					<input id="tls_opzoom" name="tls_opzoom" type="checkbox">
-					<label for="tls_opzoom" class="checkbox"></label>
+					<label for="tls_opzoom" class="checkbox" aria-hidden="true"></label>
 				</span>
 				<label for="tls_opzoom" data-lng="OP_ZOOM"></label>
 			</div>
@@ -675,7 +743,7 @@
 			<div class="prow left">
 				<span>
 					<input id="hz_scrollVideoWithCtrl" name="hz_scrollVideoWithCtrl" type="checkbox">
-					<label for="hz_scrollVideoWithCtrl" class="checkbox"></label>
+					<label for="hz_scrollVideoWithCtrl" class="checkbox" aria-hidden="true"></label>
 				</span>
 				<label for="hz_scrollVideoWithCtrl" data-lng="SC_SCRLVIDWITHKEY"></label>
 			</div>
@@ -683,7 +751,7 @@
 			<div class="prow left">
 				<span>
 					<input id="hz_numpadAsNav" name="hz_numpadAsNav" type="checkbox">
-					<label for="hz_numpadAsNav" class="checkbox"></label>
+					<label for="hz_numpadAsNav" class="checkbox" aria-hidden="true"></label>
 				</span>
 				<label for="hz_numpadAsNav" data-lng="HZ_NUMPAD_AS_NAV"></label>
 			</div>
@@ -696,6 +764,7 @@
 				<li><input id="keys_hz-toggle" name="keys_hz-toggle" value="Alt+Shift+D" data-require-modifier="true"> <label for="keys_hz-toggle" data-lng="HZ_SC_TOGGLE"></label></li>
 				<li><input id="keys_hz-preload" name="keys_hz-preload" value="Alt+Shift+L" data-require-modifier="true"> <label for="keys_hz-preload" data-lng="HZ_SC_PRELOAD"></label></li>
 				<li><input id="keys_hz-grants" name="keys_hz-grants" value="" data-require-modifier="true"> <label for="keys_hz-grants" data-lng="HZ_SC_GRANTS"></label></li>
+				<li><input id="keys_downloadAll" name="keys_downloadAll" value="" data-require-modifier="true"> <label for="keys_downloadAll" data-lng="SC_MD_DOWNLOAD_ALL"></label></li>
 				<li><label for="keys_hz-fullZm"><input id="keys_hz-fullZm" name="keys_hz-fullZm" value="Z">, <b>Enter</b><span class="extra"></span> <span data-lng="HZ_SC_FULLZOOM"></span></label></li>
 				<li><label for="keys_gallery"><input id="keys_gallery" name="keys_gallery" value="A"> <span data-lng="HZ_SC_GALLERY"></span></label></li>
 				<li><label for="keys_hiResToggle"><input id="keys_hiResToggle" name="keys_hiResToggle" value="Tab"> <span data-lng="SC_HIRES"></span></label></li>
@@ -707,20 +776,16 @@
 				<li><label for="keys_hz-save"><input id="keys_hz-save" name="keys_hz-save" value="Ctrl+S"> <span data-lng="HZ_SC_SAVE"></span></label></li>
 				<li><label for="keys_hz-reset"><input id="keys_hz-reset" name="keys_hz-reset" value="Escape"> <span data-lng="HZ_SC_RESET"></span></label></li>
 				<li>
-					<label for="keys_framePrev">
-						<input id="keys_framePrev" name="keys_framePrev" value=","> /
-						<input id="keys_frameNext" name="keys_frameNext" value=".">
-						<span data-lng="HZ_SC_FRAMESTEP"></span>
-					</label>
+					<input id="keys_framePrev" name="keys_framePrev" value="," data-lng="SC_FRAME_PREV" data-lngattr="aria-label"> /
+					<input id="keys_frameNext" name="keys_frameNext" value="." data-lng="SC_FRAME_NEXT" data-lngattr="aria-label">
+					<span data-lng="HZ_SC_FRAMESTEP"></span>
 				</li>
 				<li><label for="keys_hz-copy"><input id="keys_hz-copy" name="keys_hz-copy" value="Ctrl+C"> <span data-lng="HZ_SC_COPY"></span></label></li>
 				<li><label for="keys_copyImg"><input id="keys_copyImg" name="keys_copyImg" value="I"> <span data-lng="SC_COPY_IMG"></span></label></li>
 				<li>
-					<label for="keys_zoomIn">
-						<input id="keys_zoomIn" name="keys_zoomIn" value="+"> /
-						<input id="keys_zoomOut" name="keys_zoomOut" value="-">
-						<span data-lng="SC_ZOOMINOUT"></span>
-					</label>
+					<input id="keys_zoomIn" name="keys_zoomIn" value="+" data-lng="SC_ZOOM_IN" data-lngattr="aria-label"> /
+					<input id="keys_zoomOut" name="keys_zoomOut" value="-" data-lng="SC_ZOOM_OUT" data-lngattr="aria-label">
+					<span data-lng="SC_ZOOMINOUT"></span>
 				</li>
 
 				<div class="shortcuts">
@@ -746,20 +811,17 @@
 				<li><label for="keys_albumNext"><input id="keys_albumNext" name="keys_albumNext" value="ArrowRight" data-sc-context="album"> <span data-lng="SC_ALBUM_NEXT_KEY"></span></label></li>
 				<li><label for="keys_albumPrev"><input id="keys_albumPrev" name="keys_albumPrev" value="ArrowLeft" data-sc-context="album"> <span data-lng="SC_ALBUM_PREV_KEY"></span></label></li>
 				<li>
-					<label for="keys_albumStepPrev">
-						<input id="keys_albumStepPrev" name="keys_albumStepPrev" value="Shift+ArrowLeft" data-sc-context="album"> /
-						<input id="keys_albumStepNext" name="keys_albumStepNext" value="Shift+ArrowRight" data-sc-context="album">
-						<span data-lng="SC_ALBUM_STEP_KEY"></span>
-					</label>
+					<input id="keys_albumStepPrev" name="keys_albumStepPrev" value="Shift+ArrowLeft" data-sc-context="album" data-lng="SC_ALBUM_STEP_PREV" data-lngattr="aria-label"> /
+					<input id="keys_albumStepNext" name="keys_albumStepNext" value="Shift+ArrowRight" data-sc-context="album" data-lng="SC_ALBUM_STEP_NEXT" data-lngattr="aria-label">
+					<span data-lng="SC_ALBUM_STEP_KEY"></span>
 				</li>
 				<li>
-					<label for="keys_albumStart">
-						<input id="keys_albumStart" name="keys_albumStart" value="Home" data-sc-context="album"> /
-						<input id="keys_albumEnd" name="keys_albumEnd" value="End" data-sc-context="album">
-						<span data-lng="SC_ALBUM_HOMEEND_KEY"></span>
-					</label>
+					<input id="keys_albumStart" name="keys_albumStart" value="Home" data-sc-context="album" data-lng="SC_ALBUM_START" data-lngattr="aria-label"> /
+					<input id="keys_albumEnd" name="keys_albumEnd" value="End" data-sc-context="album" data-lng="SC_ALBUM_END" data-lngattr="aria-label">
+					<span data-lng="SC_ALBUM_HOMEEND_KEY"></span>
 				</li>
 				<li><label for="keys_albumGoto"><input id="keys_albumGoto" name="keys_albumGoto" value="Shift+End" data-sc-context="album"> <span data-lng="SC_ALBUM_GOTO_KEY"></span></label></li>
+				<li><label for="keys_slideshow"><input id="keys_slideshow" name="keys_slideshow" value="Shift+S" data-sc-context="album"> <span data-lng="SC_ALBUM_SLIDESHOW"></span></label></li>
 
 				<div><h4 data-lng="SC_ON_MEDIA"></h4></div>
 				<li data-lng="SC_MEDIA_CLOSE"></li>
@@ -767,32 +829,28 @@
 				<li><label for="keys_pause"><input id="keys_pause" name="keys_pause" value="Space" data-sc-context="media"><span data-lng="SC_MEDIA_PAUSE"></span></label></li>
 				<li><label for="keys_videoControls"><input id="keys_videoControls" name="keys_videoControls" value="Shift+Space" data-sc-context="media"> <span data-lng="SC_MEDIA_CONTROLS_KEY"></span></label></li>
 				<li>
-					<label for="keys_videoVolumeUp">
-						<input id="keys_videoVolumeUp" name="keys_videoVolumeUp" value="ArrowUp" data-sc-context="media"> /
-						<input id="keys_videoVolumeDown" name="keys_videoVolumeDown" value="ArrowDown" data-sc-context="media">
-						<span data-lng="SC_MEDIA_VOL_KEYS"></span>
-					</label>
+					<input id="keys_videoVolumeUp" name="keys_videoVolumeUp" value="ArrowUp" data-sc-context="media" data-lng="SC_MEDIA_VOL_UP" data-lngattr="aria-label"> /
+					<input id="keys_videoVolumeDown" name="keys_videoVolumeDown" value="ArrowDown" data-sc-context="media" data-lng="SC_MEDIA_VOL_DOWN" data-lngattr="aria-label">
+					<span data-lng="SC_MEDIA_VOL_KEYS"></span>
 				</li>
 				<li>
-					<label for="keys_videoSpeedDown">
-						<input id="keys_videoSpeedDown" name="keys_videoSpeedDown" value="[" data-sc-context="media"> /
-						<input id="keys_videoSpeedUp" name="keys_videoSpeedUp" value="]" data-sc-context="media"> /
-						<input id="keys_videoSpeedReset" name="keys_videoSpeedReset" value="\" data-sc-context="media">
-						<span data-lng="SC_MEDIA_SPEED_KEYS"></span>
-					</label>
+					<input id="keys_videoSpeedDown" name="keys_videoSpeedDown" value="[" data-sc-context="media" data-lng="SC_MEDIA_SPEED_DOWN" data-lngattr="aria-label"> /
+					<input id="keys_videoSpeedUp" name="keys_videoSpeedUp" value="]" data-sc-context="media" data-lng="SC_MEDIA_SPEED_UP" data-lngattr="aria-label"> /
+					<input id="keys_videoSpeedReset" name="keys_videoSpeedReset" value="\" data-sc-context="media" data-lng="SC_MEDIA_SPEED_RESET" data-lngattr="aria-label">
+					<span data-lng="SC_MEDIA_SPEED_KEYS"></span>
 				</li>
 				<li><label for="keys_videoMute"><input id="keys_videoMute" name="keys_videoMute" value="M" data-sc-context="media"> <span data-lng="SC_MEDIA_MUTE_KEY"></span></label></li>
 				<li>
-					<label for="keys_videoSeekBack">
-						<input id="keys_videoSeekBack" name="keys_videoSeekBack" value="ArrowLeft" data-sc-context="media"> /
-						<input id="keys_videoSeekForward" name="keys_videoSeekForward" value="ArrowRight" data-sc-context="media">
-						<span data-lng="SC_MEDIA_SEEK_KEYS"></span>
-					</label>
+					<input id="keys_videoSeekBack" name="keys_videoSeekBack" value="ArrowLeft" data-sc-context="media" data-lng="SC_MEDIA_SEEK_BACK" data-lngattr="aria-label"> /
+					<input id="keys_videoSeekForward" name="keys_videoSeekForward" value="ArrowRight" data-sc-context="media" data-lng="SC_MEDIA_SEEK_FORWARD" data-lngattr="aria-label">
+					<span data-lng="SC_MEDIA_SEEK_KEYS"></span>
 				</li>
+				<li><label for="keys_pip"><input id="keys_pip" name="keys_pip" value="" data-sc-context="media"> <span data-lng="SC_MEDIA_PIP"></span></label></li>
+				<li><label for="keys_videoLoop"><input id="keys_videoLoop" name="keys_videoLoop" value="" data-sc-context="media"> <span data-lng="SC_MEDIA_LOOP_TOGGLE"></span></label></li>
 				<li style="list-style-type: none">
 					<span>
 						<input id="hz_singleArrowTimeJumpInAlbum" name="hz_singleArrowTimeJumpInAlbum" type="checkbox">
-						<label for="hz_singleArrowTimeJumpInAlbum" class="checkbox"></label>
+						<label for="hz_singleArrowTimeJumpInAlbum" class="checkbox" aria-hidden="true"></label>
 					</span>
 					<label for="hz_singleArrowTimeJumpInAlbum" data-lng="HZ_SINGLE_ARROW_ALBUM"></label>
 				</li>
@@ -823,22 +881,22 @@
 		<section id="sieve_sec" style="display: none;">
 			<div class="inpbutt">
 				<div class="sieve_search tiptop">
-					<input id="sieve_search" tabindex="1" type="text" class="searchinput" maxlength="255" data-lng="SEARCH" data-lngattr="placeholder">
-					<span class="clear_search" title="[Esc]">×</span>
+					<input id="sieve_search" type="text" class="searchinput" maxlength="255" data-lng="SEARCH" data-lngattr="placeholder,aria-label">
+					<button type="button" class="clear_search" title="[Esc]" data-lng="CLEAR" data-lngattr="aria-label">×</button>
 					<div class="tip" data-lng="SEARCH_TIP"></div>
 				</div>
 				<span id="sieve_count" data-lng="SIV_RULES_CNT" data-lngattr="title"></span>
 				<span id="sieve_date" data-lng="SIV_DATE_TITLE" data-lngattr="title"></span>
 				<div class="action_buttons">
-					<span data-action="new-rule" data-lng="SIV_BUTT_NEW" data-lngattr="title">+</span>
-					<span data-action="delete-rules" data-lng="SIV_BUTT_DEL" data-lngattr="title">-</span>
-					<span data-action="toggle-rules" data-lng="SIV_BUTT_TOGGLE" data-lngattr="title">&Oslash;</span>
-					<span data-action="import-rules" data-lng="SIV_BUTT_IMP" data-lngattr="title">&darr;</span>
-					<span data-action="export-rules" data-lng="SIV_BUTT_EXP" data-lngattr="title">&uarr;</span>
-					<span data-action="copy-rules" data-lng="SIV_BUTT_COPY" data-lngattr="title">&#x1F4CB;</span>
-					<span data-action="update-rules" data-lng="SIV_BUTT_UPD" data-lngattr="title">&dArr;</span>
-					<span id="sieve_undo_btn" data-action="undo-rules" data-lng="SIV_BUTT_UNDO" data-lngattr="title" class="disabled_action" aria-disabled="true">&#x21A9;</span>
-					<span data-action="show-details" data-lng="DETAILS" data-lngattr="title">&equiv;</span>
+					<button type="button" data-action="new-rule" data-lng="SIV_BUTT_NEW" data-lngattr="title,aria-label">+</button>
+					<button type="button" data-action="delete-rules" data-lng="SIV_BUTT_DEL" data-lngattr="title,aria-label">-</button>
+					<button type="button" data-action="toggle-rules" data-lng="SIV_BUTT_TOGGLE" data-lngattr="title,aria-label">&Oslash;</button>
+					<button type="button" data-action="import-rules" data-lng="SIV_BUTT_IMP" data-lngattr="title,aria-label">&darr;</button>
+					<button type="button" data-action="export-rules" data-lng="SIV_BUTT_EXP" data-lngattr="title,aria-label">&uarr;</button>
+					<button type="button" data-action="copy-rules" data-lng="SIV_BUTT_COPY" data-lngattr="title,aria-label">&#x1F4CB;</button>
+					<button type="button" data-action="update-rules" data-lng="SIV_BUTT_UPD" data-lngattr="title,aria-label">&dArr;</button>
+					<button type="button" id="sieve_undo_btn" data-action="undo-rules" data-lng="SIV_BUTT_UNDO" data-lngattr="title,aria-label" class="disabled_action" aria-disabled="true">&#x21A9;</button>
+					<button type="button" data-action="show-details" data-lng="DETAILS" data-lngattr="title,aria-label">&equiv;</button>
 				</div>
 			</div>
 
@@ -847,20 +905,37 @@
 				<button type="button" id="sieve_conflict_review" class="inline_btn" data-lng="SIV_CONFLICT_REVIEW"></button>
 			</div>
 
+			<div id="sieve_tester" class="sieve_tester" role="region" aria-labelledby="sieve_tester_heading">
+				<div class="sieve_tester_row">
+					<label id="sieve_tester_heading" for="sieve_test_url" data-lng="SIV_TEST_LABEL"></label>
+					<input id="sieve_test_url" type="url" class="sieve_test_input" data-lng="SIV_TEST_PLACEHOLDER" data-lngattr="placeholder">
+					<button type="button" id="sieve_test_run" class="inline_btn primary_btn" data-lng="SIV_TEST_RUN"></button>
+					<button type="button" id="sieve_test_clear" class="inline_btn" data-lng="CLEAR"></button>
+				</div>
+				<div class="sieve_tester_opts">
+					<span class="sieve_tester_chk">
+						<input id="sieve_test_include_disabled" type="checkbox">
+						<label for="sieve_test_include_disabled" class="checkbox" aria-hidden="true"></label>
+						<label for="sieve_test_include_disabled" data-lng="SIV_TEST_INCLUDE_OFF"></label>
+					</span>
+				</div>
+				<div id="sieve_test_results" class="sieve_test_results" role="status" aria-live="polite" style="display: none;"></div>
+			</div>
+
 			<div id="sieve_tips" style="display:none">
 				<span>
 					<div class="prow tiptop right" data-remote-control="true">
 						<label for="tls_autoUpdateSieve" data-lng="SIV_AUTOUPDATE"></label>
 						<span>
 							<input id="tls_autoUpdateSieve" name="tls_autoUpdateSieve" type="checkbox" checked>
-							<label for="tls_autoUpdateSieve" class="checkbox"></label>
+							<label for="tls_autoUpdateSieve" class="checkbox" aria-hidden="true"></label>
 						</span>
 					</div>
 					<div class="prow tiptop right" data-remote-control="true">
 						<label for="tls_sieveConsent" data-lng="SIV_CONSENT"></label>
 						<span>
 							<input id="tls_sieveConsent" name="tls_sieveConsent" type="checkbox">
-							<label for="tls_sieveConsent" class="checkbox"></label>
+							<label for="tls_sieveConsent" class="checkbox" aria-hidden="true"></label>
 						</span>
 					</div>
 					<div id="sieve_consent_warning" class="consent_warning" data-remote-control="true" data-lng="SIV_CONSENT_WARN"></div>
@@ -878,14 +953,14 @@
 						<label for="hz_debugRules" data-lng="DEBUG_RULES"></label>
 						<span>
 							<input id="hz_debugRules" name="hz_debugRules" type="checkbox">
-							<label for="hz_debugRules" class="checkbox"></label>
+							<label for="hz_debugRules" class="checkbox" aria-hidden="true"></label>
 						</span>
 					</div>
 					<div class="prow tiptop right">
 						<label for="hz_asyncRules" data-lng="ASYNC_RULES"></label>
 						<span>
 							<input id="hz_asyncRules" name="hz_asyncRules" type="checkbox">
-							<label for="hz_asyncRules" class="checkbox"></label>
+							<label for="hz_asyncRules" class="checkbox" aria-hidden="true"></label>
 						</span>
 					</div>
 				</span>
@@ -900,30 +975,34 @@
 		<section id="grants_sec" class="" style="display: none;">
 			<div class="inpbutt">
 				<div class="action_buttons">
-					<span data-action="show-details" class="button" data-lng="DETAILS" data-lngattr="title">?</span>
+					<button type="button" data-action="show-details" class="button" data-lng="DETAILS" data-lngattr="title,aria-label">?</button>
 				</div>
 			</div>
 
 			<div class="prow wrap">
-				<label>
-					<span data-lng="GRNT_WEBSITE"></span>
-					<textarea class="grants" name="grants_" tabindex="1" data-lng="GRNT_RULEPERLINE"  data-lngattr="placeholder"></textarea>
-				</label>
+				<div class="grants_field">
+					<label for="grants_rules" data-lng="GRNT_WEBSITE"></label>
+					<textarea id="grants_rules" class="grants" name="grants_" data-lng="GRNT_RULEPERLINE" data-lngattr="placeholder"></textarea>
+				</div>
 			</div>
 
 			<div class="prow wrap">
-				<label>
-					<span>
-						<input id="hz_grantUrlsEnabled" name="hz_grantUrlsEnabled" type="checkbox" checked>
-						<label for="hz_grantUrlsEnabled" class="checkbox"></label>
-					</span>
-					<label for="hz_grantUrlsEnabled" data-lng="GRNT_ELEMENT"></label>
-					<textarea class="grants" name="grantUrls_" tabindex="2" data-lng="GRNT_RULEPERLINE"  data-lngattr="placeholder"></textarea>
-				</label>
+				<div class="grants_field">
+					<div class="grants_hdr">
+						<span>
+							<input id="hz_grantUrlsEnabled" name="hz_grantUrlsEnabled" type="checkbox" checked>
+							<label for="hz_grantUrlsEnabled" class="checkbox" aria-hidden="true"></label>
+						</span>
+						<label id="grantUrls_label" for="hz_grantUrlsEnabled" data-lng="GRNT_ELEMENT"></label>
+					</div>
+					<textarea id="grantUrls_rules" class="grants" name="grantUrls_" aria-labelledby="grantUrls_label" data-lng="GRNT_RULEPERLINE" data-lngattr="placeholder"></textarea>
+				</div>
 			</div>
 
 			<div id="grants_help" data-lng="GRNT_HELP"></div>
 		</section>
+
+		<section id="mass-download_sec" style="display: none;"></section>
 
 		<section id="info_sec" class="" style="display: none;">
 			<!-- <div class="action_buttons">
@@ -952,31 +1031,32 @@
 		</section>
 	</form>
 
-	<div id="importer">
-		<h3></h3>
-		<b title="[Esc]">x</b>
+	<div id="importer" role="dialog" aria-labelledby="imprt_title">
+		<h3 id="imprt_title"></h3>
+		<button type="button" id="imprt_close" class="modal_close" title="[Esc]" data-lng="CLOSE" data-lngattr="aria-label">×</button>
 
 		<div class="op_buttons">
-			<span class="file_button"><input id="imprt_file" type="file"><span data-lng="IMPR_FROM_FILE"></span></span>
-			<button class="button" id="imprt_text" data-lng="IMPR_FROM_TEXT"></button>
+			<label class="file_button" for="imprt_file"><input id="imprt_file" type="file"><span data-lng="IMPR_FROM_FILE"></span></label>
+			<button type="button" class="button" id="imprt_text" data-lng="IMPR_FROM_TEXT"></button>
 			<div>
 				<div>
-					<input type="checkbox" id="impr_chk_clear"> <label for="impr_chk_clear" class="checkbox"></label> <label for="impr_chk_clear" data-lng="IMPR_CLEAR_DATA" title="[Alt + C]"></label>
+					<input type="checkbox" id="impr_chk_clear"> <label for="impr_chk_clear" class="checkbox" aria-hidden="true"></label> <label for="impr_chk_clear" data-lng="IMPR_CLEAR_DATA" title="[Alt + C]"></label>
 				</div>
 				<div>
-					<input type="checkbox" id="impr_chk_overwrite"> <label for="impr_chk_overwrite" class="checkbox"></label> <label for="impr_chk_overwrite" data-lng="IMPR_OVERWRITE" title="[Alt + R]"></label>
+					<input type="checkbox" id="impr_chk_overwrite"> <label for="impr_chk_overwrite" class="checkbox" aria-hidden="true"></label> <label for="impr_chk_overwrite" data-lng="IMPR_OVERWRITE" title="[Alt + R]"></label>
 				</div>
 			</div>
-			<button class="button" id="imprt_clear" data-lng="CLEAR"></button>
+			<button type="button" class="button" id="imprt_clear" data-lng="CLEAR"></button>
 		</div>
 
-		<textarea data-lng="IMPR_PLACEHOLDER" data-lngattr="placeholder"></textarea>
+		<label for="imprt_textarea" class="sr_only" data-lng="IMPR_TEXTAREA_LABEL"></label>
+		<textarea id="imprt_textarea" data-lng="IMPR_PLACEHOLDER" data-lngattr="placeholder"></textarea>
 		<span class="hint" data-lng="IMPR_HINT"></span>
 	</div>
 
 	<div id="exporter" role="dialog" aria-labelledby="exprt_title">
 		<h3 id="exprt_title" data-lng="PREF_EXPORT"></h3>
-		<b id="exprt_close" title="[Esc]">×</b>
+		<button type="button" id="exprt_close" class="modal_close" title="[Esc]" data-lng="CLOSE" data-lngattr="aria-label">×</button>
 
 		<div class="op_buttons">
 			<button type="button" class="button" id="exprt_download" data-lng="EXPR_DOWNLOAD"></button>
@@ -984,12 +1064,13 @@
 			<div>
 				<div>
 					<input type="checkbox" id="export_include_sieve">
-					<label for="export_include_sieve" class="checkbox"></label>
+					<label for="export_include_sieve" class="checkbox" aria-hidden="true"></label>
 					<label for="export_include_sieve" data-lng="EXPR_INCLUDE_SIEVE"></label>
 				</div>
 			</div>
 		</div>
 
+		<label for="exprt_text" class="sr_only" data-lng="EXPR_TEXTAREA_LABEL"></label>
 		<textarea id="exprt_text" readonly wrap="off"></textarea>
 		<span class="hint" data-lng="EXPR_HINT"></span>
 	</div>
@@ -997,7 +1078,7 @@
 	<div id="sieve_update_modal" role="dialog" aria-labelledby="sieve_upd_title" style="display: none;">
 		<div class="sieve_modal_header">
 			<h3 id="sieve_upd_title" data-lng="SIV_PREVIEW_TITLE"></h3>
-			<b id="sieve_preview_close" title="[Esc]">×</b>
+			<button type="button" id="sieve_preview_close" class="modal_close" title="[Esc]" data-lng="CLOSE" data-lngattr="aria-label">×</button>
 		</div>
 		<div id="sieve_preview_meta" class="sieve_preview_meta"></div>
 		<div id="sieve_preview_js" class="sieve_preview_js" style="display: none;"></div>
