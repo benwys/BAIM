@@ -257,6 +257,36 @@ async function checkGallerySelection(t, page, origin, releaseRefresh, allowLegac
     `The second gallery image should stay selected. ${observed}`);
 }
 
+async function readPlayerFrameTime(browser) {
+  // Firefox 161 can leave Puppeteer's page.frames() URL at about:blank for extension iframes (#362).
+  const { result: { contexts } } = await browser.connection.send('browsingContext.getTree', {});
+  const stack = [...(contexts || [])];
+  let playerCtx;
+  while (stack.length > 0) {
+    const ctx = stack.pop();
+    if (typeof ctx.url === 'string' && ctx.url.includes('/player/player.html')) {
+      playerCtx = ctx.context;
+      break;
+    }
+    if (Array.isArray(ctx.children)) stack.push(...ctx.children);
+  }
+  if (!playerCtx) return 0;
+  try {
+    const { result } = await browser.connection.send('script.callFunction', {
+      target: { context: playerCtx },
+      functionDeclaration: (() => {
+        const v = document.querySelector('video');
+        return v ? v.currentTime : 0;
+      }).toString(),
+      arguments: [],
+      awaitPromise: false,
+    });
+    return result?.type === 'success' ? Number(result.result?.value) || 0 : 0;
+  } catch {
+    return 0;
+  }
+}
+
 async function openFixture(page, url) {
   await page.bringToFront();
   const response = await page.goto(url);
@@ -2112,7 +2142,7 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('N9: options sieve tester matches _BAIM_E2E for fixture album URL', baimFeatureOptions, async st => {
+    await t.test('N9: options sieve tester matches _BAIM_E2E and regex rules without dirtying Save', baimFeatureOptions, async () => {
       await withOptions(browser, optionsUrl, async options => {
         await options.click('nav#nav_menu a[href="#sieve"]');
         await options.waitForSelector('#sieve_container > div', { visible: true });
@@ -2120,11 +2150,9 @@ if (!freshProfile) {
         const hasTester = await options.evaluate(() => Boolean(
           document.querySelector('#sieve_test_url, #sieve_tester input, [data-role="sieve-tester"] input'),
         ));
-        if (!hasTester) {
-          st.todo('W3-C: N9 options sieve tester UI not landed yet');
-          return;
-        }
+        assert.equal(hasTester, true, 'N9: Options #sieve tab must render the sieve tester URL input.');
 
+        // Test JS album rule -> matches _BAIM_E2E and indicates page context is needed.
         const albumUrl = `${fixtures.origin}/album.html`;
         await options.evaluate(url => {
           const input = document.querySelector('#sieve_test_url, #sieve_tester input, [data-role="sieve-tester"] input');
@@ -2137,13 +2165,35 @@ if (!freshProfile) {
           const out = document.querySelector('#sieve_test_output, #sieve_test_results, #sieve_tester .results, [data-role="sieve-tester-output"]');
           return Boolean(out && out.textContent.includes('_BAIM_E2E'));
         });
+
+        // Test pure regex rule -> matches _BAIM_E2E_D04_REGEX and displays resolved /large.png URL.
+        const regexUrl = `${fixtures.origin}/d04-regex?n=1`;
+        await options.evaluate(url => {
+          const input = document.querySelector('#sieve_test_url, #sieve_tester input, [data-role="sieve-tester"] input');
+          input.value = url;
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          const btn = document.querySelector('#sieve_test_run, #sieve_tester button, [data-role="sieve-tester"] button');
+          btn?.click();
+        }, regexUrl);
+        await options.waitForFunction(() => {
+          const out = document.querySelector('#sieve_test_output, #sieve_test_results, #sieve_tester .results, [data-role="sieve-tester-output"]');
+          return Boolean(out && out.textContent.includes('_BAIM_E2E_D04_REGEX') && out.textContent.includes('/large.png'));
+        });
+
+        const saveDirty = await options.$eval('#save_button', el => el.classList.contains('alert'));
+        assert.equal(saveDirty, false, 'N9: Using the sieve tester must not mark Options dirty.');
       });
     });
 
-    await t.test('N11: options controls are labelled, Tab reaches Save with visible focus, and FZ toolbar buttons are focusable', baimFeatureOptions, async st => {
+    await t.test('N11 & F39: options controls are labelled, Tab reaches Save with visible focus, and FZ toolbar buttons are focusable', baimFeatureOptions, async () => {
       await withOptions(browser, optionsUrl, async options => {
+        const tabs = await options.evaluate(() =>
+          Array.from(document.querySelectorAll('nav#nav_menu a[href^="#"]'), a => a.getAttribute('href')));
+        assert(tabs.includes('#settings') && tabs.includes('#sieve') && tabs.includes('#mass-download'),
+          `N11: Expected options tabs including #mass-download, got ${JSON.stringify(tabs)}`);
+
         const unlabeled = [];
-        for (const hash of ['#settings', '#tools', '#sieve', '#grants', '#info']) {
+        for (const hash of tabs) {
           await options.click(`nav#nav_menu a[href="${hash}"]`);
           await delay(80);
           const missing = await options.evaluate(sec => {
@@ -2155,8 +2205,12 @@ if (!freshProfile) {
               if (el.closest('.ace_editor')) continue;
               const hasAria = Boolean(el.getAttribute('aria-label')?.trim() || el.getAttribute('aria-labelledby')?.trim());
               const hasTitle = Boolean(el.getAttribute('title')?.trim());
-              const hasLabelFor = Boolean(el.id && document.querySelector(`label[for="${CSS.escape(el.id)}"]`)?.textContent?.trim());
-              const hasWrapLabel = Boolean(el.closest('label')?.textContent?.trim());
+              // F39: options checkboxes place an empty decorative aria-hidden label before the localized text label.
+              const hasLabelFor = Boolean(
+                el.id && Array.from(document.querySelectorAll(`label[for="${CSS.escape(el.id)}"]`))
+                  .some(lbl => lbl.getAttribute('aria-hidden') !== 'true' && lbl.textContent?.trim()),
+              );
+              const hasWrapLabel = Boolean(el.closest('label:not([aria-hidden="true"])')?.textContent?.trim());
               const hasBtnText = el.tagName === 'BUTTON' && Boolean(el.textContent?.trim());
               if (!hasAria && !hasTitle && !hasLabelFor && !hasWrapLabel && !hasBtnText) {
                 out.push(`${sec}:${el.tagName.toLowerCase()}#${el.id || el.name || el.className}`);
@@ -2190,10 +2244,6 @@ if (!freshProfile) {
           }
         }
 
-        if (unlabeled.length > 0 || !reachedSave || !saveFocusVisible) {
-          st.todo(`W3-C: N11 a11y gaps (unlabeled=${unlabeled.length}: ${unlabeled.slice(0, 5).join(', ')}; reachedSave=${reachedSave}; focusVisible=${saveFocusVisible})`);
-          return;
-        }
         assert.deepEqual(unlabeled, [], `N11: Unlabeled controls in options: ${unlabeled.join(', ')}`);
         assert.equal(reachedSave, true, 'N11: Keyboard Tab navigation must reach #save_button.');
         assert.equal(saveFocusVisible, true, 'N11: #save_button must show a visible focus indicator.');
@@ -2287,28 +2337,23 @@ if (!freshProfile) {
       for (const cspPath of ['/s1-worker-none.html', '/s1-default-none.html']) {
         await openFixture(page, `${fixtures.origin}${cspPath}`);
         for (const selector of ['#hls-link', '#ext-vjs-link']) {
+          // Single 5s deadline starting before hover per S1 §4.1 and #362.
+          const deadline = performance.now() + 5_000;
           await page.hover(selector);
           await waitForPopup(
             page,
             `S1 §4.1: ${cspPath} ${selector} should open extension player frame`,
             s => s.visible && Boolean(s.playerFrame?.visible),
-            5_000,
+            Math.max(500, deadline - performance.now()),
           );
-          const deadline = performance.now() + 5_000;
           let currentTime = 0;
           while (performance.now() < deadline) {
-            const pFrame = page.frames().find(f => f.url().includes('/player/player.html'));
-            if (pFrame) {
-              currentTime = await pFrame.evaluate(() => {
-                const v = document.querySelector('video');
-                return v ? v.currentTime : 0;
-              }).catch(() => 0);
-              if (currentTime > 0.5) break;
-            }
+            currentTime = await readPlayerFrameTime(browser);
+            if (currentTime > 0.5) break;
             await delay(100);
           }
           assert(currentTime > 0.5,
-            `S1 §4.1: Expected currentTime > 0.5 within 5s for ${cspPath} ${selector}, got ${currentTime}`);
+            `S1 §4.1: Expected currentTime > 0.5 within 5s from hover for ${cspPath} ${selector}, got ${currentTime}`);
           await page.hover('#outside');
           await waitForPopup(page, `S1 §4.1: Popup should hide after ${cspPath} ${selector}`, s => !s.visible);
         }
@@ -2648,17 +2693,23 @@ if (!freshProfile && !explicitExt) {
       const extOrigin = await getExtensionOrigin(browser, installedId);
       await closeOnboardingTabs(browser, extOrigin);
 
+      const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
+      const blockedText = enMessages.VIDEO_BLOCKED_BY_SITE?.message || '';
+      assert(blockedText.length > 0, 'S1 §4.2: en locale must define VIDEO_BLOCKED_BY_SITE.');
+
       const page = (await browser.pages())[0] ?? await browser.newPage();
       page.setDefaultTimeout(timeout);
       await openFixture(page, `${fixtures.origin}/s1-worker-none.html`);
+      const deadline = performance.now() + 5_000;
       await page.hover('#hls-link');
       const failed = await waitForPopup(
         page,
-        'S1 §4.2: Disabled player frame must show localized error toast and stop spinner within 5s',
-        s => Boolean(s.toast && s.toast.length > 0 && !s.loaderVisible),
-        5_500,
+        `S1 §4.2: Disabled player frame must show VIDEO_BLOCKED_BY_SITE (${blockedText}) and stop spinner within 5s`,
+        s => Boolean(s.toast && s.toast.includes(blockedText) && !s.loaderVisible),
+        Math.max(500, deadline - performance.now()),
       );
-      assert(failed.toast.length > 0);
+      assert(failed.toast.includes(blockedText),
+        `S1 §4.2: Toast must contain VIDEO_BLOCKED_BY_SITE (${JSON.stringify(blockedText)}), got ${JSON.stringify(failed.toast)}`);
       assert.equal(failed.loaderVisible, false, 'S1 §4.2: Spinner must not remain visible after fallback error.');
       const errors = await getScriptErrors(browser, extOrigin);
       assert.equal(errors.length, 0, `S1 §4.2: Uncaught errors with frame disabled:\n${errors.join('\n')}`);

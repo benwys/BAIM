@@ -28,7 +28,7 @@ Test hover preview, full zoom (`Z`/`Enter`), rotate (`E`/`R`), album navigation 
 - [ ] **Pixiv:** Illustration thumbnails enlarge with Referer handling; `Ctrl+S` saves the real image file (not an HTML error page); `I` (Copy image) pastes cleanly into an OS image editor.
 - [ ] **YouTube:** Video thumbnails enlarge without freezing or hanging the tab; hover delay behaves normally on SPA navigation.
 - [ ] **Imgur & Wikipedia:** Direct links, albums, and Wikimedia thumbnail-to-full-size rules work; captions display dimensions cleanly.
-- [ ] **Steam Store (strict CSP, D15):** Hover a store trailer/video. Prior to W4-A, confirm a localized error message appears within 5 s (no infinite black spinner); after W4-A, confirm HLS playback succeeds.
+- [ ] **Steam Store (strict CSP, D15 / S1):** Hover a store trailer/video. Confirm HLS plays inside the extension player frame within 5 s (no infinite black spinner), Full Zoom keyboard/wheel controls work inside the frame, and pressing `O` opens the video page. (Note: PiP from inside the strict-CSP frame uses the frame's own controls rather than the parent shortcut per S1 §3.5.)
 
 ## 4. OS, Input & Display Interactions
 
@@ -39,8 +39,14 @@ Test hover preview, full zoom (`Z`/`Enter`), rotate (`E`/`R`), album navigation 
 - [ ] **HiDPI & multi-monitor placement (K9 / D34 / P1 / P2):** Test at 150%/200% display scaling and on a secondary monitor: popup stays within viewport, `hz.maxW`/`hz.maxH` clamps hover mode only, `hz.backdrop` dims cleanly without altering custom `hz.css` `box-shadow`, and iframe hovers position within ±2 px.
 - [ ] **System theme live switch (N10):** With `ui.theme = "system"`, toggle OS light/dark mode and confirm Options page, Ace editor, Onboarding, and popup chrome update live without reload.
 - [ ] **Picture-in-Picture (W3, Firefox 153+ vs 140 ESR):** On Firefox 161, trigger PiP on a hovered video and mouse away — video continues playing until PiP closes. On Firefox 140 ESR, confirm the PiP button is hidden and no errors are thrown.
-- [ ] **Polish (`pl`) UI pass (N13):** Set Firefox UI locale to `pl` (`intl.locale.requested = "pl"`), inspect Onboarding, all 5 Options tabs, tooltips, and popups; confirm natural Polish wording and no untranslated English labels.
+- [ ] **Polish (`pl`) UI pass (N13):** Set Firefox UI locale to `pl` (`intl.locale.requested = "pl"`), inspect Onboarding, all 6 Options tabs (including Mass Download and Sieve Tester), Mass Download Progress page, tooltips, and popups; confirm natural Polish wording and no untranslated English labels.
 
-## 5. Browser Console Hygiene
+## 5. Release XPI & Optional Mass Download (W3–W4)
 
-- [ ] Open the Browser Console (`Ctrl+Shift+J`) and filter by BAIM's `moz-extension://` UUID after completing sections 1–4. Confirm **zero** uncaught errors or unhandled promise rejections.
+- [ ] **Release XPI without C3 remote feed (U2 / §6.7):** Run `npm run -s build` and install `dist/baim-*.xpi` into a clean Firefox profile. Verify the archive contains zero `background/sieve-remote.mjs` entries, Onboarding and Options → Sieve hide all remote-update/consent controls (`remote_disabled`), and C2 file import + Undo still work.
+- [ ] **Mass Download inert by default (MD1):** On a fresh profile, confirm `md.enabled` is off, right-clicking a page shows no "Download all media" context menu item, and no bulk-download UI appears in gallery grid `A`.
+- [ ] **Mass Download Gallery Save & Page Scan (MD2–MD4):** Enable Mass Download in Options → **Mass Download** and set a `saveDir` subfolder. On a real multi-image album (e.g. Reddit/Imgur/Pixiv), open grid `A`, select a subset, and click **Save selected** — confirm only selected images download into `saveDir` in order. Then run **Download all media** from the page context menu, open the Progress tab, verify Cancel and Retry work cleanly, and confirm zero network requests occur while the Progress tab sits idle.
+
+## 6. Browser Console Hygiene
+
+- [ ] Open the Browser Console (`Ctrl+Shift+J`) and filter by BAIM's `moz-extension://` UUID after completing sections 1–5. Confirm **zero** uncaught errors or unhandled promise rejections.
