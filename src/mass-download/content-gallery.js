@@ -283,10 +283,10 @@
                 }
             }
 
-            if (skipped.length > 0) {
-                await sendRuntimeMessageWithTimeout({ cmd: "md:reportSkipped", items: skipped }, SEND_TIMEOUT_MS);
-            }
             if (items.length === 0) {
+                if (skipped.length > 0) {
+                    await sendRuntimeMessageWithTimeout({ cmd: "md:reportSkipped", items: skipped }, SEND_TIMEOUT_MS);
+                }
                 throw new Error("no_valid_items");
             }
 
@@ -305,10 +305,16 @@
                     openProgress: offset === 0,
                 }, SEND_TIMEOUT_MS);
 
+                if (saveToken !== activeSaveSeq) {
+                    return { ok: false, error: "canceled" };
+                }
                 if (!res || res.error) {
                     throw new Error(res?.message || res?.error || "enqueue_failed");
                 }
                 totalEnqueued += Number(res.enqueued) || 0;
+                if (offset === 0 && skipped.length > 0) {
+                    await sendRuntimeMessageWithTimeout({ cmd: "md:reportSkipped", items: skipped }, SEND_TIMEOUT_MS);
+                }
             }
 
             setStatus("", "");
@@ -329,9 +335,15 @@
         ev.stopPropagation();
     }
 
-    function teardownGalleryUI(gridEl) {
+    function cancelActiveSave() {
         activeSaveSeq += 1;
-        saving = false;
+        if (saving) {
+            saving = false;
+            updateBarUI();
+        }
+    }
+
+    function teardownGalleryUI(gridEl) {
         selectedIndices.clear();
         checkboxByIdx.clear();
         tileByIdx.clear();
@@ -397,6 +409,7 @@
         selectAllBtn.dataset.mdAction = "select-all";
         selectAllBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
+            if (!ev.isTrusted) return;
             toggleSelectAll();
         });
 
@@ -406,6 +419,7 @@
         saveSelectedBtn.dataset.mdAction = "save-selected";
         saveSelectedBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
+            if (!ev.isTrusted) return;
             saveIndices([...selectedIndices], currentGallery);
         });
 
@@ -415,6 +429,7 @@
         saveAllBtn.dataset.mdAction = "save-all";
         saveAllBtn.addEventListener("click", (ev) => {
             ev.stopPropagation();
+            if (!ev.isTrusted) return;
             const allIndices = Array.from(checkboxByIdx.keys());
             saveIndices(allIndices, currentGallery);
         });
@@ -460,23 +475,37 @@
                 updateBarUI();
             }
 
+            function syncCheckboxChecked() {
+                if (checkboxByIdx.get(listIdx) === checkbox) {
+                    checkbox.checked = selectedIndices.has(listIdx);
+                }
+            }
+
             checkbox.addEventListener("mousedown", stopEventPropagation);
             checkbox.addEventListener("mouseup", stopEventPropagation);
             checkbox.addEventListener("pointerdown", stopEventPropagation);
             checkbox.addEventListener("click", (ev) => {
                 ev.stopPropagation();
-                // #imagus-gallery registers a capture-phase click listener that calls
-                // ev.preventDefault(), which cancels native checkbox activation and reverts
-                // checkbox.checked after dispatch. Handle toggled state directly in that case.
+                if (!ev.isTrusted || saving) {
+                    ev.preventDefault();
+                    setTimeout(syncCheckboxChecked, 0);
+                    return;
+                }
+                // #imagus-gallery registers a capture-phase click listener that may call
+                // ev.preventDefault(), canceling native checkbox activation and reverting
+                // checkbox.checked after dispatch (including after microtasks). Apply the
+                // toggle directly and restore native .checked after Gecko completes rollback.
                 if (ev.defaultPrevented) {
                     const nextChecked = !selectedIndices.has(listIdx);
                     applySelection(nextChecked);
-                    Promise.resolve().then(() => {
-                        checkbox.checked = selectedIndices.has(listIdx);
-                    });
+                    setTimeout(syncCheckboxChecked, 0);
                 }
             });
-            checkbox.addEventListener("change", () => {
+            checkbox.addEventListener("change", (ev) => {
+                if (!ev.isTrusted || saving) {
+                    syncCheckboxChecked();
+                    return;
+                }
                 applySelection(Boolean(checkbox.checked));
             });
 
@@ -500,6 +529,7 @@
         if (prefs && prefs.md && typeof prefs.md.enabled === "boolean") {
             mdEnabled = prefs.md.enabled;
             if (!mdEnabled) {
+                cancelActiveSave();
                 teardownGalleryUI();
             } else if (!currentGallery) {
                 const open = getBridge()?.getOpenGallery?.();
@@ -530,11 +560,7 @@
         ext.runtime.onMessage.addListener((message) => {
             if (!message || typeof message !== "object") return undefined;
             if (message.cmd === "md:stopScan") {
-                if (saving) {
-                    activeSaveSeq += 1;
-                    saving = false;
-                    updateBarUI();
-                }
+                cancelActiveSave();
                 return undefined;
             }
             if (message.cmd === "md:prefsChanged" && message.md) {

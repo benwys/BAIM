@@ -775,7 +775,7 @@
         // For direct-media <a href> links wrapping a thumbnail <img>, keep shared child thumbnail URLs
         // out of the link's candidate group so Union-Find cannot collapse distinct linked images.
         if (tag === "a" && direct.length > 0 && keysApi && keysApi.isDirectMediaUrl(direct[0]) &&
-            bridgeUrls.length > 1 && typeof el.querySelectorAll === "function") {
+            bridgeUrls.length > 0 && typeof el.querySelectorAll === "function") {
             const directKeys = new Set(direct.map((u) => keysApi.candidateKey(u) || u));
             const childMediaKeys = new Set();
             const childNodes = el.querySelectorAll("img, video, audio");
