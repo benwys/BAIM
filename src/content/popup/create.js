@@ -127,10 +127,18 @@
             var onLDRLoad = function () {
                 runtime.lifecycle.unlisten(this, "load", onLDRLoad, false);
                 onLDRLoad = null;
-                var x = win.getComputedStyle(this);
+                const view = this.ownerDocument.defaultView;
+                if (PVI.LDR !== this || !this.isConnected || !view) return;
+                let style;
+                try {
+                    style = view.getComputedStyle(this);
+                } catch (error) {
+                    if (error.name !== "SecurityError") throw error;
+                    return;
+                }
                 this.wh = [
-                    x.width ? parseInt(x.width, 10) : this.naturalWidth || this.wh[0],
-                    x.height ? parseInt(x.height, 10) : this.naturalHeight || this.wh[1],
+                    Number.parseInt(style.width, 10) || this.naturalWidth || this.wh[0],
+                    Number.parseInt(style.height, 10) || this.naturalHeight || this.wh[1],
                 ];
             };
             runtime.lifecycle.listen(PVI.LDR, "load", onLDRLoad, false);
