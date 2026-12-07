@@ -152,6 +152,28 @@ describe('T-U4: shared/shortcuts (SPEC §3, N3)', () => {
     assert.equal(defaults.keys.slideshow, 'Shift+S');
     assert.equal(defaults.keys.pip, '');
     assert.equal(defaults.keys.hz_grants, '');
-    assert.notEqual(defaults.keys.md_start, 'Ctrl+Q');
+    assert.equal(Object.hasOwn(defaults.keys, 'downloadAll'), true,
+      'MD3: defaults.keys must declare downloadAll.');
+    assert.equal(defaults.keys.downloadAll, '',
+      'MD3: keys.downloadAll must default to unbound ("").');
+    assert.notEqual(defaults.keys.downloadAll, 'Ctrl+Q');
+  });
+
+  test('MD3: keys.downloadAll rejects Firefox-reserved Ctrl+Q during migration and import', t => {
+    const shortcuts = requireShared(t, 'shortcuts', 'M1-B');
+    const schema = requireShared(t, 'schema', 'M1-B');
+    if (!shortcuts || !schema) return;
+
+    assert.equal(shortcuts.isReserved('Ctrl+Q'), true, 'Ctrl+Q must be marked reserved.');
+
+    const migrated = toHost(schema.migrate({ keys: JSON.stringify({ downloadAll: 'Ctrl+Q' }) }));
+    assert.equal(migrated.data.keys.downloadAll, '',
+      'MD3: schema.migrate must clear reserved Ctrl+Q on keys.downloadAll.');
+    assert(migrated.notes.some(n => /downloadAll/i.test(n) && /Ctrl\+Q/i.test(n)),
+      `MD3: Expected migration note for cleared Ctrl+Q, got ${JSON.stringify(migrated.notes)}`);
+
+    const imported = toHost(schema.importFile({ keys: { downloadAll: 'ctrl+q' } }));
+    assert.equal(imported.data.keys.downloadAll, '',
+      'MD3: schema.importFile must clear reserved ctrl+q on keys.downloadAll.');
   });
 });

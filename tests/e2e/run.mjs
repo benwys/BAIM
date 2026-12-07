@@ -443,6 +443,26 @@ async function patchPrefs(browser, optionsUrl, patch, { replace = false } = {}) 
   return res;
 }
 
+async function waitForMenuItem(browser, optionsUrl, id, expected, description, limitMs = timeout) {
+  return withOptions(browser, optionsUrl, async options => {
+    const deadline = performance.now() + limitMs;
+    let present = false;
+    do {
+      present = await options.evaluate(async menuId => {
+        try {
+          await window.browser.menus.update(menuId, {});
+          return true;
+        } catch {
+          return false;
+        }
+      }, id);
+      if (present === expected) return present;
+      await delay(50);
+    } while (performance.now() < deadline);
+    assert.fail(`${description}. Expected menu item "${id}" present=${expected}, got ${present}`);
+  });
+}
+
 async function waitForDownload(browser, optionsUrl, description, predicate, limitMs = timeout) {
   return withOptions(browser, optionsUrl, async options => {
     const deadline = performance.now() + limitMs;
@@ -2706,9 +2726,144 @@ if (!freshProfile) {
       }
     });
 
+    await t.test('MD3: md-download-all context-menu item exists only while md.enabled is true', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['md']);
+      assert.equal(prev.md?.enabled, false, 'MD3: md.enabled should start false before context-menu check.');
+      try {
+        await waitForMenuItem(browser, optionsUrl, 'md-download-all', false,
+          'MD3: md-download-all context-menu item must not exist while md.enabled is false');
+
+        await patchPrefs(browser, optionsUrl, { md: { ...prev.md, enabled: true } });
+        await waitForMenuItem(browser, optionsUrl, 'md-download-all', true,
+          'MD3: md-download-all context-menu item must exist while md.enabled is true');
+
+        await patchPrefs(browser, optionsUrl, { md: { ...prev.md, enabled: false } });
+        await waitForMenuItem(browser, optionsUrl, 'md-download-all', false,
+          'MD3: md-download-all context-menu item must be removed when md.enabled is turned off');
+      } finally {
+        await patchPrefs(browser, optionsUrl, { md: prev.md });
+      }
+    });
+
+    await t.test('MD2 (MD-16): gallery save buttons re-enable after a failed save and remain usable', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['md']);
+      await patchPrefs(browser, optionsUrl, {
+        md: { ...prev.md, enabled: true, saveDir: 'md-gal-fail', showProgressTab: false, delayMs: 0 },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/mass-download.html`);
+        await page.bringToFront();
+        await page.hover('#md-album');
+        await waitForImage(page, fixtures.origin, { ...firstImage, path: '/album-one.png?n7=1' },
+          'MD-16: Hovering album should show slide 1');
+        await page.keyboard.press('a');
+        await waitForPopup(page, 'MD-16: Gallery grid should open', s => s.galleryVisible && s.gallerySize === 3);
+
+        await waitForCondition(page, () => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const boxes = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]');
+          const saveSel = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
+          return Boolean(boxes && boxes.length === 3 && saveSel);
+        });
+        await delay(150);
+
+        // Select item 2 (/album-two.png?n7=2) and force GET 404 so the save fails.
+        const boxCenter = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const el = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[1];
+          if (!el) return null;
+          el.scrollIntoView({ block: 'nearest' });
+          const r = el.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        assert(boxCenter && boxCenter.x > 0 && boxCenter.y > 0, 'MD-16: Checkbox 1 must have a clickable rect.');
+        await page.mouse.click(boxCenter.x, boxCenter.y);
+        await waitForCondition(page, () => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const boxes = Array.from(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]') || []);
+          return boxes.length === 3 && !boxes[0].checked && boxes[1].checked && !boxes[2].checked;
+        });
+
+        const beforeIds = new Set(await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id))));
+        fixtures.clearRequests();
+        fixtures.setMdFailUrl('/album-two.png?n7=2');
+
+        await page.bringToFront();
+        const saveCenter = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const btn = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
+          if (!btn) return null;
+          btn.scrollIntoView({ block: 'nearest' });
+          const r = btn.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        assert(saveCenter && saveCenter.x > 0 && saveCenter.y > 0, 'MD-16: Save selected button must be clickable.');
+        await page.mouse.click(saveCenter.x, saveCenter.y);
+
+        // Wait for the failed download attempt to finish as interrupted.
+        const failedDl = await waitForDownload(browser, optionsUrl,
+          'MD-16: Forced 404 gallery save should fail/interrupt /album-two.png?n7=2',
+          d => !beforeIds.has(d.id) && d.url === `${fixtures.origin}/album-two.png?n7=2` && d.state === 'interrupted',
+          10_000);
+        assert.equal(failedDl.state, 'interrupted');
+
+        // All MD gallery buttons must re-enable after the failure (no wedged saving lock).
+        await page.bringToFront();
+        await waitForCondition(page, () => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const btns = Array.from(root?.querySelectorAll('#imagus-gallery [data-md-action], #imagus-gallery button') || []);
+          return btns.length >= 3 && btns.every(b => !b.disabled);
+        }, { timeout: 6_000 });
+
+        // Clear the simulated failure and verify Save selected works immediately without reopening the gallery.
+        fixtures.setMdFailUrl('');
+        const stillChecked = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          return Boolean(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[1]?.checked);
+        });
+        if (!stillChecked) {
+          await page.mouse.click(boxCenter.x, boxCenter.y);
+          await waitForCondition(page, () => {
+            const root = document.querySelector('div.imagus')?.shadowRoot;
+            return Boolean(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[1]?.checked);
+          });
+        }
+        const retryCenter = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const btn = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
+          if (!btn || btn.disabled) return null;
+          btn.scrollIntoView({ block: 'nearest' });
+          const r = btn.getBoundingClientRect();
+          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+        });
+        assert(retryCenter && retryCenter.x > 0, 'MD-16: Save selected button must be enabled and clickable after failure.');
+        await page.mouse.click(retryCenter.x, retryCenter.y);
+
+        const recovered = await waitForDownload(browser, optionsUrl,
+          'MD-16: Second Save selected click after failure should complete /album-two.png?n7=2 in md-gal-fail/',
+          d => !beforeIds.has(d.id) && d.id !== failedDl.id &&
+            d.url === `${fixtures.origin}/album-two.png?n7=2` &&
+            d.state === 'complete' &&
+            d.filename.replaceAll('\\', '/').includes('/md-gal-fail/'),
+          10_000);
+        assert.equal(recovered.state, 'complete');
+      } finally {
+        fixtures.setMdFailUrl('');
+        await page.bringToFront().catch(() => {});
+        await page.keyboard.press('Escape').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after MD-16 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { md: prev.md });
+      }
+    });
+
     await t.test('no uncaught add-on script errors across options tabs, onboarding, and fixture pages', {
       skip: !extensionOrigin ? 'add-on did not install' : false,
-    }, async () => {
+    }, async st => {
+      if (!(await hasChromeScope(browser))) {
+        st.skip('Firefox BiDi lacks moz:scope: chrome required to inspect Services.console for add-on script errors');
+        return;
+      }
       // Visit every options section and onboarding page to exercise all extension pages.
       if (initialized && optionsUrl) {
         const options = await openOptions(browser, optionsUrl);
@@ -2857,7 +3012,11 @@ if (freshProfile || (!explicitExt && hasOnboardingPage)) {
 
     await t.test('no uncaught add-on script errors in fresh-install profile', {
       skip: !extensionOrigin ? 'add-on did not install' : false,
-    }, async () => {
+    }, async st => {
+      if (!(await hasChromeScope(browser))) {
+        st.skip('Firefox BiDi lacks moz:scope: chrome required to inspect Services.console for add-on script errors');
+        return;
+      }
       const errors = await getScriptErrors(browser, extensionOrigin);
       assert.equal(errors.length, 0, `Firefox reported uncaught add-on errors in fresh profile:\n${errors.join('\n')}`);
     });
@@ -2908,8 +3067,10 @@ if (!freshProfile && !explicitExt) {
       assert(failed.toast.includes(blockedText),
         `S1 §4.2: Toast must contain VIDEO_BLOCKED_BY_SITE (${JSON.stringify(blockedText)}), got ${JSON.stringify(failed.toast)}`);
       assert.equal(failed.loaderVisible, false, 'S1 §4.2: Spinner must not remain visible after fallback error.');
-      const errors = await getScriptErrors(browser, extOrigin);
-      assert.equal(errors.length, 0, `S1 §4.2: Uncaught errors with frame disabled:\n${errors.join('\n')}`);
+      if (await hasChromeScope(browser)) {
+        const errors = await getScriptErrors(browser, extOrigin);
+        assert.equal(errors.length, 0, `S1 §4.2: Uncaught errors with frame disabled:\n${errors.join('\n')}`);
+      }
     } finally {
       await browser?.close();
       await fixtures.close();

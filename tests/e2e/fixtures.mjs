@@ -60,6 +60,7 @@ export async function serveFixtures() {
   const requests = [];
   let albumRefresh;
   let mdFailGet = false;
+  let mdFailUrl = '';
   const server = createServer(async (request, response) => {
     const url = URL.parse(request.url, origin);
     if (!url || (url.origin !== origin && !virtualOrigins.has(url.origin))) {
@@ -83,6 +84,10 @@ export async function serveFixtures() {
     }
     if (url.pathname === '/md-fail-once.png' && request.method === 'GET' && mdFailGet) {
       response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Simulated MD4 failure');
+      return;
+    }
+    if (mdFailUrl && request.method === 'GET' && url.href.includes(mdFailUrl)) {
+      response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }).end('Simulated MD2 failure');
       return;
     }
     if (url.pathname === '/album.html' && request.method === 'GET' && albumRefresh) {
@@ -136,6 +141,9 @@ export async function serveFixtures() {
     },
     setMdFail(fail) {
       mdFailGet = Boolean(fail);
+    },
+    setMdFailUrl(substring) {
+      mdFailUrl = String(substring || '');
     },
     deferAlbumRefresh() {
       const gate = { ...Promise.withResolvers(), initialRequestSeen: false };

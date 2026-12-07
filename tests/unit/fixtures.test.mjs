@@ -87,6 +87,15 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   assert.equal(getOk.status, 200);
   assert.equal(getOk.headers.get('content-type'), 'image/png');
 
+  fixtures.setMdFailUrl('/album-two.png?n7=2');
+  const failUrlHead = await fetch(`${fixtures.origin}/album-two.png?n7=2`, { method: 'HEAD' });
+  assert.equal(failUrlHead.status, 200);
+  const failUrlGet = await fetch(`${fixtures.origin}/album-two.png?n7=2`);
+  assert.equal(failUrlGet.status, 404);
+  fixtures.setMdFailUrl('');
+  const failUrlOk = await fetch(`${fixtures.origin}/album-two.png?n7=2`);
+  assert.equal(failUrlOk.status, 200);
+
   const externalRequest = request({ host: '127.0.0.1', port, path: 'http://example.invalid/' });
   const externalResponse = once(externalRequest, 'response');
   externalRequest.end();

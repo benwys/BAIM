@@ -255,7 +255,6 @@ export async function seedProfile(profile, extension, fixtures, seedStorage) {
 }
 
 const chromeScopeCache = new WeakMap();
-const bidiErrorsByBrowser = new WeakMap();
 
 export async function hasChromeScope(browser) {
   if (chromeScopeCache.has(browser)) return chromeScopeCache.get(browser);
@@ -325,23 +324,6 @@ export async function launchFirefox(profile, extension, fixtures, { seedStorage 
       'browser.download.manager.showWhenStarting': false,
     },
   });
-
-  // Collect BiDi log.entryAdded errors as a fallback when Firefox lacks chrome-scope BiDi (e.g. 140 ESR).
-  const bidiErrors = [];
-  bidiErrorsByBrowser.set(browser, bidiErrors);
-  try {
-    await browser.connection.send('session.subscribe', { events: ['log.entryAdded'] });
-    browser.connection.on('log.entryAdded', evt => {
-      if (evt?.level !== 'error') return;
-      const frames = evt.stackTrace?.callFrames || [];
-      const urls = frames.map(f => f?.url || '').filter(Boolean);
-      bidiErrors.push({
-        text: evt.text || '',
-        urls,
-        firstFrame: frames[0] ? `${frames[0].url}:${frames[0].lineNumber}` : '',
-      });
-    });
-  } catch {}
 
   return browser;
 }
@@ -543,12 +525,8 @@ export async function readClipboard(browser, optionsUrl) {
 }
 
 export async function getScriptErrors(browser, origin) {
-  if (!(await hasChromeScope(browser))) {
-    const captured = bidiErrorsByBrowser.get(browser) || [];
-    return captured
-      .filter(e => e.urls.some(u => u.startsWith(`${origin}/`)) || e.text.includes(`${origin}/`))
-      .map(e => `${e.text} (${e.firstFrame || origin})`);
-  }
+  assert(await hasChromeScope(browser),
+    'getScriptErrors requires Firefox BiDi moz:scope: chrome to inspect Services.console.');
   // The browser console includes the extension's hidden background page, content
   // scripts, and MV3 USER_SCRIPT world, outside Puppeteer's pageerror coverage.
   const { result: { contexts } } = await browser.connection.send(
