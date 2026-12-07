@@ -27,6 +27,17 @@
         return toggleSite({ event });
     }
 
+    function startMassDownload({ event }) {
+        const md = runtime.cfg.current?.md;
+        if (!md?.enabled || PVI.iFrame || !event?.isTrusted || event.fromFrame || event.repeat ||
+            editableTarget(event) || !(event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)) {
+            return false;
+        }
+        return runtime.messaging.send({ cmd: "md:start" }).then(result => {
+            if (result?.error) PVI.showMsg(runtime.i18n._("DOWNLOAD_FAILED"));
+        });
+    }
+
     function zoomMode(mode, event) {
         const { hz } = runtime.cfg.current;
         PVI.resizeMode = hz.resizeMode = mode;
@@ -178,6 +189,7 @@
     }
 
     const actions = {
+        downloadAll: startMassDownload,
         hz_grants: quickGrant,
         hz_toggle: toggleSite,
         hz_preload: ({ event }) => event?.repeat ? false : PVI.preload(),

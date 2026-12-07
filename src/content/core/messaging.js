@@ -103,7 +103,7 @@
 
             } else if (d.cmd === "reinit" || d.cmd === "prefs_changed") {
                 if (d.replaced) cancelRuntimePrefs();
-                if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => livePrefs.has(key)))) {
+                if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => livePrefs.has(key) || key.startsWith("md.")))) {
                     await applyLivePrefs(d.changed);
                     return;
                 }

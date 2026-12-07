@@ -171,10 +171,25 @@
         }
     }
 
+    let galleryInjection;
+
+    function ensureMassDownloadGallery() {
+        if (PVI.iFrame || PVI.galleryState !== 2 || !runtime.cfg.current?.md?.enabled || BAIM.md?.galleryLoaded) return;
+        galleryInjection ??= runtime.messaging.send({ cmd: "md:ensureInjected", force: true }).finally(() => {
+            galleryInjection = undefined;
+        });
+    }
+
     runtime.bridge = {
         hoverSuppressed: false,
-        galleryChanged: () => publish(galleryListeners, getOpenGallery),
-        prefsChanged: () => publish(prefsListeners, getPrefs),
+        galleryChanged() {
+            ensureMassDownloadGallery();
+            publish(galleryListeners, getOpenGallery);
+        },
+        prefsChanged() {
+            ensureMassDownloadGallery();
+            publish(prefsListeners, getPrefs);
+        },
     };
     BAIM.bridge = Object.freeze({
         probeElement,

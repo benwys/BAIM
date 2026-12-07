@@ -6,7 +6,9 @@ import {
 import { resolvePage } from "./resolve.mjs";
 import { download, onDownloadChange } from "./downloads.mjs";
 import { broadcast, forgetTab, injectVideojs, sendTabMessage, updateBadge } from "./tabs.mjs";
-import { installMenus, onMenuClick, updateMenus } from "./menus.mjs";
+import {
+    installMenus, massDownloadMenuId, onMenuClick as onStandardMenuClick, updateMassDownloadMenu, updateMenus,
+} from "./menus.mjs";
 import { loadTransform } from "./transform.mjs";
 import { onPlayerConnect, openPlayer } from "./player.mjs";
 
@@ -34,6 +36,33 @@ let siteGrants;
 let sieve;
 let transformAsync;
 let historyAllowed;
+let mdEngine;
+let mdEngineLoad;
+let mdCleanup = Promise.resolve();
+
+async function massDownloadRequest(message, sender) {
+    if (!prefs.md.enabled) return { error: "md_disabled" };
+    const cleanupAtStart = mdCleanup;
+    await cleanupAtStart;
+    if (!prefs.md.enabled || cleanupAtStart !== mdCleanup) return { error: "md_disabled" };
+    mdEngineLoad ??= import("../mass-download/engine.mjs").then(engine => {
+        mdEngine = engine;
+        return engine;
+    }, error => {
+        mdEngineLoad = undefined;
+        throw error;
+    });
+    const engine = await mdEngineLoad;
+    if (!prefs.md.enabled || cleanupAtStart !== mdCleanup) return { error: "md_disabled" };
+    return engine.handleMessage(message, sender, prefs);
+}
+
+async function onMenuClick(info, tab) {
+    if (info.menuItemId !== massDownloadMenuId) return onStandardMenuClick(info, tab);
+    if (tab?.id === undefined) return;
+    const result = await massDownloadRequest({ cmd: "md:start", tabId: tab.id }, { tab });
+    if (result?.error) console.warn("[BAIM md] Could not start scan from the menu", result.error, result.message);
+}
 
 async function asset(path, type = "json") {
     const response = await fetch(browser.runtime.getURL(path));
@@ -115,19 +144,27 @@ function onPrefsChange({ changed, after, origin }) {
     if (changed.includes("grants")) siteGrants = compileGrants(prefs.grants);
 
     const keys = changed.flatMap(key => {
-        if (key !== "hz" && key !== "ui") return key;
+        if (key !== "hz" && key !== "ui" && key !== "md") return key;
         return Object.keys({ ...previous[key], ...prefs[key] })
             .filter(name => JSON.stringify(previous[key][name]) !== JSON.stringify(prefs[key][name]))
             .map(name => `${key}.${name}`);
     });
     const replaced = origin === "replace";
     if (!keys.length && !replaced) return;
+    if (keys.includes("md.enabled")) {
+        reportFailure(updateMassDownloadMenu(prefs.md.enabled));
+        if (!prefs.md.enabled) {
+            mdCleanup = mdCleanup.then(() => mdEngine?.onDisabled?.()).catch(error => {
+                console.error("[BAIM md] Could not stop Mass Download", error);
+            });
+        }
+    }
     if (keys.includes("hz.grantUrlsEnabled")) reportFailure(updateMenus(prefs.hz.grantUrlsEnabled));
     if (keys.includes("grants")) reportFailure(refreshTabStates());
-    const contentKeys = keys.filter(key => key === "ui.theme" || key.startsWith("hz.") ||
+    const contentKeys = keys.filter(key => key === "ui.theme" || key.startsWith("hz.") || key.startsWith("md.") ||
         ["tls", "keys", "grants", "grantUrls", "sieve"].includes(key));
     if (origin !== "toggle" && (contentKeys.length || replaced)) {
-        const runtimeOnly = contentKeys.every(key => key === "ui.theme" ||
+        const runtimeOnly = contentKeys.every(key => key === "ui.theme" || key.startsWith("md.") ||
             origin === "content" && key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3)));
         reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly, replaced }));
     }
@@ -171,7 +208,7 @@ function hello(sender) {
         incognito: !!sender.tab.incognito,
         prefs: {
             hz: prefs.hz, keys: prefs.keys, tls: prefs.tls, grantUrls: prefs.grantUrls,
-            ui: { theme: prefs.ui.theme }, sieve: sieve.rules,
+            ui: { theme: prefs.ui.theme }, md: prefs.md, sieve: sieve.rules,
         },
         app,
         messages,
@@ -327,6 +364,7 @@ async function initialize() {
     await Promise.all([
         installMenus(),
         updateMenus(prefs.hz.grantUrlsEnabled),
+        updateMassDownloadMenu(prefs.md.enabled),
         refreshHistoryPermission(),
     ]);
     const existingSieveAlarm = await browser.alarms.get(sieveAlarm);
@@ -344,6 +382,9 @@ ready.catch(error => {
 browser.runtime.onMessage.addListener((message, sender) => {
     const handler = REQUEST.get(message?.cmd);
     if (handler) return request(handler, message, sender);
+    if (typeof message?.cmd === "string" && message.cmd.startsWith("md:")) {
+        return request(massDownloadRequest, message, sender);
+    }
     const notify = NOTIFY.get(message?.cmd);
     if (notify) whenReady(notify)(message, sender);
 });
@@ -352,7 +393,10 @@ browser.menus.onClicked.addListener(whenReady(onMenuClick));
 browser.browserAction.onClicked.addListener(whenReady(toggleSite));
 browser.tabs.onUpdated.addListener(whenReady(async (tabId, change, tab) => {
     // A navigation can replace a frame even when its URL does not change.
-    if (change.status === "loading") forgetTab(tabId);
+    if (change.status === "loading") {
+        forgetTab(tabId);
+        reportFailure(mdEngine?.onTabNavigated?.(tabId));
+    }
     if (change.url) {
         await sendTabMessage(tabId, { cmd: isBlocked(change.url) ? msg.DISABLE : msg.ENABLE });
     }
@@ -362,8 +406,13 @@ browser.tabs.onActivated.addListener(whenReady(async ({ tabId }) => {
     const tab = await browser.tabs.get(tabId);
     if (tab.url) await updateBadge(tabId, isBlocked(tab.url));
 }));
-browser.tabs.onRemoved.addListener(whenReady(forgetTab));
-browser.downloads.onChanged.addListener(whenReady(onDownloadChange));
+browser.tabs.onRemoved.addListener(whenReady(tabId => {
+    forgetTab(tabId);
+    return mdEngine?.onTabRemoved(tabId);
+}));
+browser.downloads.onChanged.addListener(whenReady(delta => Promise.all([
+    onDownloadChange(delta), mdEngine?.onDownloadChange(delta),
+])));
 browser.alarms.onAlarm.addListener(whenReady(checkSieve));
 browser.runtime.onInstalled.addListener(whenReady(async ({ reason }) => {
     if (reason === "update") return onAddonUpdate();

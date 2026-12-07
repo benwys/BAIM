@@ -24,6 +24,27 @@ export async function updateMenus(enabled) {
     ignoreEnabled = enabled;
 }
 
+export const massDownloadMenuId = "md-download-all";
+let mdMenuEnabled;
+let mdMenuUpdate = Promise.resolve();
+
+export function updateMassDownloadMenu(enabled) {
+    const update = mdMenuUpdate.then(async () => {
+        if (mdMenuEnabled === enabled) return;
+        await browser.menus.remove(massDownloadMenuId).catch(() => {});
+        if (enabled) {
+            await createMenu({
+                id: massDownloadMenuId,
+                title: browser.i18n.getMessage("MD_MENU_DOWNLOAD_ALL"),
+                contexts: ["page", "link", "image", "video", "audio"],
+            });
+        }
+        mdMenuEnabled = enabled;
+    });
+    mdMenuUpdate = update.catch(() => {});
+    return update;
+}
+
 export async function installMenus() {
     await browser.menus.remove("open-options").catch(() => {});
     await createMenu({
