@@ -112,7 +112,7 @@
             PVI.fullZm = PVI.fullZm || runtime.cfg.current.hz.fzMode;
             if (e?.shiftKey) PVI.fullZm = PVI.fullZm === 1 ? 2 : 1;
             PVI.switchToHiResInFZ();
-            if (PVI.anim.maxDelay)
+            if (PVI.anim.maxDelay && !runtime.show.isReducedMotion?.())
                 runtime.lifecycle.timeout(function () {
                     if (PVI.fullZm) PVI.DIV.style.transition = "all 0s";
                 }, PVI.anim.maxDelay);
@@ -143,7 +143,7 @@
             PVI.fullZm = false;
             runtime.state.mdownstart = null;
             PVI.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
-            PVI.DIV.style.transition = PVI.anim.css;
+            PVI.DIV.style.transition = runtime.show.isReducedMotion?.() ? "" : PVI.anim.css;
             unlisten(win, "click", fullZoomClick, true);
             unlisten(PVI.DIV, "click", fullZoomClick, true);
             unlisten(win, "mouseup", PVI.fzDragEnd, true);

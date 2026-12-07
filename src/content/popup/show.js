@@ -4,14 +4,45 @@
     const PVI = BAIM.pvi;
     const { win, doc } = runtime.state;
 
+    let motionSubscribed = false;
+
+    function normalizeReduceMotion(value) {
+        return value === "on" || value === "off" ? value : "system";
+    }
+
+    function isReducedMotion() {
+        const mode = normalizeReduceMotion(runtime.cfg.current?.hz?.reduceMotion);
+        if (mode === "on") return true;
+        if (mode === "off") return false;
+        return Boolean(win.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    }
+
+    function applyReduceMotion(value) {
+        if (!motionSubscribed && BAIM.bridge?.onPrefsChanged) {
+            motionSubscribed = true;
+            BAIM.bridge.onPrefsChanged(prefs => {
+                applyReduceMotion(prefs?.hz?.reduceMotion ?? runtime.cfg.current?.hz?.reduceMotion);
+            });
+        }
+        if (!PVI.ROOT) return;
+        const mode = normalizeReduceMotion(value ?? runtime.cfg.current?.hz?.reduceMotion);
+        if (PVI.ROOT.dataset.reduceMotion !== mode) {
+            PVI.ROOT.dataset.reduceMotion = mode;
+        }
+        if (PVI.DIV && isReducedMotion()) {
+            PVI.DIV.classList.remove("transition-all");
+            if (PVI.DIV.style.transition) PVI.DIV.style.transition = "";
+        }
+    }
+
     function transitionOnce() {
-        if (!PVI.DIV) return;
+        if (!PVI.DIV || isReducedMotion()) return;
         runtime.lifecycle.cancelTimer(PVI.timers.transitionOnce);
         PVI.DIV.classList.add("transition-all");
         PVI.timers.transitionOnce = runtime.lifecycle.timeout(() => PVI.DIV.classList.remove("transition-all"), 100);
     }
 
-    Object.assign(runtime.show, { transitionOnce });
+    Object.assign(runtime.show, { transitionOnce, isReducedMotion, applyReduceMotion });
 
     Object.assign(PVI, {
         show: function (msg) {
@@ -26,6 +57,7 @@
                 });
                 return;
             }
+            applyReduceMotion();
             if (typeof msg === "string") {
                 PVI.DIV.classList.remove("show");
                 runtime.create.updateBackdrop(false);
@@ -322,7 +354,7 @@
                 PVI.openVideojs(src);
                 return;
             }
-            PVI.PLAYER?.pause();
+            if (!PVI.isPipActive?.()) PVI.PLAYER?.pause();
             PVI.onVideojsReady = null;
             if (PVI.CNT !== PVI.IMG) {
                 PVI.CNT = PVI.IMG;
@@ -492,7 +524,7 @@
             PVI.show(true);
             PVI.HD_cursor(PVI.TRG.IMGS_HD !== false);
             if (runtime.cfg.current.hz.history) PVI.history();
-            if (!PVI.fullZm && PVI.anim.maxDelay && PVI.TRG.IMGS_album)
+            if (!PVI.fullZm && PVI.anim.maxDelay && PVI.TRG.IMGS_album && !isReducedMotion())
                 PVI.timers.no_anim_in_album = runtime.lifecycle.timeout(function () {
                     PVI.DIV.style.transition = PVI.anim.css;
                 }, 100);
@@ -518,12 +550,18 @@
             PVI.LDR.classList.remove("show");
             PVI.DIV.classList.remove("show");
             runtime.create.updateBackdrop(false);
-            PVI.timers.anim_end = runtime.lifecycle.timeout(() => PVI.reset(null, e.relatedTarget), PVI.anim.maxDelay);
+            const hideDelay = isReducedMotion() ? 0 : PVI.anim.maxDelay;
+            if (hideDelay > 0) {
+                PVI.timers.anim_end = runtime.lifecycle.timeout(() => PVI.reset(null, e?.relatedTarget), hideDelay);
+            } else {
+                PVI.reset(null, e?.relatedTarget);
+            }
         },
 
         reset: function (preventImmediateHover, target, buble = true) {
             runtime.zoom.clearHoverSize?.();
             if (!PVI.DIV) return;
+            applyReduceMotion();
             if (PVI.iFrame && buble) runtime.messaging.send({ cmd: "from_frame", reset: true });
             if (PVI.state > 0) runtime.lifecycle.unlisten(win, "mousemove", PVI.m_move, true);
             PVI.node = null;
@@ -541,17 +579,18 @@
             PVI.LDR.classList.remove("show");
             PVI.DIV.classList.remove("show");
             runtime.create.updateBackdrop(false);
-            PVI.DIV.classList.remove("video1", "video2", "album");
+            PVI.DIV.classList.remove("video1", "video2", "audio", "album");
             if (PVI.CNT === PVI.IMG) PVI.CNT.removeAttribute("src");
             runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             PVI.TBAR.style.display = "";
             PVI.onVideojsReady = null;
-            if (PVI.VIDEOJS) {
+            const pipActive = Boolean(PVI.isPipActive?.());
+            if (PVI.VIDEOJS && !pipActive) {
                 PVI.PLAYER?.pause();
                 PVI.PLAYER?.poster("");
                 if (PVI.PLAYER) PVI.PLAYER._isAudio = false;
+                PVI.VIDEOJS.IMGS_src = undefined;
             }
-            if (PVI.VIDEOJS) PVI.VIDEOJS.IMGS_src = undefined;
             if (PVI.anim.left || PVI.anim.top) PVI.DIV.style.left = PVI.DIV.style.top = "auto";
             if (PVI.CAP) {
                 PVI.CAP.style.display = "none";

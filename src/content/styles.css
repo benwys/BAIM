@@ -312,7 +312,7 @@
     background: var(--baim-toast-bg, rgba(0, 0, 0, 0.6));
     color: var(--baim-toast-fg, #fff);
     border-radius: 4px;
-    animation: message 2s ease-in forwards;
+    animation: message var(--baim-toast-ms, 2500ms) ease-in forwards;
     height: 40px;
     margin: 0;
     box-sizing: border-box;
@@ -357,6 +357,10 @@
     backdrop-filter: blur(6px);
 }
 #imagus-popup:not(.album) > #imagus-toolbar :is([data-action="gallery"], [data-action="albumGoto"], [data-action="goto"]) {
+    display: none;
+}
+#imagus-popup:not(.video1):not(.video2) > #imagus-toolbar :is([data-action="pip"], [data-action="videoLoop"]),
+#imagus-popup.audio > #imagus-toolbar [data-action="pip"] {
     display: none;
 }
 #imagus-popup.fz > #imagus-toolbar {
@@ -409,7 +413,8 @@ div:hover > #imagus-toolbar:hover,
 }
 #imagus-toolbar:hover button:hover,
 #imagus-toolbar button:focus-visible,
-#imagus-toolbar button[aria-expanded="true"] {
+#imagus-toolbar button[aria-expanded="true"],
+#imagus-toolbar button[aria-pressed="true"] {
     background: var(--baim-toolbar-btn-active-bg, #ebebeb);
 }
 #imagus-toolbar button:focus-visible {
@@ -620,4 +625,40 @@ div:hover > #imagus-toolbar:hover,
 
 .transition-all {
     transition: all .1s !important;
+}
+
+:host([data-reduce-motion="on"]) #imagus-popup,
+:host([data-reduce-motion="on"]) #imagus-loader,
+:host([data-reduce-motion="on"]) #imagus-hover,
+:host([data-reduce-motion="on"]) #imagus-caption b:first-child,
+:host([data-reduce-motion="on"]) #imagus-toolbar,
+:host([data-reduce-motion="on"]) #imagus-toolbar button,
+:host([data-reduce-motion="on"]) .transition-all {
+    transition: none !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+    animation: none !important;
+}
+
+:host([data-reduce-motion="on"]) .imagus-message {
+    animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    :host(:not([data-reduce-motion="off"])) #imagus-popup,
+    :host(:not([data-reduce-motion="off"])) #imagus-loader,
+    :host(:not([data-reduce-motion="off"])) #imagus-hover,
+    :host(:not([data-reduce-motion="off"])) #imagus-caption b:first-child,
+    :host(:not([data-reduce-motion="off"])) #imagus-toolbar,
+    :host(:not([data-reduce-motion="off"])) #imagus-toolbar button,
+    :host(:not([data-reduce-motion="off"])) .transition-all {
+        transition: none !important;
+        transition-duration: 0s !important;
+        transition-delay: 0s !important;
+        animation: none !important;
+    }
+
+    :host(:not([data-reduce-motion="off"])) .imagus-message {
+        animation: none !important;
+    }
 }
