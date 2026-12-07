@@ -34,6 +34,8 @@
 	],
 	"optional_permissions": ["history"],
 	"incognito": "spanning",
+	"content_security_policy": "script-src 'self'; object-src 'self'; worker-src 'self' blob:",
+	"web_accessible_resources": ["player/player.html"],
 	"background": {
 		"page": "background/background.html",
 		"persistent": true

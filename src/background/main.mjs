@@ -8,6 +8,7 @@ import { download, onDownloadChange } from "./downloads.mjs";
 import { broadcast, forgetTab, injectVideojs, sendTabMessage, updateBadge } from "./tabs.mjs";
 import { installMenus, onMenuClick, updateMenus } from "./menus.mjs";
 import { loadTransform } from "./transform.mjs";
+import { onPlayerConnect, openPlayer } from "./player.mjs";
 
 const { grants, msg, schema, url } = BAIM.lib;
 const defaults = schema.defaults();
@@ -242,6 +243,7 @@ const REQUEST = new Map([
     [msg.RESOLVE, (msg, sender) => resolvePage(msg, sender, sieve)],
     [msg.TRANSFORM_ASYNC, msg => transformAsync(msg.code)],
     [msg.INJECT_VIDEOJS, (msg, sender) => injectVideojs(sender, msg.frameToken)],
+    [msg.PLAYER_OPEN, openPlayer],
     [msg.GET_ASSET, msg => getAsset(msg.name)],
     [msg.DOWNLOAD, (msg, sender) => download(msg, sender, prefs)],
     [msg.HISTORY_ADD, historyAdd],
@@ -345,6 +347,7 @@ browser.runtime.onMessage.addListener((message, sender) => {
     const notify = NOTIFY.get(message?.cmd);
     if (notify) whenReady(notify)(message, sender);
 });
+browser.runtime.onConnect.addListener(whenReady(onPlayerConnect));
 browser.menus.onClicked.addListener(whenReady(onMenuClick));
 browser.browserAction.onClicked.addListener(whenReady(toggleSite));
 browser.tabs.onUpdated.addListener(whenReady(async (tabId, change, tab) => {
