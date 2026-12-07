@@ -42,7 +42,61 @@
         PVI.timers.transitionOnce = runtime.lifecycle.timeout(() => PVI.DIV.classList.remove("transition-all"), 100);
     }
 
-    Object.assign(runtime.show, { transitionOnce, isReducedMotion, applyReduceMotion });
+    function videoError(text) {
+        if (PVI.fullZm) PVI.exitFullZoom();
+        PVI.CNT = PVI.IMG;
+        if (PVI.CAP) PVI.CAP.style.display = "none";
+        PVI.DIV.classList.remove("video1", "video2", "audio");
+        PVI.show("R_load");
+        PVI.LDR.classList.remove("show");
+        PVI.LDR.classList.add("video-error");
+
+        const alert = doc.createElement("p");
+        alert.className = "imagus-video-error";
+        alert.setAttribute("role", "alert");
+        alert.style.setProperty("--loader-left", PVI.LDR.style.left);
+        alert.style.setProperty("--loader-top", PVI.LDR.style.top);
+        alert.textContent = text;
+        PVI.ROOT.shadowRoot.appendChild(alert);
+        return alert;
+    }
+
+    function openFailedVideo(event) {
+        const source = runtime.video.failedStreamSource();
+        if (!source || !event.isTrusted) return false;
+        const link = PVI.TRG.closest("a[href]")?.href;
+        const url = BAIM.lib.url.isHttpUrl(link) ? link : source;
+        if (!BAIM.lib.url.isHttpUrl(url)) return false;
+        const active = !event.shiftKey;
+        runtime.messaging.send({ cmd: "open", url, active });
+        if (active) PVI.reset(true);
+        return true;
+    }
+
+    function attachPlayerFrame(frame) {
+        if (PVI.PLAYER === frame.player) return;
+        frame.inlinePlayer = PVI.PLAYER;
+        frame.inlineElement = PVI.VIDEOJS;
+        if (frame.inlinePlayer && !runtime.video.isInlinePipActive()) frame.inlinePlayer.pause();
+        if (frame.inlineElement) frame.inlineElement.style.display = "none";
+        PVI.PLAYER = frame.player;
+        PVI.CNT = PVI.VIDEOJS = frame.element;
+    }
+
+    function detachPlayerFrame(frame) {
+        if (PVI.PLAYER === frame.player) {
+            if (PVI.CNT === frame.element) PVI.CNT = PVI.IMG;
+            PVI.PLAYER = frame.inlinePlayer;
+            PVI.VIDEOJS = frame.inlineElement;
+            PVI.DIV?.classList.remove("pip-active");
+        }
+        frame.element.style.display = "none";
+        frame.inlinePlayer = frame.inlineElement = null;
+    }
+
+    Object.assign(runtime.show, {
+        transitionOnce, isReducedMotion, applyReduceMotion, videoError, openFailedVideo, attachPlayerFrame, detachPlayerFrame,
+    });
 
     Object.assign(PVI, {
         show: function (msg) {
@@ -345,16 +399,18 @@
             if (runtime.state.rgxIsSVG.test(src)) PVI.TRG.IMGS_SVG = true;
             else delete PVI.TRG.IMGS_SVG;
             if (src === PVI.CNT.src) {
+                if (PVI.CNT === PVI.IMG) runtime.video.endStream();
                 PVI.checkContentRediness(src);
                 return;
             }
             runtime.zoom.clearHoverSize?.();
-            if (runtime.video.isVideoUrl(src)) {
+            if (runtime.video.isVideoUrl(src) || runtime.video.isExtensionSource(src)) {
                 if (!PVI.VIDEOJS) PVI.show("load");
                 PVI.openVideojs(src);
                 return;
             }
-            if (!PVI.isPipActive?.()) PVI.PLAYER?.pause();
+            runtime.video.endStream();
+            if (!runtime.video.isInlinePipActive()) PVI.PLAYER?.pause();
             PVI.onVideojsReady = null;
             if (PVI.CNT !== PVI.IMG) {
                 PVI.CNT = PVI.IMG;
@@ -409,7 +465,9 @@
             if (PVI.CNT === PVI.VIDEOJS) {
                 PVI.VIDEOJS.naturalWidth = PVI.PLAYER.videoWidth() || 640;
                 PVI.VIDEOJS.naturalHeight = PVI.PLAYER.videoHeight() || 480;
-                PVI.DIV.classList.add(PVI.PLAYER.tech_?.src().startsWith("blob:") ? "video2" : "video1");
+                const streaming = PVI.VIDEOJS.classList.contains("imagus-player-frame") ||
+                    PVI.PLAYER.tech_?.src()?.startsWith("blob:");
+                PVI.DIV.classList.add(streaming ? "video2" : "video1");
 
             } else if (!PVI.IMG.naturalWidth) return;
             runtime.lifecycle.cancelTimer(PVI.timers.onReady);
@@ -584,7 +642,8 @@
             runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             PVI.TBAR.style.display = "";
             PVI.onVideojsReady = null;
-            const pipActive = Boolean(PVI.isPipActive?.());
+            runtime.video.endStream();
+            const pipActive = runtime.video.isInlinePipActive();
             if (PVI.VIDEOJS && !pipActive) {
                 PVI.PLAYER?.pause();
                 PVI.PLAYER?.poster("");
@@ -637,6 +696,7 @@
         load: function (src) {
             if ((runtime.cfg.current.hz.waitHide || !runtime.cfg.current.hz.deactivate) && PVI.anim.maxDelay && !PVI.iFrame) runtime.lifecycle.listen(win, "mousemove", PVI.m_move, true);
             if (!PVI.TRG) return;
+            runtime.video.beginVideoHover();
             if (src === undefined) src = (runtime.cfg.current.hz.delayOnIdle && PVI.TRG.IMGS_c_resolved) || PVI.SRC;
             if (PVI.SRC !== undefined) PVI.SRC = undefined;
             PVI.TBOX = (PVI.TRG.IMGS_overflowParent || PVI.TRG).getBoundingClientRect();

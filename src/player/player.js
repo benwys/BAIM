@@ -188,9 +188,9 @@
     }
 
     function forwardKey(event) {
-        if (!event.isTrusted || event.defaultPrevented || event.isComposing) return;
+        if (!player || !event.isTrusted || event.defaultPrevented || event.isComposing) return;
         const { type, key, code, location, repeat } = event;
-        send("key", { type, key, code, location, repeat, ...modifiers(event) });
+        send("key", { type, key, code, location, repeat, ...playbackState(), ...modifiers(event) });
     }
 
     function forwardWheel(event) {

@@ -165,6 +165,18 @@
     box-shadow: hsl(240deg 50% 50% / 70%) 0px 0px 2px 0px !important;
 }
 
+.imagus-player-frame {
+    display: none;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    pointer-events: none;
+}
+
+#imagus-popup.fz:not(.dragging) .imagus-player-frame {
+    pointer-events: auto;
+}
+
 #imagus-loader {
     display: none;
     background-clip: padding-box;
@@ -191,6 +203,27 @@
 #imagus-loader.show {
     opacity: 1;
     display: block;
+}
+
+#imagus-loader.video-error {
+    display: none;
+    transition: none;
+}
+
+.imagus-video-error {
+    position: fixed;
+    z-index: 2147483647;
+    top: clamp(8px, var(--loader-top, 8px), max(8px, calc(100vh - 7rem)));
+    left: clamp(8px, var(--loader-left, 8px), max(8px, calc(100vw - 23rem)));
+    max-width: min(22rem, calc(100vw - 16px));
+    box-sizing: border-box;
+    margin: 0;
+    padding: 8px 12px;
+    border-radius: 4px;
+    color: var(--baim-toast-fg, #fff);
+    background: var(--baim-toast-bg, rgba(0, 0, 0, 0.8));
+    font: 14px/1.4 "Trebuchet MS", sans-serif;
+    pointer-events: none;
 }
 @starting-style {
     #imagus-loader.show {
