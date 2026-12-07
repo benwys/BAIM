@@ -2687,7 +2687,7 @@ if (!freshProfile && !explicitExt) {
       const ext = await readExtension(tempExt);
       if (ext.id) ext.uuid = randomUUID();
       browser = await launchFirefox(profile, ext, fixtures);
-      const installedId = await browser.installExtension(ext.directory);
+      const { id: installedId } = await browser.installExtension(ext.directory);
       const extOrigin = await getExtensionOrigin(browser, installedId);
       await closeOnboardingTabs(browser, extOrigin);
 
