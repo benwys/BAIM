@@ -3,6 +3,40 @@
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
 
+    function stopSlideshow() {
+        if (PVI.timers.slideshow == null) return false;
+        runtime.lifecycle.cancelTimer(PVI.timers.slideshow);
+        delete PVI.timers.slideshow;
+        return true;
+    }
+
+    function toggleSlideshow({ event }) {
+        const target = PVI.TRG;
+        const album = PVI.stack[target?.IMGS_album];
+        if (PVI.state < 3 || PVI.galleryState !== 1 || !album || album.length < 3) return false;
+        if (event?.repeat || stopSlideshow()) return true;
+
+        function scheduleNext() {
+            const { pileCycle, slideshowSec } = runtime.cfg.current.hz;
+            if (!pileCycle && album[0] === album.length - 1) return;
+            PVI.timers.slideshow = runtime.lifecycle.timeout(advance, slideshowSec * 1000);
+        }
+
+        function advance() {
+            delete PVI.timers.slideshow;
+            if (PVI.TRG !== target || PVI.stack[target.IMGS_album] !== album ||
+                PVI.state < 3 || PVI.galleryState !== 1) return;
+            PVI.album(1);
+            scheduleNext();
+        }
+
+        scheduleNext();
+        return true;
+    }
+
+    runtime.gallery = { stopSlideshow };
+    BAIM.actions.register("slideshow", toggleSlideshow);
+
     Object.assign(PVI, {
         album: function (idx, manual) {
             var s, i;
@@ -46,7 +80,10 @@
             } else idx = Math.max(1, Math.min(idx, album.length - 1));
             s = album[0];
             if (s === idx && manual && PVI.state > 3 && PVI.galleryState !== 2) return;
-            if (manual) runtime.resolve.gallerySelected(PVI.TRG);
+            if (manual) {
+                stopSlideshow();
+                runtime.resolve.gallerySelected(PVI.TRG);
+            }
             album[0] = idx;
             album[idx] = PVI.parseExtensionItem(album[idx]) || album[idx];
 
@@ -57,16 +94,11 @@
             PVI.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
             PVI.prepareCaption(PVI.TRG, album[idx][1]);
             PVI.set(album[idx][0]);
-            s = (s <= idx && !(s === 1 && idx === album.length - 1)) || (s === album.length - 1 && idx === 1) ? 1 : -1;
-            i = 0;
-            var until = runtime.cfg.current.hz.preload < 3 ? 1 : 3;
-            while (i++ <= until) {
-                if (!album[idx + i * s] || idx + i * s < 1) return;
-                PVI._preload(album[idx + i * s][0]);
-            }
+            runtime.preload.albumNeighbours(album, idx);
         },
 
         gallery: function (state) {
+            if (state !== 1) stopSlideshow();
             let album = PVI.stack[PVI.TRG?.IMGS_album] || [];
             if (album.length < 2) return;
 

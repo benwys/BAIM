@@ -42,6 +42,23 @@
         }
     }
 
+    function albumNeighbours(album, index) {
+        const { pileCycle, preloadAlbum } = runtime.cfg.current.hz;
+        const count = album.length - 1;
+        const distance = Math.min(count - 1, Math.floor(preloadAlbum));
+        const seen = new Set([index]);
+        for (let offset = 1; offset <= distance; offset++) {
+            for (let neighbour of [index + offset, index - offset]) {
+                if (pileCycle) neighbour = (neighbour + count - 1) % count + 1;
+                if (neighbour < 1 || !album[neighbour] || seen.has(neighbour)) continue;
+                seen.add(neighbour);
+                PVI._preload(album[neighbour][0]);
+            }
+        }
+    }
+
+    runtime.preload = { albumNeighbours };
+
     Object.assign(PVI, {
         _preload: function (srcs) {
             if (!Array.isArray(srcs)) {

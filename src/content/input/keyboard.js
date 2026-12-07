@@ -322,6 +322,8 @@
     }
 
     const freezeKeys = { Control: "ctrl", Shift: "shift", Alt: "alt" };
+    const chordModifiers = { Control: "ctrlKey", Shift: "shiftKey", Alt: "altKey", Meta: "metaKey" };
+    let stoppedByModifier;
     const oldFreezeKeys = { 17: "ctrl", 16: "shift", 18: "alt" };
     // Older toolbar builds dispatch a synthetic Shift+End for album go-to.
     const syntheticKeys = { 35: "End" };
@@ -343,6 +345,16 @@
                 }
                 return;
             }
+
+            const chordModifier = chordModifiers[event.key];
+            const stoppedSlideshow = runtime.gallery.stopSlideshow();
+            // A modifier can stop playback before the rest of the slideshow shortcut arrives.
+            if (chordModifier && !event.repeat) {
+                if (stoppedSlideshow) stoppedByModifier = chordModifier;
+                else if (stoppedByModifier === chordModifier) stoppedByModifier = undefined;
+            }
+            const stoppingChord = !chordModifier && stoppedByModifier && event[stoppedByModifier];
+            if (!chordModifier) stoppedByModifier = undefined;
 
             const freezeKey = modifier(event);
             if (freezeKey) {
@@ -370,7 +382,8 @@
                 ? { ...event, key: syntheticKeys[event.which] }
                 : event;
             const combo = comboFrom(keyEvent, cfg.hz);
-            if (dispatch(combo, event, cfg.keys)) runtime.dom.pdsp(event);
+            const stoppedWithShortcut = (stoppedSlideshow || stoppingChord) && shortcuts.matches(combo, cfg.keys.slideshow);
+            if (stoppedWithShortcut || dispatch(combo, event, cfg.keys)) runtime.dom.pdsp(event);
         },
 
         keyup_freeze(event) {
