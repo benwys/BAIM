@@ -117,6 +117,8 @@
             } else {
                 PVI.fzEnable();
                 PVI.PLAYER?.pause();
+                // Opening the grid supersedes any pending hover resolve for this target.
+                runtime.resolve.gallerySelected(PVI.TRG);
                 PVI.resetNode(PVI.TRG, true);
 
                 if (!PVI.GLR.childElementCount) {
@@ -159,6 +161,22 @@
                 PVI.DIV.style.setProperty('--gallery-grid-size', `${runtime.cfg.current.hz.galleryGridSize}px`);
                 PVI.GLR._height = Math.floor(Math.min(h * GRID_SIZE, window.innerHeight / 1.2)) + 16;
                 PVI.GLR._width  = Math.floor(Math.min(w * GRID_SIZE, window.innerWidth  / 1.2)) + 16;
+                // Size and center the popup for the grid immediately so it does not jump
+                // while the placeholder SVG waits for content_onready.
+                runtime.geometry.viewportDimensions();
+                const dbox = PVI.DBOX || {};
+                let boxW = PVI.GLR._width + (dbox.wpb || 0);
+                let boxH = PVI.GLR._height + (dbox.hpb || 0);
+                let shift = 0;
+                if (PVI.DIV.curdeg % 180) {
+                    [boxW, boxH] = [boxH, boxW];
+                    shift = (boxW - boxH) / 2;
+                }
+                PVI.DIV.style.width = `${PVI.GLR._width}px`;
+                PVI.DIV.style.height = `${PVI.GLR._height}px`;
+                PVI.DIV.style.left = `${Math.floor((runtime.state.winW - boxW) / 2 + shift - (dbox.ml || 0))}px`;
+                PVI.DIV.style.top = `${Math.floor((runtime.state.winH - boxH) / 2 - shift - (dbox.mt || 0) + PVI.getCapHeight() / 2)}px`;
+                PVI.updateCaption(null, PVI.GLR._width, PVI.GLR._height);
                 // PVI.GLR._width = Math.floor(PVI.GLR._width / GRID_SIZE) * GRID_SIZE + 30;
                 PVI.set(`data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`);
             }
@@ -166,13 +184,9 @@
         },
 
         galleryClick: function (ev) {
+            if (ev.target.localName !== "img" && ev.target.localName !== "video") return;
             ev.preventDefault();
-            if (ev.target.localName !== "img" && ev.target.localName !== "video") {
-                // PVI.reset();
-                return;
-            }
-            let idx = ev.target.dataset.idx;
-            PVI.album(String(idx), true);
+            PVI.album(String(ev.target.dataset.idx), true);
         },
     });
 })();
