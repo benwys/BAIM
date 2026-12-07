@@ -46,8 +46,10 @@
         return root.BAIM && root.BAIM.bridge ? root.BAIM.bridge : null;
     }
 
-    function tr(key, fallback, subs) {
-        const list = subs === undefined ? undefined : (Array.isArray(subs) ? subs.map(String) : [String(subs)]);
+    function _(key, subs, fallback) {
+        const list = subs === undefined || subs === null
+            ? undefined
+            : (Array.isArray(subs) ? subs.map(String) : [String(subs)]);
         if (getI18nMessage) {
             try {
                 const msg = list ? getI18nMessage(key, list) : getI18nMessage(key);
@@ -637,7 +639,7 @@
             const progressBtn = doc.createElement("button");
             progressBtn.type = "button";
             progressBtn.dataset.action = "progress";
-            progressBtn.textContent = tr("MD_BTN_PROGRESS", "Progress");
+            progressBtn.textContent = _("MD_BTN_PROGRESS", null, "Progress");
             progressBtn.addEventListener("click", (ev) => {
                 if (!ev.isTrusted) return;
                 sendRuntimeMessage({ cmd: "md:openProgress" });
@@ -647,7 +649,7 @@
             const stopBtn = doc.createElement("button");
             stopBtn.type = "button";
             stopBtn.dataset.action = "stop";
-            stopBtn.textContent = tr("MD_BTN_STOP", "Stop");
+            stopBtn.textContent = _("MD_BTN_STOP", null, "Stop");
             stopBtn.addEventListener("click", (ev) => {
                 if (!ev.isTrusted) return;
                 stopActiveScan("user_stopped");
@@ -659,7 +661,7 @@
             closeBtn.type = "button";
             closeBtn.dataset.action = "close";
             closeBtn.textContent = "\u00d7";
-            closeBtn.setAttribute("aria-label", tr("MD_BTN_STOP", "Close"));
+            closeBtn.setAttribute("aria-label", _("TOOLBAR_CLOSE", null, "Close"));
             closeBtn.addEventListener("click", (ev) => {
                 if (!ev.isTrusted) return;
                 clearBannerTimer();
@@ -735,6 +737,8 @@
     }
 
     async function resolveSingleElement(el, bridge, baseUrl, mdPrefs, signal) {
+        const keysApi = getKeys();
+        const tag = (el.tagName || "").toLowerCase();
         const direct = extractDirectUrls(el, baseUrl);
         let bridgeUrls = [];
         let albumEntries = [];
@@ -745,12 +749,13 @@
                 if (signal?.aborted) return { urls: [], albumEntries: [] };
                 if (res && typeof res === "object") {
                     if (res.album) {
-                        const sourceUrl = (el.tagName || "").toLowerCase() === "a" ? (el.href || baseUrl) : baseUrl;
+                        const sourceUrl = tag === "a" ? (el.href || baseUrl) : baseUrl;
                         if (albumModeAllows(mdPrefs.albumMode || "visible", sourceUrl, baseUrl)) {
                             albumEntries = extractAlbumEntries(res.album, baseUrl);
                         }
-                    }
-                    if (Array.isArray(res.urls)) {
+                        // Omit bridge URLs when res.album is present (#369): res.urls is the album's
+                        // current item (#314), so disallowed albums must not leak an extra download.
+                    } else if (Array.isArray(res.urls)) {
                         bridgeUrls = dedupeCandidates(res.urls, baseUrl);
                     }
                 }
@@ -764,6 +769,25 @@
                 bridgeUrls = dedupeCandidates(normalizeProbeResult(bridge.probeElement(el)), baseUrl);
             } catch (err) {
                 console.warn("[BAIM md] bridge.probeElement failed:", err);
+            }
+        }
+
+        // For direct-media <a href> links wrapping a thumbnail <img>, keep shared child thumbnail URLs
+        // out of the link's candidate group so Union-Find cannot collapse distinct linked images.
+        if (tag === "a" && direct.length > 0 && keysApi && keysApi.isDirectMediaUrl(direct[0]) &&
+            bridgeUrls.length > 1 && typeof el.querySelectorAll === "function") {
+            const directKeys = new Set(direct.map((u) => keysApi.candidateKey(u) || u));
+            const childMediaKeys = new Set();
+            const childNodes = el.querySelectorAll("img, video, audio");
+            for (let i = 0; i < childNodes.length; i++) {
+                const childUrls = extractDirectUrls(childNodes[i], baseUrl);
+                for (let j = 0; j < childUrls.length; j++) {
+                    const ck = keysApi.candidateKey(childUrls[j]) || childUrls[j];
+                    if (!directKeys.has(ck)) childMediaKeys.add(ck);
+                }
+            }
+            if (childMediaKeys.size > 0) {
+                bridgeUrls = bridgeUrls.filter((u) => !childMediaKeys.has(keysApi.candidateKey(u) || u));
             }
         }
 
@@ -943,7 +967,7 @@
             return { ok: false, error: "md_libs_missing" };
         }
         if (activeScan) {
-            updateBanner(tr("MD_SCAN_BUSY", "A Mass Download scan is already running."), { running: true });
+            updateBanner(_("MD_SCAN_BUSY", null, "A Mass Download scan is already running."), { running: true });
             return { ok: false, status: "busy", sessionId: activeScan.sessionId };
         }
 
@@ -979,7 +1003,7 @@
 
         try {
             bridge?.setHoverSuppressed?.(true);
-            updateBanner(tr("MD_SCAN_START", "Scanning page for media..."), { running: true });
+            updateBanner(_("MD_SCAN_START", null, "Scanning page for media..."), { running: true });
 
             const rawNodes = doc && typeof doc.querySelectorAll === "function"
                 ? doc.querySelectorAll("a[href], img, video, audio")
@@ -1068,7 +1092,7 @@
             }
 
             if (scanState.signal.aborted) {
-                updateBanner(tr("MD_SCAN_STOPPED", "Mass Download stopped."), { running: false, autoHide: true });
+                updateBanner(_("MD_SCAN_STOPPED", null, "Mass Download stopped."), { running: false, autoHide: true });
                 return { ok: false, status: "stopped", scanStats };
             }
 
@@ -1118,7 +1142,7 @@
 
             scanStats.candidates = dedupedGroups.length;
             updateBanner(
-                tr("MD_SCAN_PROGRESS", "Scanning: $1 found...", [dedupedGroups.length]),
+                _("MD_SCAN_PROGRESS", [dedupedGroups.length], "Scanning: $1 found..."),
                 { running: true }
             );
 
@@ -1128,7 +1152,7 @@
             );
 
             if (scanState.signal.aborted) {
-                updateBanner(tr("MD_SCAN_STOPPED", "Mass Download stopped."), { running: false, autoHide: true });
+                updateBanner(_("MD_SCAN_STOPPED", null, "Mass Download stopped."), { running: false, autoHide: true });
                 return { ok: false, status: "stopped", scanStats };
             }
 
@@ -1184,26 +1208,26 @@
             });
 
             if (scanStats.enqueued === 0) {
-                updateBanner(tr("MD_SCAN_EMPTY", "No matching media found on this page."), { running: false, autoHide: true });
+                updateBanner(_("MD_SCAN_EMPTY", null, "No matching media found on this page."), { running: false, autoHide: true });
             } else {
                 const st = doneRes && doneRes.stats ? doneRes.stats : null;
                 if (st && (st.inProgress > 0 || st.queued > 0)) {
                     updateBanner(
-                        tr("MD_SCAN_DOWNLOADING", "Downloading: $1 / $2", [st.completed, st.total]),
+                        _("MD_SCAN_DOWNLOADING", [st.completed, st.total], "Downloading: $1 / $2"),
                         { running: true }
                     );
                 } else if (st) {
                     updateBanner(
-                        tr("MD_SCAN_DONE", "Mass Download complete: $1 downloaded, $2 failed, $3 skipped.", [
+                        _("MD_SCAN_DONE", [
                             st.completed,
                             st.failed,
                             st.skipped,
-                        ]),
+                        ], "Mass Download complete: $1 downloaded, $2 failed, $3 skipped."),
                         { running: false, autoHide: true }
                     );
                 } else {
                     updateBanner(
-                        tr("MD_SCAN_DOWNLOADING", "Downloading: $1 / $2", [0, scanStats.enqueued]),
+                        _("MD_SCAN_DOWNLOADING", [0, scanStats.enqueued], "Downloading: $1 / $2"),
                         { running: false, autoHide: true }
                     );
                 }
@@ -1212,7 +1236,7 @@
             return { ok: true, status: "done", scanStats };
         } catch (err) {
             if (scanState.signal.aborted) {
-                updateBanner(tr("MD_SCAN_STOPPED", "Mass Download stopped."), { running: false, autoHide: true });
+                updateBanner(_("MD_SCAN_STOPPED", null, "Mass Download stopped."), { running: false, autoHide: true });
                 return { ok: false, status: "stopped", scanStats };
             }
             console.warn("[BAIM md] Page scan failed:", err);
@@ -1237,7 +1261,7 @@
             // Ignore abort errors.
         }
         getBridge()?.setHoverSuppressed?.(false);
-        updateBanner(tr("MD_SCAN_STOPPED", "Mass Download stopped."), { running: false, autoHide: true });
+        updateBanner(_("MD_SCAN_STOPPED", null, "Mass Download stopped."), { running: false, autoHide: true });
         return true;
     }
 
@@ -1292,11 +1316,11 @@
             if (message.cmd === "md:sessionComplete" && message.stats) {
                 const st = message.stats;
                 updateBanner(
-                    tr("MD_SCAN_DONE", "Mass Download complete: $1 downloaded, $2 failed, $3 skipped.", [
+                    _("MD_SCAN_DONE", [
                         st.completed || 0,
                         st.failed || 0,
                         st.skipped || 0,
-                    ]),
+                    ], "Mass Download complete: $1 downloaded, $2 failed, $3 skipped."),
                     { running: false, autoHide: true }
                 );
                 return Promise.resolve({ ok: true });

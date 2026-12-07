@@ -40,7 +40,7 @@
 
 	const els = {};
 
-	function tr(key, fallback) {
+	function _(key, fallback) {
 		if (getI18nMessage && key) {
 			try {
 				const translated = getI18nMessage(key);
@@ -62,11 +62,11 @@
 			console.warn("[BAIM md-progress] UI language detection failed:", err);
 		}
 
-		const nodes = document.querySelectorAll("[data-md-lng]");
+		const nodes = document.querySelectorAll("[data-lng]");
 		for (const el of nodes) {
-			const key = el.dataset.mdLng;
+			const key = el.dataset.lng;
 			if (!key) continue;
-			const translated = tr(key, "");
+			const translated = _(key, "");
 			if (translated) {
 				el.textContent = translated;
 			}
@@ -184,7 +184,7 @@
 		const key = Object.prototype.hasOwnProperty.call(PHASE_META, phase) ? phase : "idle";
 		const meta = PHASE_META[key];
 		els.phase.dataset.phase = key;
-		els.phase.textContent = tr(meta.key, meta.fallback);
+		els.phase.textContent = _(meta.key, meta.fallback);
 	}
 
 	function updateStats(stats, meta = {}) {
@@ -270,7 +270,7 @@
 			rec.urlNode = nextNode;
 		}
 
-		const badgeText = tr(statusMeta.key, statusMeta.fallback);
+		const badgeText = _(statusMeta.key, statusMeta.fallback);
 		if (rec.statusBadge.textContent !== badgeText) {
 			rec.statusBadge.textContent = badgeText;
 		}
@@ -339,14 +339,14 @@
 		cancelBtn.className = "btn btn-danger btn-sm";
 		cancelBtn.dataset.action = "cancel";
 		cancelBtn.dataset.rowId = row.id;
-		cancelBtn.textContent = tr("MD_PROG_ACTION_CANCEL", "Cancel");
+		cancelBtn.textContent = _("MD_PROG_ACTION_CANCEL", "Cancel");
 
 		const retryBtn = document.createElement("button");
 		retryBtn.type = "button";
 		retryBtn.className = "btn btn-primary btn-sm";
 		retryBtn.dataset.action = "retry";
 		retryBtn.dataset.rowId = row.id;
-		retryBtn.textContent = tr("MD_PROG_ACTION_RETRY", "Retry");
+		retryBtn.textContent = _("MD_PROG_ACTION_RETRY", "Retry");
 
 		actionsWrap.appendChild(cancelBtn);
 		actionsWrap.appendChild(retryBtn);

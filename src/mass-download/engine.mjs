@@ -8,6 +8,7 @@ const DEFAULT_CONTENT_SCRIPTS = Object.freeze([
     "mass-download/keys.js",
     "mass-download/filters.js",
     "mass-download/content-scan.js",
+    "mass-download/content-gallery.js",
 ]);
 
 const RETRYABLE_ERRORS = new Set([
