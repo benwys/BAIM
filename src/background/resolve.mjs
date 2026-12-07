@@ -30,7 +30,7 @@ function parseDataUrl(rawUrl) {
     }
     let body;
     if (isBase64) {
-        const binary = atob(payload.replace(/\s+/g, ""));
+        const binary = atob(decodeURIComponent(payload).replace(/\s+/g, ""));
         if (binary.length > maxResponseBytes) throw new Error("Resolve response exceeds 8 MiB");
         const bytes = new Uint8Array(binary.length);
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
