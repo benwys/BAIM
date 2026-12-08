@@ -198,7 +198,7 @@ describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, op
     assert(bg.calls.consoleLogs.length > 0, 'Ready failure must log an error.');
   });
 
-  test('get_asset enforces allow-list; inject_videojs injects once per (frameId, frameToken); frame relay works', async t => {
+  test('get_asset enforces allow-list, stale inject_videojs requests are ignored, and frame relay works', async t => {
     const bg = await bootBackground(t, { initialStorage: defaultSeedStorage() });
 
     const styles = await bg.sendMessage({ cmd: 'get_asset', name: 'styles.css' }, bg.contentSender(1, 0));
@@ -210,21 +210,10 @@ describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, op
     const forbidden = await bg.sendMessage({ cmd: 'get_asset', name: '../manifest.json' }, bg.contentSender(1, 0));
     assert(forbidden?.error, `get_asset must reject non-allowlisted asset, got ${JSON.stringify(forbidden)}`);
 
-    // inject_videojs deduplicates per (frameId, frameToken) and re-injects on new frameToken.
-    const inj1 = await bg.sendMessage({ cmd: 'inject_videojs', frameToken: 'tok-A' }, bg.contentSender(1, 2));
-    assert.equal(inj1?.ok, true);
-    const countAfter1 = bg.calls.executeScript.length;
-    assert(countAfter1 >= 1, 'First inject_videojs must call tabs.executeScript.');
-
-    const inj2 = await bg.sendMessage({ cmd: 'inject_videojs', frameToken: 'tok-A' }, bg.contentSender(1, 2));
-    assert.equal(inj2?.ok, true);
-    assert.equal(bg.calls.executeScript.length, countAfter1,
-      'Duplicate inject_videojs with same (frameId, frameToken) must not re-inject.');
-
-    const inj3 = await bg.sendMessage({ cmd: 'inject_videojs', frameToken: 'tok-B' }, bg.contentSender(1, 2));
-    assert.equal(inj3?.ok, true);
-    assert(bg.calls.executeScript.length > countAfter1,
-      'inject_videojs with a new frameToken (navigated frame) must inject again.');
+    const before = bg.calls.executeScript.length;
+    const stale = await bg.sendMessage({ cmd: 'inject_videojs', frameToken: 'tok-A' }, bg.contentSender(1, 2));
+    assert.equal(stale, undefined);
+    assert.equal(bg.calls.executeScript.length, before, 'Background must never evaluate a stale video request in a frame.');
 
     // from_frame / to_frame relay returns undefined and forwards to tab.
     bg.calls.tabMessages.length = 0;

@@ -67,7 +67,6 @@
         topWinH: undefined,
         rgxHash: /#(?![?!].).*/,
         rgxIsSVG: /\.svgz?$/i,
-        frameToken: crypto.getRandomValues(new Uint32Array(2)).join("."),
         RESIZE_MODE: {
             FIT:      "fit",
             ORIG:     "orig",

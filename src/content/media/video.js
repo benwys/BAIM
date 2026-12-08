@@ -25,6 +25,20 @@
     let stream;
     let hoverLoad;
     const inlineStreams = new WeakMap();
+    let videoJsReady;
+
+    function loadVideoJs() {
+        // Module imports are bound to this content-script sandbox for the life of its document.
+        return videoJsReady ??= (async () => {
+            await import(browser.runtime.getURL("content/media/videojs-worker-bridge.js"));
+            await import(browser.runtime.getURL("lib/video.js"));
+            await import(browser.runtime.getURL("player/videojs-baim-adapter.js"));
+            if (typeof videojs !== "function") throw new Error("Video.js did not initialize");
+        })().catch(error => {
+            videoJsReady = null;
+            throw error;
+        });
+    }
 
     function sourceType(src) {
         if (/(?:^|[/?#])[^?#]*\.m3u8(?:$|[?#])/i.test(src) || /#m3u8$/i.test(src)) return "application/x-mpegURL";
@@ -458,12 +472,7 @@
             try {
                 await runtime.create.injectVideoStyle(PVI.ROOT);
                 if (PVI.VID !== video) return;
-                if (typeof videojs === "undefined") {
-                    const result = await runtime.messaging.send({ cmd: "inject_videojs", frameToken: runtime.state.frameToken });
-                    if (!result.ok || typeof videojs !== "function") {
-                        throw new Error(result.message || result.error || "Video.js did not initialize");
-                    }
-                }
+                await loadVideoJs();
             } catch (error) {
                 console.warn("[BAIM video] Failed to initialize Video.js", error);
                 if (PVI.VID === video) {

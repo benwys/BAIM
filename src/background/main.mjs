@@ -5,7 +5,7 @@ import {
 } from "./sieve.mjs";
 import { resolvePage } from "./resolve.mjs";
 import { download, onDownloadChange } from "./downloads.mjs";
-import { broadcast, forgetTab, injectVideojs, sendTabMessage, updateBadge } from "./tabs.mjs";
+import { broadcast, sendTabMessage, updateBadge } from "./tabs.mjs";
 import {
     installMenus, massDownloadMenuId, onMenuClick as onStandardMenuClick, updateMassDownloadMenu, updateMenus,
 } from "./menus.mjs";
@@ -387,7 +387,6 @@ const REQUEST = new Map([
     [msg.RULE_CODE, ruleCode],
     [msg.RESOLVE, resolveWithSieve],
     [msg.TRANSFORM_ASYNC, msg => transformAsync(msg.code)],
-    [msg.INJECT_VIDEOJS, (msg, sender) => injectVideojs(sender, msg.frameToken)],
     [msg.PLAYER_OPEN, openPlayer],
     [msg.GET_ASSET, msg => getAsset(msg.name)],
     [msg.DOWNLOAD, (msg, sender) => download(msg, sender, prefs)],
@@ -506,9 +505,7 @@ browser.runtime.onConnect.addListener(whenReady(onPlayerConnect));
 browser.menus.onClicked.addListener(whenReady(onMenuClick));
 browser.browserAction.onClicked.addListener(whenReady(toggleSite));
 browser.tabs.onUpdated.addListener(whenReady(async (tabId, change, tab) => {
-    // A navigation can replace a frame even when its URL does not change.
     if (change.status === "loading") {
-        forgetTab(tabId);
         reportFailure(mdEngine?.onTabNavigated?.(tabId));
     }
     if (change.url) {
@@ -520,10 +517,7 @@ browser.tabs.onActivated.addListener(whenReady(async ({ tabId }) => {
     const tab = await browser.tabs.get(tabId);
     if (tab.url) await updateBadge(tabId, isBlocked(tab.url));
 }));
-browser.tabs.onRemoved.addListener(whenReady(tabId => {
-    forgetTab(tabId);
-    return mdEngine?.onTabRemoved(tabId);
-}));
+browser.tabs.onRemoved.addListener(whenReady(tabId => mdEngine?.onTabRemoved(tabId)));
 browser.downloads.onChanged.addListener(whenReady(delta => Promise.all([
     onDownloadChange(delta), mdEngine?.onDownloadChange(delta),
 ])));

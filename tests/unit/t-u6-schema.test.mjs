@@ -35,7 +35,7 @@ describe('shared/messages (SPEC §3, §4)', () => {
 
     const expectedRequests = [
       'hello', 'rule_code', 'resolve', 'resolve_in_page', 'transform_async',
-      'inject_videojs', 'get_asset', 'download', 'history_add', 'site_toggle',
+      'get_asset', 'download', 'history_add', 'site_toggle',
       'ignore_url', 'prefs_get', 'prefs_patch', 'sieve_check', 'sieve_preview',
       'sieve_apply', 'sieve_undo',
     ];
