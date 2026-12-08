@@ -53,7 +53,8 @@ Video.js, so hover, keys and wheel keep working exactly as now.
 ### 3.1 Components
 
 - `src/player/player.html`, `player.js` and `player.css`. The page loads `../lib/videojs_mod.js` and `videojs_mod.css`
-  with `<script>`/`<link>`. Only `player/player.html` goes into `web_accessible_resources`. Its sub-resources are loaded
+  with `<script>`/`<link>` (since R2: `../lib/video-js.css`, `../lib/video.js`, then `videojs-baim-adapter.js` and
+  `player.js`; S3 §3). Only `player/player.html` goes into `web_accessible_resources`. Its sub-resources are loaded
   by an extension page and do not need to be listed. W4-A must confirm this; if the frame fails, list the scripts as well.
 - Manifest: `"content_security_policy": "script-src 'self'; object-src 'self'; worker-src 'self' blob:"`. The only
   relaxation is `blob:` workers created by bundled code. There is no remote script and no `unsafe-eval`, so it stays
