@@ -1,7 +1,7 @@
 # BAIM status and resume notes
 
-Checkpoint: 2026-12-08 07:15 CET. v2 is in progress and the swarm `sw-20261206-113521-4b07` is stopped at the user's
-request: no turn is running, the broker is stopped, and worker sessions, worktrees and the ledger are kept.
+Checkpoint: 2026-12-08 14:00 CET, after V2-W2 was accepted. The swarm `sw-20261206-113521-4b07` is stopped at the
+user's request: no turn is running, the broker is stopped, and worker sessions, worktrees and the ledger are kept.
 
 The v2 plan is [ROADMAP-v2.md](ROADMAP-v2.md), approved by the user on 2026-12-08 with decisions U1–U11
 ([SPEC.md](SPEC.md) §11, permission review §11.1). The v2 IDs are in SPEC §12, the release procedure is
@@ -9,36 +9,53 @@ The v2 plan is [ROADMAP-v2.md](ROADMAP-v2.md), approved by the user on 2026-12-0
 
 ## v2 progress
 
-`main` is at the last accepted head (verdict V60). Gates there: `check` OK, `lint` 0 errors (11 allow-listed
-warnings), ESLint clean, unit 130/130, E2E 73/73 on Firefox 161 and on Firefox 140.17.0 ESR (`npm run -s test:e2e:esr`).
+`main` is at the accepted integration head 7522ab8 (verdict V72; this file is committed on top). Gates there: `check`
+OK, `lint` 0 errors (10 allow-listed warnings), unit 145/145, E2E 83/83 on Firefox 161. On Firefox 140.17.0 ESR every
+functional row passes; the console check shows only the deferred F125 errors.
 
 | Wave | State |
 |---|---|
-| V2-W1 correctness and security | Done: T27–T33 accepted (B1–B14, Q2–Q5, R1, U1 name, U5 MIT licence, U8 `update_url`) |
-| Release 0.2.0 | Prepared: version bump, CHANGELOG, release check. `npm run -s build` writes `dist/baim-0.2.0.xpi`. Not signed or published (RELEASE.md §4.1–§4.3 are the user's steps) |
-| V2-W2 robustness, performance, tests, accessibility | T34 (PF2, R3, N31, S4 probe), T35 (N24 popup), T36 (N24 options, N25, N26, N28, R3 icon) and T38 (spike S3, N28 player) accepted. Open: T37 Lib (N30; PF1 and N31 are in), T39 Test (Q1 E2E split in progress, Q6, Q10 CI, Q11; Q3, Q7, Q8, Q9 are in), T40 Architect (S3 document; S4 is decided: GO for marker-scoped headers) |
-| V2-W3 features | Started early. T41 Core: settings keys, N20/N23 input and N18 are integrated but not accepted (findings F97–F100 P1, F101 P2). T43 UI: N17 configurator in progress. T42 Feat, T44 Player, T45 Lib, T46 Test not started |
+| V2-W1 correctness and security | Done: T27–T33 accepted |
+| Release 0.2.0 | Built as `dist/baim-0.2.0.xpi` from the V2-W1 state; not signed or published (RELEASE.md §4.1–§4.3 are the user's steps) |
+| V2-W2 robustness, performance, tests, accessibility | Done: T34–T40 accepted (V60, V72). S3 and S4 documents are in `docs/spikes/` |
+| V2-W3 features | In progress (T41–T46, below) |
 | V2-W4 release 1.0.0 | Not started |
 
-The integration branch `tswarm/sw-20261206-113521-4b07/integration` holds three commits over `main` that are not
-accepted: the V2-W3 settings keys, the N20/N23 input change and N18.
+V2-W3 state on `main`:
 
-## Work in progress (in the worktrees; copies in `<swarm_dir>/wip/2026-12-08/`)
+- T41 Core: the V2-W3 settings keys, N18, and the N20/N23 input side are in. N29 remains; its draft is uncommitted in
+  the `core` worktree (base ce5c5a3).
+- T42 Feat: N17 popup side (toolbar corner), N19 (Hi-Res toast), N20 (caption box, selection, badge) and the F121
+  HTML-download fallback are in. N21, N22 and N23 (drag-to-save) remain.
+- T43 UI: batch 1 is in (N17 configurator, N27 sieve editor). Batch 2 remains: controls for N15, N18, N20–N23, MD5,
+  MD6 and the N29 switch.
+- T44 Player: the Ace regex-mode move, R2 (unmodified Video.js 8.23.9 with adapters) and the F115 lazy loading are in.
+  Remaining: the official npm Acorn and JS Beautifier builds (F102 step of S3 §4), then N16 and N15.
+- T45 Lib and T46 Test: not started.
 
-- `core`: the F97/F98 fix in `keyboard.js`, `mouse.js` and `zoom.js`; F99–F101 are still to fix.
-- `ui`: the N17 toolbar configurator (`options.*`, `SieveUI.js`, new `toolbar-ui.js`).
-- `test`: the Q1 E2E split (`tests/e2e/helpers.mjs`, `tests/e2e/suites/`).
+Findings: F125 and F126 (P1, intermittent console errors on 140 ESR under automation) are deferred to V2-W3 before
+0.3.0; the player traced F125 to a Puppeteer/Remote Agent artifact (board #962), and F126 needs the extra
+`getScriptErrors` diagnostics. Open: F122, F127, F129 (P2, Test) and F128 (P3, Test).
+
+## Work in progress (copies in `<swarm_dir>/wip/2026-12-08-w2/`)
+
+- `core`: the N29 draft (`src/background/headers.mjs` new, plus `main.mjs`, `messaging.js`, `content/main.js`,
+  `sieve/compat.js`, `shared/messages.js`). It sits on ce5c5a3, so `main.mjs` and `messages.js` may conflict with the
+  player's Q147 changes when it is brought up to date.
 
 ## Accounts and placement at the checkpoint
 
-- Antigravity C (`google-c`) reached its weekly limit; it resets on 2026-12-12 at 23:28. Do not place workers on it.
-- The other accounts reset within hours of the checkpoint (Claude B 07:10, Antigravity A 07:20, Codex C 07:40,
-  Antigravity B 08:00 on 2026-12-08).
-- Temporary placement to undo on resume: `architect` and `verifier` run on Claude A (move back to `claude-b`), `core`
-  runs on Codex A (move back to `cx-sol-c`), `test` and `feat` sit on `agy-neon-c` (move them to `agy-neon` and
-  `agy-neon-b`). Save Claude A: workers use it only when about half of its 5-hour window is left near its reset.
-- Ownership grants: `core` holds `src/content/popup/zoom.js` for the N18 hooks (give it back to `feat` before V2-W3-B)
-  and `src/background/headers.mjs` (N29); `player` holds `src/lib/**` (R2); `lib` holds `src/data/sieve-headers.json`.
+- Limits: Codex A until 16:10 and Codex C until 16:06 (5-hour windows); Claude B until 17:10 (5-hour window);
+  Antigravity A weekly limit until 2026-12-13 11:17; Antigravity C weekly limit until 2026-12-12 23:28. Antigravity B
+  was still available. Claude A (the coordinator) was near its weekly limit (reset 2026-12-09 22:00); the user allowed
+  it as a fallback for workers.
+- Temporary placement to undo on resume: `player` and `rev-cx` back to Codex A (`cx-sol`); `test` and `lib` off
+  Antigravity A until its reset (Codex or Antigravity C after its reset). `feat` runs on Claude B. `rev-gm` is paused.
+- Temporary grants: `player` holds the R2 and F115 files from other groups (`tabs.mjs`, `main.mjs`, `background.html`,
+  `options.html`, `SieveUI.js`, `ace-mode-regex.js`, `build-sieve.mjs`, the en/pl locales, `messages.js`, `state.js`
+  and several unit tests); `feat` holds `input/wheel.js`, `input/mouse.js` and `tests/e2e/suites/md.mjs`. Remove them
+  once the Acorn/Beautifier batch lands. `core` keeps `src/background/headers.mjs` for N29.
+- The swarm turn budget is 470 (406 used); raise it before resuming.
 
 ## Resuming the swarm
 
@@ -52,21 +69,25 @@ $TSWARM queue rebase    # this file was committed on main only
 $TSWARM resume --no-broker --discard-pending
 ```
 
-Then move the members as listed above (`$TSWARM migrate <name> --peer <peer> --model <model> --effort xhigh
---no-wake`), refresh Antigravity logins with `$TSWARM limits --probe <agy peer>` if a turn fails with "authentication
-required", and wake the workers with a board post. Order: `core` fixes F97–F101; `test` finishes T39; `lib` does N30;
-the architect writes the S3 document; then the remaining V2-W3 packages (Player starts with R2), and release 0.3.0
-after V2-W3. Do not use `--auto-fallback`.
+Then bring `core` up to date without losing its draft (`git stash push -u` in its worktree, `tswarm sync core --from
+tswarm/$SW/integration`, `git stash pop`, resolve conflicts), move members as listed above (`$TSWARM migrate <name>
+--peer <peer> --model <model> --effort xhigh --no-wake`), refresh Antigravity logins with `$TSWARM limits --probe <agy
+peer>` if a turn fails with "authentication required", and wake the workers with a board post. Order: Core N29;
+Player Acorn/Beautifier, then N16 and N15; Feat N21–N23; UI batch 2; Lib T45; Test T46 with the open Test findings and
+the F125/F126 diagnostics; then release 0.3.0. Do not use `--auto-fallback`.
 
 Operational lessons:
-- The merge queue integrates a batch only while its author is idle; pause a worker after its done post if it would
-  start another turn at once, and resume it after the batch integrates.
+- The merge queue integrates a batch only while its author is idle; wake an author only after its batch integrates.
 - Workers end their turn after each step and are not woken again by themselves; wake idle workers that still have an
   open task.
-- `tswarm queue add` on a worker in cooldown can put a batch ahead of the change it depends on (F93 came from that).
-- After a sync, check that the worker's `HEAD` matches the integration head; a stale `HEAD` once reverted an
-  integrated fix (F37).
+- Only the reviewer who filed a finding can close it; when that reviewer's account is out, migrate the reviewer.
+- A P1 outside the wave being accepted blocks every accept verdict; defer it (`tswarm finding set F<n> deferred --note
+  ...`) only with a reason and a target.
+- A turn that hits its quota right after a done post can leave the batch unqueued: check the worktree and run
+  `tswarm queue add <name>`.
+- A coordinator post that contains the literal done tag is treated as a closing post and refused.
 - After a commit made directly on `main` (such as this file), run `tswarm queue rebase` before workers start.
+- The coordinator's watcher scripts live in `<swarm_dir>/coord/`, because a reboot clears `/tmp`.
 
 ## v1 (0.1.0) summary
 
