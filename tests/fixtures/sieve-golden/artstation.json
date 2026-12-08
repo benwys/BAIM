@@ -1,0 +1,16 @@
+{
+  "title": "Golden Sunset",
+  "description": "<p>Sanitized fixture artwork</p>",
+  "user": {
+    "username": "fixture_artist"
+  },
+  "software_items": [
+    { "name": "Blender" }
+  ],
+  "assets": [
+    {
+      "title": "Main render",
+      "image_url": "https://cdna.artstation.com/p/assets/images/images/000/000/001/large/sunset.jpg"
+    }
+  ]
+}

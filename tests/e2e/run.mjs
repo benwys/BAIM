@@ -3774,17 +3774,19 @@ if (!freshProfile) {
           await page.hover('#album');
           await waitForImage(page, fixtures.origin, firstImage, `N24 popup (${theme}): #album should open`);
           await page.keyboard.press('Enter');
-          await waitForPopup(page, `N24 popup (${theme}): FZ toolbar buttons should be present`,
-            s => s.visible && s.toolbarButtons.length > 0);
-          // Expand collapsed toolbar by hovering it, then click the info toggle button and trigger a Ctrl+C toast.
-          const tbarCenter = await page.evaluate(() => {
-            const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
-            if (!tbar) return null;
-            const r = tbar.getBoundingClientRect();
-            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          await waitForCondition(page, async () => {
+            await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+            const root = document.querySelector('div.imagus')?.shadowRoot;
+            const popup = root?.querySelector('#imagus-popup');
+            const tbar = root?.querySelector('#imagus-toolbar');
+            return Boolean(
+              popup?.classList.contains('fz') &&
+              popup.getAnimations().length === 0 &&
+              tbar && tbar.getBoundingClientRect().width > 0,
+            );
           });
-          assert(tbarCenter && tbarCenter.x > 0, `N24 popup (${theme}): expected #imagus-toolbar rect in FZ.`);
-          await page.mouse.move(tbarCenter.x, tbarCenter.y);
+          // Expand collapsed toolbar by hovering it once its FZ transition has settled.
+          await page.hover('div.imagus >>> #imagus-toolbar');
           await waitForCondition(page, () => {
             const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
             return Boolean(tbar && tbar.getBoundingClientRect().width > 100);

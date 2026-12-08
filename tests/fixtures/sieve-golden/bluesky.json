@@ -1,0 +1,18 @@
+{
+  "thread": {
+    "post": {
+      "record": {
+        "text": "Sample Bluesky post"
+      },
+      "embed": {
+        "images": [
+          {
+            "fullsize": "https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc/bafkrei123@jpeg",
+            "thumb": "https://cdn.bsky.app/img/feed_thumbnail/plain/did:plc:abc/bafkrei123@jpeg",
+            "alt": "Fixture sky image"
+          }
+        ]
+      }
+    }
+  }
+}

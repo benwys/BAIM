@@ -66,7 +66,26 @@ function buildSampleUrls(sieve, targetCount = 200) {
     'https://example.org/plain.html',
   ];
 
-  // Deterministically harvest additional real host literals from bundled sieve patterns up to 200 URLs.
+  // Deterministically harvest additional real example URLs from bundled sieve notes and host literals up to targetCount.
+  const seenUrls = new Set(urls);
+  for (const rule of Object.values(sieve)) {
+    if (urls.length >= targetCount) break;
+    if (!rule || typeof rule !== 'object' || rule.off || typeof rule.note !== 'string') continue;
+    for (const m of rule.note.matchAll(/https?:\/\/[^\s"'<>()]+/g)) {
+      if (urls.length >= targetCount) break;
+      const candidate = m[0].replace(/[.,;]+$/, '');
+      try {
+        new URL(candidate);
+      } catch {
+        continue;
+      }
+      if (!seenUrls.has(candidate)) {
+        seenUrls.add(candidate);
+        urls.push(candidate);
+      }
+    }
+  }
+
   const seenHosts = new Set(urls.map(u => {
     try { return new URL(u).hostname; } catch { return ''; }
   }));
@@ -121,17 +140,20 @@ function fullScanMatches(compiledRules, url) {
   return matched;
 }
 
-describe('T-U7: shared/sieve-index equivalence (SPEC §3, §6.5, N12)', () => {
-  test('candidates() is a superset of full-scan matches across the bundled sieve and 200 sample URLs', t => {
+describe('T-U7: shared/sieve-index equivalence & PF1 budget (SPEC §3, §6.5, N12, §12.3 PF1)', () => {
+  test('PF1: catch-all bucket holds <= 150 rules and candidates() equals full-scan across bundled sieve and 500 URLs', t => {
     const sieveIndex = requireShared(t, 'sieveIndex', 'W1-A');
     if (!sieveIndex) return;
 
     const sieve = JSON.parse(readFileSync(join(SRC_DIR, 'data/sieve.json'), 'utf8'));
     const compiled = compileActiveRules(sieve);
-    const sampleUrls = buildSampleUrls(sieve, 200);
-    assert.equal(sampleUrls.length, 200, 'T-U7 must exercise 200 sample URLs.');
+    const sampleUrls = buildSampleUrls(sieve, 500);
+    assert.equal(sampleUrls.length, 500, 'T-U7 / PF1 must exercise 500 sample URLs.');
 
     const index = sieveIndex.build(sieve);
+    const generalBucket = toHost(index.general || []);
+    assert(generalBucket.length <= 150,
+      `PF1: Catch-all bucket must hold <= 150 rules (v1 was 420), got ${generalBucket.length}`);
     const misses = [];
 
     for (const url of sampleUrls) {

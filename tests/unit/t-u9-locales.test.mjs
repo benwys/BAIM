@@ -131,12 +131,13 @@ describe('T-U9: locale parity between en and pl & N28 maintenance (SPEC §7.5 N1
     }
   });
 
-  test('N28 (F91): extension UI pages set documentElement lang and dir from UI locale', () => {
+  test('N28 (F91): extension UI and player pages set documentElement lang and dir from UI locale', () => {
     const pages = [
       { html: 'options/options.html', script: 'options/options.js' },
       { html: 'options/onboarding.html', script: 'options/onboarding.js' },
       { html: 'options/mass-download.html', script: 'options/mass-download.js' },
       { html: 'options/mass-download-progress.html', script: 'options/mass-download-progress.js' },
+      { html: 'player/player.html', script: 'player/player.js' },
     ];
     for (const { html, script } of pages) {
       const htmlText = readFileSync(join(SRC_DIR, html), 'utf8');

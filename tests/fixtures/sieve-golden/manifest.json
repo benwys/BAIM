@@ -1,0 +1,123 @@
+{
+  "description": "Q8 offline golden fixtures for 14 top bundled rules in src/data/sieve.json (sanitized, zero network access, refreshed with npm run sieve:bump).",
+  "cases": [
+    {
+      "id": "artstation",
+      "rule": "ArtStation",
+      "matchType": "link",
+      "inputUrl": "https://www.artstation.com/artwork/AbCdEf",
+      "expectedFetchUrl": "artstation.com/projects/AbCdEf.json",
+      "fixtureFile": "artstation.json",
+      "expectedMediaUrl": "https://cdna.artstation.com/p/assets/images/images/000/000/001/4k/sunset.jpg",
+      "expectedCaptionSubstr": "Golden Sunset"
+    },
+    {
+      "id": "pixiv",
+      "rule": "PIXIV",
+      "matchType": "link",
+      "inputUrl": "https://www.pixiv.net/en/artworks/12345678",
+      "expectedFetchUrl": "pixiv.net/ajax/illust/12345678",
+      "fixtureFile": "pixiv.json",
+      "expectedMediaUrl": "#https://i.pximg.net/img-original/img/2026/12/06/00/00/00/12345678_p0.jpg",
+      "expectedCaptionSubstr": "Sample Illust"
+    },
+    {
+      "id": "bluesky",
+      "rule": "Bluesky|Bsky",
+      "matchType": "link",
+      "inputUrl": "https://bsky.app/profile/alice.bsky.social/post/3kabc123",
+      "expectedFetchUrl": "https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread?uri=at%3A%2F%2Falice.bsky.social%2Fapp.bsky.feed.post%2F3kabc123",
+      "fixtureFile": "bluesky.json",
+      "expectedMediaUrl": "#https://cdn.bsky.app/img/feed_fullsize/plain/did:plc:abc/bafkrei123@jpeg",
+      "expectedCaptionSubstr": "Sample Bluesky post"
+    },
+    {
+      "id": "wikimedia",
+      "rule": "Wikimedia",
+      "matchType": "link",
+      "inputUrl": "https://en.wikipedia.org/wiki/File:Example.jpg",
+      "fixtureFile": "wikimedia.html",
+      "expectedMediaUrl": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Example.jpg"
+    },
+    {
+      "id": "imgbb",
+      "rule": "ibb.co|imgBB",
+      "matchType": "link",
+      "inputUrl": "https://ibb.co/AbCdEf1",
+      "expectedFetchUrl": "ibb.co/AbCdEf1",
+      "fixtureFile": "imgbb.html",
+      "expectedMediaUrl": "https://i.ibb.co/AbCdEf1/photo.png",
+      "expectedCaptionSubstr": "Sample Photo"
+    },
+    {
+      "id": "giphy",
+      "rule": "Giphy",
+      "matchType": "link",
+      "inputUrl": "https://giphy.com/gifs/sample-abc123",
+      "expectedFetchUrl": "giphy.com/gifs/sample-abc123",
+      "fixtureFile": "giphy.html",
+      "expectedMediaUrl": "https://media.giphy.com/media/abc123/giphy.mp4"
+    },
+    {
+      "id": "postimages",
+      "rule": "Postimages|postimg",
+      "matchType": "link",
+      "inputUrl": "https://postimg.cc/AbCdEf12",
+      "expectedFetchUrl": "postimg.cc/AbCdEf12",
+      "fixtureFile": "postimages.html",
+      "expectedMediaUrl": "https://i.postimg.cc/AbCdEf12/photo.jpg?dl=1",
+      "expectedCaptionSubstr": "photo.jpg"
+    },
+    {
+      "id": "streamable",
+      "rule": "Streamable",
+      "matchType": "link",
+      "inputUrl": "https://streamable.com/abc123",
+      "expectedFetchUrl": "streamable.com/s/abc123",
+      "fixtureFile": "streamable.html",
+      "expectedMediaUrl": "#//cdn-cf-east.streamable.com/video/mp4/abc123.mp4"
+    },
+    {
+      "id": "amazon",
+      "rule": "AMAZON",
+      "matchType": "img",
+      "inputUrl": "https://m.media-amazon.com/images/I/71abcdef._AC_SX300_.jpg",
+      "expectedMediaUrl": "#m.media-amazon.com/images/I/71abcdef.jpg"
+    },
+    {
+      "id": "github",
+      "rule": "GITHUB",
+      "matchType": "link",
+      "inputUrl": "https://github.com/user/repo/blob/main/diagram.png",
+      "expectedMediaUrl": "github.com/user/repo/raw/main/diagram.png"
+    },
+    {
+      "id": "discord-profile",
+      "rule": "Discord_profile",
+      "matchType": "img",
+      "inputUrl": "https://cdn.discordapp.com/avatars/123456789/abcdef.png?size=64",
+      "expectedMediaUrl": "cdn.discordapp.com/avatars/123456789/abcdef.png?size=4096"
+    },
+    {
+      "id": "ebay",
+      "rule": "EBAY",
+      "matchType": "img",
+      "inputUrl": "https://i.ebayimg.com/images/g/abc/s-l300.jpg",
+      "expectedMediaUrl": "i.ebayimg.com/images/g/abc/s-l1600"
+    },
+    {
+      "id": "steamcommunity",
+      "rule": "SteamCommunity",
+      "matchType": "img",
+      "inputUrl": "https://images.steamusercontent.com/ugc/123/abc/?imw=256",
+      "expectedMediaUrl": "images.steamusercontent.com/ugc/123/abc/"
+    },
+    {
+      "id": "4chan",
+      "rule": "4chan",
+      "matchType": "img",
+      "inputUrl": "https://i.4cdn.org/wg/1234567890s.jpg",
+      "expectedMediaUrl": "i.4cdn.org/wg/1234567890.#jpg png mp4 webm gif#"
+    }
+  ]
+}

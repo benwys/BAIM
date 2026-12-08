@@ -10,6 +10,7 @@
   "scripts": {
     "check": "node scripts/check.mjs",
     "lint": "node scripts/lint.mjs",
+    "lint:js": "eslint src",
     "test:e2e": "node tests/e2e/run.mjs",
     "test:e2e:esr": "node scripts/test-esr.mjs",
     "test:release": "node scripts/test-release.mjs",
@@ -20,6 +21,8 @@
     "build:dev": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest --filename baim-{version}-dev.xpi"
   },
   "devDependencies": {
+    "eslint": "^9.39.4",
+    "globals": "^14.0.0",
     "puppeteer-core": "^26.0.0",
     "web-ext": "^10.9.0"
   }

@@ -1,0 +1,14 @@
+{
+  "error": false,
+  "body": {
+    "pageCount": 1,
+    "uploadDate": "2026-12-06T00:00:00+00:00",
+    "userName": "fixture_creator",
+    "title": "Sample Illust",
+    "description": "Sanitized offline fixture",
+    "urls": {
+      "original": "https://i.pximg.net/img-original/img/2026/12/06/00/00/00/12345678_p0.jpg",
+      "regular": "https://i.pximg.net/img-master/img/2026/12/06/00/00/00/12345678_p0_master1200.jpg"
+    }
+  }
+}
