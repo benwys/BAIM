@@ -78,7 +78,7 @@ describe('shared/messages (SPEC §3, §4)', () => {
   });
 });
 
-const APPROVED_TOOLBAR_DEFAULTS = new Set(['XSOCTIG#RP', 'X+-FHVLR?UKSOCTIG#BPZ']);
+const CANONICAL_TOOLBAR_DEFAULT = 'X+-FHVLR?UKSOCTIG#BPZ';
 
 describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
   test('defaults() returns schemaVersion 1 structure with all SPEC §5 keys and D19 fixes', t => {
@@ -113,8 +113,8 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(d.hz.slideshowSec, 4);
     assert.equal(d.hz.preloadAlbum, 1);
     assert.equal(d.hz.saveFilename, '{name}.{ext}');
-    assert(APPROVED_TOOLBAR_DEFAULTS.has(d.hz.toolbarButtons),
-      `F67: hz.toolbarButtons default must be an exact approved default (${[...APPROVED_TOOLBAR_DEFAULTS].join(' or ')}), got ${JSON.stringify(d.hz.toolbarButtons)}`);
+    assert.equal(d.hz.toolbarButtons, CANONICAL_TOOLBAR_DEFAULT,
+      `B8/F67: hz.toolbarButtons default must be canonical ${CANONICAL_TOOLBAR_DEFAULT}, got ${JSON.stringify(d.hz.toolbarButtons)}`);
     // F18: hz.history defaults to false because history is an optional permission.
     assert.equal(d.hz.history, false);
 
@@ -182,9 +182,9 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(out.hz.minPopupDistance, 0);
     assert.equal(out.tls.autoUpdateSieve, false);
     assert.equal(out.tls.sieveRepository, '');
-    // D19 / B8 / F67: older toolbarButtons normalized to exact approved canonical default.
-    assert(APPROVED_TOOLBAR_DEFAULTS.has(out.hz.toolbarButtons),
-      `F67: Migrated toolbarButtons must be an exact approved default, got ${JSON.stringify(out.hz.toolbarButtons)}`);
+    // D19 / B8 / F67: older toolbarButtons normalized to exact canonical 21-letter default.
+    assert.equal(out.hz.toolbarButtons, CANONICAL_TOOLBAR_DEFAULT,
+      `B8/F67: Migrated toolbarButtons must be canonical ${CANONICAL_TOOLBAR_DEFAULT}, got ${JSON.stringify(out.hz.toolbarButtons)}`);
     assert.equal(out.hz.toolbarButtons, schema.defaults().hz.toolbarButtons);
     // Settings with no UI preserved.
     assert.equal(out.hz.thumbAsBG, true);
@@ -398,9 +398,7 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     }
   });
 
-  test('B8: schema.defaults().hz.toolbarButtons is the canonical 21-letter layout and migration upgrades untouched v1 defaults while keeping custom layouts', {
-    todo: 'B8: awaiting V2-W1-A toolbarButtons default and migration',
-  }, t => {
+  test('B8: schema.defaults().hz.toolbarButtons is the canonical 21-letter layout and migration upgrades untouched v1 defaults while keeping custom layouts', t => {
     const schema = requireShared(t, 'schema', 'M1-B');
     if (!schema) return;
     const CANONICAL = 'X+-FHVLR?UKSOCTIG#BPZ';

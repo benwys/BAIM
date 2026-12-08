@@ -1435,9 +1435,10 @@ if (!freshProfile) {
           notice: document.querySelector('#options_notice')?.textContent.trim(),
         }));
         assert.equal(afterReborn.capWH, false, 'N2: Reborn import should migrate hz.capWH.');
-        assert(
-          afterReborn.toolbarButtons === 'XSOCTIG#RP' || afterReborn.toolbarButtons === 'X+-FHVLR?UKSOCTIG#BPZ',
-          `N2/F67: Reborn import toolbarButtons must be an exact approved default, got ${JSON.stringify(afterReborn.toolbarButtons)}`,
+        assert.equal(
+          afterReborn.toolbarButtons,
+          'X+-FHVLR?UKSOCTIG#BPZ',
+          `N2/B8/F67: Reborn import toolbarButtons must normalize to canonical X+-FHVLR?UKSOCTIG#BPZ, got ${JSON.stringify(afterReborn.toolbarButtons)}`,
         );
         assert.equal(afterReborn.toolbarButtons, afterReborn.expectedToolbar, 'N2: Reborn import should normalize toolbarButtons.');
         assert(afterReborn.grants.includes('reborn-import.invalid/'), 'N2: Reborn import should restore grants.');
