@@ -286,8 +286,8 @@ Executing JavaScript inside sieve rules (`411/674` rules, `61%`) fetched from a 
      allows it without `webRequest`: `downloads.download({headers})` (N5, MD). Revisit after v1 as an optional
      permission, if users ask for it.*
      *v2 update (2026-12-08): spike S4 ([../spikes/S4-header-adapter.md](../spikes/S4-header-adapter.md)) found 34
-     SMH-dependent rules in the bundled `sfw` sieve: 12 marker rules and 22 host rules. N29 covers only the marker XHR
-     rules, as an optional permission.*
+     SMH-dependent rules in the bundled `sfw` sieve: 12 marker rules and 22 host rules. N29 covers only the marker rules'
+     own XHR and `fetch()` requests, as an optional permission.*
    - **Keep MV2 `platform` compatibility:** Expose `platform.firefox = true` (or guard `content.XMLHttpRequest`) and preserve `PVI.CNT.filename` + `BAIM.pvi` (`this`) + `imagus://extension` Video.js interception.
 5. **Reproducible Build Script Design (`scripts/build-sieve.mjs`, modeled on `docs/research/sieve-tools/merge-sieve.mjs`):**
    - Inputs: pinned `upstream/update.txt` (verified by commit SHA + input SHA-256), `sieve/allowlist.json`, `sieve/drop.json`, `sieve/patches.json`.

@@ -10,7 +10,7 @@ Headers (SMH) add-on with rules published by the sieve authors. They fall into t
 
 | Kind | Rules | How the header need is expressed |
 |---|---|---|
-| **Marker** | 12 rules, 9 markers: `#reddit_post_header` (`REDDIT_post`, `REDDIT_gallery`), `#fb_header` (`FACEBOOK`, `FACEBOOK_vid`), `#instagram_header` (`INSTAGRAM_graphql_pub`, `INSTAGRAM_redirect`), `#instagram_stories_header` (`INSTAGRAM_Stories`), `#ddg_header` (`DuckDuckGo`), `#imagebam_header` (`ImageBam`), `#turboimagehost_header` (`TurboImageHost`), `#dcinside_header` (`dcinside`), `#mp4upload_header` (`mp4upload`) | The rule appends the marker as a URL fragment. Eleven rules do it on a sync or async XHR in `res`, and `mp4upload` does it on the media `src`. The user's SMH rule matches the marker and sets the headers |
+| **Marker** | 12 rules, 9 markers: `#reddit_post_header` (`REDDIT_post`, `REDDIT_gallery`), `#fb_header` (`FACEBOOK`, `FACEBOOK_vid`), `#instagram_header` (`INSTAGRAM_graphql_pub`, `INSTAGRAM_redirect`), `#instagram_stories_header` (`INSTAGRAM_Stories`), `#ddg_header` (`DuckDuckGo`), `#imagebam_header` (`ImageBam`), `#turboimagehost_header` (`TurboImageHost`), `#dcinside_header` (`dcinside`), `#mp4upload_header` (`mp4upload`) | The rule appends the marker as a URL fragment. Eleven rules do it on a request in `res`: 9 sync XHRs, 1 async XHR (`FACEBOOK`) and 1 `fetch()` (`REDDIT_gallery`). Most are `GET`, but both `#instagram_header` rules send their GraphQL query as a `POST` to `https://www.instagram.com/graphql/query/#instagram_header`. `mp4upload` puts its marker on the media `src`. The user's SMH rule matches the marker and sets the headers |
 | **Host** | 22 rules whose notes say "a rule for SMH is required (FAQ p.12)", for example `PIXIV`, `4chan`, `TIKTOK`, `REDGIFs`, `DailyMotion`, `BILIBILI`, `Huaban`, `[TUMBLR]` | No marker. The SMH rule matches the site's hosts and changes every request to them |
 
 The upstream snapshot has 15 marker rules with 12 markers; the `sfw` profile drops `bunkr`, `kemono` and `sankaku`.
@@ -31,14 +31,32 @@ the permission, 7 while it was granted, 7 after it was revoked. No live sites, n
    the listener without a reload. `permissions.remove` revoked both, `onRemoved` fired, and later requests produced no
    observation and no write. Firefox may retract the methods of cached event objects during revocation, so the code
    must clear its own listener state even when the API is already gone.
-4. Not verified: the native permission prompt (the disposable profiles accepted it automatically), and the real
-   header values the published SMH rules use.
+4. Not verified: the native permission prompt (the disposable profiles accepted it automatically), the real header
+   values the published SMH rules use, and content-script `fetch()`, which only `REDDIT_gallery` uses. MDN says Firefox
+   reports `fetch()` with type `xmlhttprequest`, but whether the fragment survives in `details.url` is untested, so N29
+   step 1 checks it (§3.1 item 3).
+
+### 2.1 Still to probe before the rest of V2-W3-A (N29 step 1)
+
+Core runs these on Firefox 161 and 140 ESR with the loopback fixture, before writing `headers.mjs`, and posts the
+results. This document records them as §2.2.
+
+| # | Question | If the answer is no |
+|---|---|---|
+| P1 | Does content-script `fetch()` keep the marker fragment in `details.url`, with type `xmlhttprequest`? | `REDDIT_gallery` stays without headers (logged). The XHR rules are unaffected |
+| P2 | Does a `webRequest` field (`originUrl`, `documentUrl` or another) tell a content-script XHR or `fetch()` apart from a page XHR or `fetch()` to the same URL? | Use the `hello` secret in the marker (§3.1 item 3) |
+| P3 | Only if P2 is no: does the secret stay invisible to the page (Resource Timing entries, `PerformanceObserver`, the open shadow root) for XHR, `fetch()` and the `async_request.js` shim? | NO-GO for N29 until a request path the page cannot observe exists |
+| P4 | Is a marked `POST` with a body (the Instagram GraphQL form) seen and modified like a `GET`? | `#instagram_header` moves to `unsupported` (9 rules, 7 markers) |
+
+Not part of step 1: the native permission prompt (manual row, Test) and the real header values (Lib, from the cited
+SMH sources).
 
 ## 3. Decision
 
-**GO for marker-scoped XHR headers. NO-GO, deferred, for host rules and the media marker.**
+**GO for marker-scoped headers on rule requests (XHR and `fetch()`). NO-GO, deferred, for host rules and the media
+marker.**
 
-The adapter may only change requests that BAIM's own rule code started. Marker XHRs meet that bar. Host rules would
+The adapter may only change requests that BAIM's own rule code started. Marker XHRs and `fetch()` calls meet that bar. Host rules would
 change requests the page makes to those sites, and `mp4upload`'s marker sits on a media element in the page's DOM
 (open shadow root, SPEC §8), whose requests are the page's. Users who need those 23 rules keep using SMH, as in v1.
 
@@ -48,22 +66,33 @@ change requests the page makes to those sites, and `mp4upload`'s marker sits on 
    feature is on exactly when both are granted. There is no settings key. Options has a switch that calls
    `permissions.request` from the user's click, or `permissions.remove`. Onboarding and start-up never request them.
 2. **Listener scope.** One `onBeforeSendHeaders` listener with `["blocking", "requestHeaders"]`. Its `urls` filter lists
-   only the host patterns of the table (never `<all_urls>`), and its `types` is `["xmlhttprequest"]`. It acts only on
-   `GET` and `HEAD`, and only when the URL fragment equals a marker of the table. Everything else is returned unchanged.
-3. **Only BAIM's requests.** A page can append a marker to its own request. Step 1 of N29 therefore checks, on both
-   Firefox builds, whether a `webRequest` field (`originUrl`, `documentUrl` or another) tells a content-script XHR apart
-   from a page XHR to the same URL. If none does, the sieve XHR wrapper (`content/sieve/compat.js`) appends a
-   per-session secret issued in `hello` (`#reddit_post_header.<secret>`). The adapter accepts only the current secret.
-   Step 1 then also checks that the page cannot see the secret, for example in its Resource Timing entries. Either way,
-   a page request carrying a bare marker gets no header.
+   only the host patterns of the table (never `<all_urls>`), and its `types` is `["xmlhttprequest"]`, which covers both
+   XHR and `fetch()`. It acts only when the URL fragment equals a marker of the table and the request method is in
+   that entry's `methods`. `methods` defaults to `["GET", "HEAD"]`, and the `#instagram_header` entry adds `"POST"`
+   for the two GraphQL rules (§1). Everything else is returned unchanged. The originator check (item 3) keeps page
+   requests out for every method; `methods` only narrows what BAIM's own requests may receive.
+3. **Only BAIM's requests.** A page can append a marker to its own request. Step 1 of N29 (§2.1 P1–P3) checks, on both Firefox
+   builds, whether a `webRequest` field (`originUrl`, `documentUrl` or another) tells a content-script XHR or `fetch()`
+   apart from a page request to the same URL. Step 1 also confirms that the marker fragment survives in `details.url`
+   for content-script `fetch()` (§2 item 4). If no field separates them, BAIM appends a per-session secret issued in
+   `hello` (`#reddit_post_header.<secret>`), and the adapter accepts only the current secret. The wrapper sits where
+   rule requests leave the sandbox, in `content/sieve/compat.js`. It covers `XMLHttpRequest.prototype.open`, which
+   both direct XHRs and the `async_request.js` shim from `transform_async` (D31) go through, and the sandbox's
+   `fetch`. Step 1 then also checks that the page cannot see the secret, for example in its Resource Timing entries.
+   Either way, a page request carrying a bare marker gets no header. If content-script `fetch()` loses the fragment on
+   either build, `REDDIT_gallery` stays without headers (logged per item 7), and the XHR rules are unaffected.
 4. **Header allow-list.** The table may set only `Referer`, `Origin`, `Accept`, `Accept-Language`, `User-Agent`,
    `Sec-Fetch-Dest`, `Sec-Fetch-Mode` and `Sec-Fetch-Site`. Values are constants or the templates `{origin}` and
-   `{url}` of the request itself. It never sets `Cookie`, `Authorization`, `Host`, `Proxy-*` or any other header, and it
-   never removes one.
-5. **The table.** `src/data/sieve-headers.json` (Lib): one entry per marker,
-   `{marker, hosts[], headers{}, source}`, where `source` links the published SMH rule the values come from. An entry
-   without a checked source is not shipped. `build-sieve` fails if a bundled rule uses a marker that is neither in the
-   table nor in its `unsupported` list (`mp4upload_header` at first).
+   `{url}` of the request itself. `{url}` is substituted with the fragment removed, so the marker and the secret never
+   leave the browser, and a `Referer` never carries a fragment (RFC 9110 §10.1.3). The adapter never sets `Cookie`,
+   `Authorization`, `Host`, `Proxy-*` or any other header, and it never removes one.
+5. **The table.** `src/data/sieve-headers.json` (Lib) has one entry per marker:
+   `{marker, hosts[], methods?, headers{}, source}`, where `source` links the published SMH rule the values come
+   from. An entry without a checked source is not shipped. `build-sieve` checks the profile it builds: it fails if any
+   output rule uses a marker that is neither in the table nor in its `unsupported` list. `unsupported` starts with
+   `mp4upload_header` (media marker, §4) and `bunkr_header`, `kemono_header` and `sankaku_header`, which appear only
+   in `--profile=full` (the U10 pack, `docs/RELEASE.md` §4.4). At run time, a marker outside the table, for example
+   from a user rule or an imported pack, is never acted on, and the first one per session is logged (item 7).
 6. **Revocation.** On `permissions.onRemoved`, remove the listener inside `try/catch` and clear the local state even if
    the API object is gone (§2 item 3).
 7. **No silent failure.** While the feature is off, marker requests behave as in v1, and the first one per session logs
@@ -74,10 +103,13 @@ change requests the page makes to those sites, and `mp4upload`'s marker sits on 
 
 - **E2E**, Firefox 161 and 140 ESR, loopback fixture with a test table entry:
   - permission absent: no `webRequest` listener exists, and a marked rule XHR arrives without the header;
-  - granted: the marked rule XHR arrives with exactly the table's headers, while a page `fetch` and XHR to the same
-    marked URL, a `POST`, and an unmarked request arrive unchanged;
+  - granted: a marked rule XHR, a marked rule `fetch()` (if step 1 confirms the fragment) and a marked rule `POST` to
+    an entry whose `methods` include `POST` arrive with exactly the table's headers. Unchanged: a page `fetch` and XHR
+    to the same marked URL (`GET` and `POST`), a rule `POST` to an entry without `POST`, and an unmarked request;
   - revoked: no header and no listener.
-- **Unit:** the table schema, the header allow-list, and the `build-sieve` marker coverage check.
+- **Unit:** the table schema (including `methods`), the header allow-list, `{url}` substitution without the fragment
+  (the value contains no `#`, no marker and no secret), and the `build-sieve` marker coverage check for both
+  `--profile=sfw` and `--profile=full`.
 - **Manual** (`docs/MANUAL-TEST.md`, Test): the native permission prompt on both builds, and one real marker rule
   (Reddit post) with the shipped table entry.
 
@@ -85,7 +117,7 @@ change requests the page makes to those sites, and `mp4upload`'s marker sits on 
 
 | Part | Owner |
 |---|---|
-| `src/background/headers.mjs`, `optional_permissions`, the originator check or `hello` secret, the `compat.js` wrapper | Core (V2-W3-A) |
+| `src/background/headers.mjs`, `optional_permissions`, step 1 (originator field, content-script `fetch()` fragment), the `hello` secret and the `compat.js` XHR/`fetch` wrapper if needed | Core (V2-W3-A) |
 | `src/data/sieve-headers.json` with sources, `build-sieve` coverage check | Lib (V2-W3-D; glob extended) |
 | Options switch, explanation, strings | UI (V2-W3-C) |
 | Fixtures, E2E, unit and manual rows | Test (V2-W3-E) |
