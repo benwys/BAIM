@@ -119,6 +119,11 @@
         PVI.showMsg(text);
     }
 
+    function captureFrame() {
+        if (!stream?.frame || stream.failed || !isCurrentStream(stream)) return null;
+        return runtime.video.frame.capture(stream.frame);
+    }
+
     function failedStreamSource() {
         return stream?.failed && isCurrentStream(stream) ? stream.src : null;
     }
@@ -379,6 +384,7 @@
         flushPendingVolumeSave,
         beginVideoHover,
         endStream,
+        captureFrame,
         failedStreamSource,
         streamForFrame,
         isCurrentStream,

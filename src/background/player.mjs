@@ -1,7 +1,7 @@
 const pending = new Map();
-const operations = new Set(["play", "pause", "seek", "volume", "rate", "loop", "controls", "pip", "dispose"]);
+const operations = new Set(["play", "pause", "seek", "volume", "rate", "loop", "controls", "pip", "capture", "dispose"]);
 const events = new Set([
-    "ready", "loadedmetadata", "playing", "timeupdate", "volumechange", "ended", "error", "key", "wheel",
+    "ready", "loadedmetadata", "playing", "timeupdate", "volumechange", "ended", "error", "key", "wheel", "capture",
 ]);
 
 export function openPlayer(message, sender) {

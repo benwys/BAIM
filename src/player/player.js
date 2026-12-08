@@ -8,6 +8,9 @@
     // message. In this extension page the array is already in the player's realm.
     globalThis.cloneInto ??= value => value;
 
+    const MAX_CAPTURE_PIXELS = 100_000_000;
+    const MAX_CAPTURE_BYTES = 50 * 1024 * 1024;
+
     const port = browser.runtime.connect({ name: "player:" + token });
     const listeners = new AbortController();
     const { signal } = listeners;
@@ -133,14 +136,46 @@
         }
     }
 
-    function operationFailed(op, error) {
+    function captureBudgetError(message) {
+        return Object.assign(new RangeError(message), { code: "over_budget" });
+    }
+
+    async function capture({ id }) {
+        const video = player.el().querySelector("video");
+        const width = video?.videoWidth ?? 0;
+        const height = video?.videoHeight ?? 0;
+        if (!width || !height || video.readyState < video.HAVE_CURRENT_DATA) {
+            throw new DOMException("No video frame is ready", "InvalidStateError");
+        }
+        if (width * height > MAX_CAPTURE_PIXELS) throw captureBudgetError("Video capture exceeds the pixel budget");
+
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const context = canvas.getContext("2d");
+        if (!context) throw new Error("Video capture could not allocate a canvas");
+        context.drawImage(video, 0, 0, width, height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/png"));
+        if (!blob?.size) throw new Error("Video capture did not produce a PNG");
+        if (blob.size > MAX_CAPTURE_BYTES) throw captureBudgetError("Video capture exceeds the byte budget");
+
+        const image = { blob, width, height };
+        if (id !== undefined) image.id = id;
+        send("capture", image);
+    }
+
+    function operationFailed(op, error, id) {
         if (closed || error?.name === "AbortError") return;
         console.warn("[BAIM video] Player frame operation failed", op, error);
-        send("error", { op, code: error?.name ?? op });
+        const code = op === "capture" && typeof error?.code === "string" ? error.code : error?.name ?? op;
+        const response = { op, code };
+        if (op === "capture" && id !== undefined) response.id = id;
+        send("error", response);
     }
 
     const operations = {
         play,
+        capture,
         pause: () => {
             playAttempt++;
             player.pause();
@@ -178,7 +213,7 @@
             if (message.op === "init" && !player) initialize(message);
             else if (player && Object.hasOwn(operations, message.op)) await operations[message.op](message);
         } catch (error) {
-            operationFailed(message.op, error);
+            operationFailed(message.op, error, message.id);
         }
     }
 

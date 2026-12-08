@@ -6,15 +6,51 @@
     const video = runtime.video;
 
     const FRAME_READY_MS = 3000;
+    const CAPTURE_MS = 5000;
     let pipFrame;
+    let captureId = 0;
 
     function pictureInPictureFrame(root) {
         return pipFrame && pipFrame.element.getRootNode() === root?.shadowRoot ? pipFrame : null;
     }
 
+    function finishCapture(frame, pending, error, image) {
+        if (frame.capture !== pending) return;
+        frame.capture = null;
+        clearTimeout(pending.timer);
+        if (error) pending.reject(error);
+        else pending.resolve(image);
+    }
+
+    function captureFrame(frame) {
+        if (frame.capture) return frame.capture.promise;
+        const pending = { ...Promise.withResolvers(), id: ++captureId };
+        frame.capture = pending;
+        // Picture-in-picture can keep the frame alive across a content reinit.
+        pending.timer = setTimeout(() => {
+            finishCapture(frame, pending, new Error("Video frame capture timed out"));
+        }, CAPTURE_MS);
+        if (!frame.send("capture", { id: pending.id })) {
+            finishCapture(frame, pending, new Error("Video frame is disconnected"));
+        }
+        return pending.promise;
+    }
+
+    function receiveCapture(frame, message) {
+        const pending = frame.capture;
+        if (!pending || pending.id !== message.id) return;
+        const { blob, width, height } = message;
+        if (message.ev === "capture" && blob?.type === "image/png" && blob.size && width > 0 && height > 0) {
+            finishCapture(frame, pending, null, { blob, width, height });
+        } else {
+            finishCapture(frame, pending, new Error(`Video frame capture failed: ${message.code ?? "invalid_result"}`));
+        }
+    }
+
     function closeFrame(frame) {
         if (frame.closed) return;
         frame.closed = true;
+        if (frame.capture) finishCapture(frame, frame.capture, new Error("Video frame closed during capture"));
         runtime.lifecycle.cancelTimer(frame.readyTimer);
         frame.port.disconnect();
         runtime.show.detachPlayerFrame(frame);
@@ -73,6 +109,7 @@
         if (!PVI.fullZm) return;
         const event = {
             ...message,
+            isTrusted: true,
             fromFrame: true,
             target: frame.element,
             timeStamp: performance.now(),
@@ -94,6 +131,10 @@
 
     function onFrameMessage(frame, message) {
         if (frame.closed) return;
+        if (message.ev === "capture" || (message.ev === "error" && message.op === "capture")) {
+            receiveCapture(frame, message);
+            return;
+        }
         const request = video.streamForFrame(frame);
         const active = request && video.isCurrentStream(request);
         if (typeof message.pip === "boolean" && frame.pip !== message.pip) {
@@ -217,6 +258,7 @@
     runtime.video.frame = {
         open: openPlayerFrame,
         close: closeFrame,
+        capture: captureFrame,
         pictureInPictureFrame,
     };
 })();
