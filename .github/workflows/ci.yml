@@ -1,0 +1,117 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  static-and-unit:
+    name: Static checks, lint, and unit tests (with coverage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Static checks (syntax, manifest, locales, ESLint, N13)
+        run: npm run -s check
+
+      - name: Web-ext lint (SPEC §9 allow-list)
+        run: npm run -s lint
+
+      - name: Unit tests with coverage
+        run: npm run -s test:unit:coverage
+
+      - name: Offline sieve bump dry-run check
+        run: npm run -s sieve:bump
+
+  e2e-firefox-stable:
+    name: Firefox Stable E2E and release XPI gate
+    needs: static-and-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Firefox Stable (Mozilla tarball, headless-safe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libdbus-glib-1-2 libxt6 libgtk-3-0t64 libasound2t64 || \
+          sudo apt-get install -y --no-install-recommends \
+            libdbus-glib-1-2 libxt6 libgtk-3-0 libasound2
+          curl -fsSL "https://download.mozilla.org/?product=firefox-latest-ssl&os=linux64&lang=en-US" \
+            -o "$RUNNER_TEMP/firefox-stable.tar.xz"
+          mkdir -p "$RUNNER_TEMP/firefox-stable"
+          tar -xf "$RUNNER_TEMP/firefox-stable.tar.xz" -C "$RUNNER_TEMP/firefox-stable"
+          "$RUNNER_TEMP/firefox-stable/firefox/firefox" --version
+          echo "BAIM_FIREFOX=$RUNNER_TEMP/firefox-stable/firefox/firefox" >> "$GITHUB_ENV"
+
+      - name: Run full E2E suite (Firefox Stable)
+        run: npm run -s test:e2e
+
+      - name: Run release XPI verification (Q3)
+        run: npm run -s test:release
+
+  e2e-firefox-esr:
+    name: Firefox 140 ESR E2E gate
+    needs: static-and-unit
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Firefox 140 ESR (Mozilla tarball, headless-safe)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libdbus-glib-1-2 libxt6 libgtk-3-0t64 libasound2t64 || \
+          sudo apt-get install -y --no-install-recommends \
+            libdbus-glib-1-2 libxt6 libgtk-3-0 libasound2
+          curl -fsSL "https://download.mozilla.org/?product=firefox-esr140-latest-ssl&os=linux64&lang=en-US" \
+            -o "$RUNNER_TEMP/firefox-esr140.tar.xz"
+          mkdir -p "$RUNNER_TEMP/firefox-esr140"
+          tar -xf "$RUNNER_TEMP/firefox-esr140.tar.xz" -C "$RUNNER_TEMP/firefox-esr140"
+          "$RUNNER_TEMP/firefox-esr140/firefox/firefox" --version
+          echo "BAIM_FIREFOX_ESR=$RUNNER_TEMP/firefox-esr140/firefox/firefox" >> "$GITHUB_ENV"
+
+      - name: Run full E2E suite (Firefox 140 ESR)
+        run: npm run -s test:e2e:esr

@@ -171,6 +171,14 @@ const album = new DOMParser().parseFromString($._, 'text/html');
 return Array.from(album.querySelectorAll('li a'), link =>
     [new URL(link.getAttribute('href'), $[0]).href, link.textContent]);`,
     },
+    _BAIM_E2E_MD_ALBUM_SAME: {
+      link: `^${host}/md-albums\\.html\\?gallery=1&page=2$`,
+      res: `:
+return [
+  ['${origin}/album-one.png?same=1', 'Same gallery item 1'],
+  ['${origin}/album-two.png?same=2', 'Same gallery item 2'],
+];`,
+    },
     _BAIM_E2E_MD1_PROBE: {
       link: `^${host}/md1-probe$`,
       to: `:

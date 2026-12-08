@@ -15,6 +15,8 @@ const routes = {
   '/q4-isolation.html': ['q4-isolation.html', 'text/html; charset=utf-8'],
   '/v2-w1.html': ['v2-w1.html', 'text/html; charset=utf-8'],
   '/mass-download.html': ['mass-download.html', 'text/html; charset=utf-8'],
+  '/md-albums.html': ['md-albums.html', 'text/html; charset=utf-8'],
+  '/q6-alter.html': ['q6-alter.html', 'text/html; charset=utf-8'],
   '/md4-retry.html': ['md4-retry.html', 'text/html; charset=utf-8'],
   '/md-fail-once.png': ['large.png', 'image/png'],
   '/cookie-download.png': ['large.png', 'image/png'],
@@ -120,6 +122,10 @@ export async function serveFixtures() {
   let b7ChunkedGets = 0;
   let b7ChunkedBytesSent = 0;
   let b7ChunkedAborted = false;
+  let q6HtmlGets = 0;
+  let q6OvercapGets = 0;
+  let q6OvercapBytesSent = 0;
+  let q6OvercapAborted = false;
   const clipWebm = files.get('/clip.webm').body;
   const clipHeaderEnd = clipWebm.indexOf(Buffer.from([0x1f, 0x43, 0xb6, 0x75]));
   const clipHeaderOnly = clipWebm.subarray(0, clipHeaderEnd > 0 ? clipHeaderEnd : 486);
@@ -244,6 +250,91 @@ export async function serveFixtures() {
       return;
     }
 
+    // Q6 alterDownload HTML fallback and 512 MiB cap fixtures.
+    if (url.pathname === '/q6-alter-html.png') {
+      const large = files.get('/large.png');
+      if (request.method === 'HEAD') {
+        response.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'no-store',
+          'Content-Length': large.body.length,
+        }).end();
+        return;
+      }
+      q6HtmlGets++;
+      if (q6HtmlGets === 2) {
+        const htmlBody = Buffer.from('<!doctype html><meta charset="utf-8"><title>Blocked</title><p>HTML error</p>', 'utf8');
+        response.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Length': htmlBody.length,
+        }).end(htmlBody);
+        return;
+      }
+      response.writeHead(200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'no-store',
+        'Content-Length': large.body.length,
+      }).end(large.body);
+      return;
+    }
+    if (url.pathname === '/q6-alter-overcap.png') {
+      const large = files.get('/large.png');
+      if (request.method === 'HEAD') {
+        response.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'no-store',
+          'Content-Length': large.body.length,
+        }).end();
+        return;
+      }
+      q6OvercapGets++;
+      if (q6OvercapGets === 1) {
+        response.writeHead(200, {
+          'Content-Type': 'image/png',
+          'Cache-Control': 'no-store',
+          'Content-Length': large.body.length,
+        }).end(large.body);
+        return;
+      }
+      if (q6OvercapGets === 2) {
+        const errBody = Buffer.from('Blocked by WAF', 'utf8');
+        response.writeHead(403, {
+          'Content-Type': 'text/plain; charset=utf-8',
+          'Cache-Control': 'no-store',
+          'Content-Length': errBody.length,
+        }).end(errBody);
+        return;
+      }
+      // GET #3+: advertise 513 MiB (> 512 MiB alterDownload cap) and stream gently so client aborts pre-body.
+      const declaredBytes = 513 * 1024 * 1024;
+      response.writeHead(200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'no-store',
+        'Content-Length': String(declaredBytes),
+      });
+      response.flushHeaders();
+      openStreams.add(response);
+      response.on('close', () => {
+        openStreams.delete(response);
+        if (!response.writableEnded) q6OvercapAborted = true;
+      });
+      const chunk = Buffer.alloc(64 * 1024);
+      for (let i = 0; i < 16; i++) {
+        if (response.destroyed || response.writableEnded) {
+          q6OvercapAborted = true;
+          break;
+        }
+        q6OvercapBytesSent += chunk.length;
+        const ok = response.write(chunk);
+        if (!ok) await new Promise(r => response.once('drain', r));
+        else await new Promise(r => setTimeout(r, 25));
+      }
+      if (!response.destroyed && !response.writableEnded) response.destroy();
+      openStreams.delete(response);
+      return;
+    }
+
     // B6 preload candidate images (/b6-img/<n>.png).
     if (url.pathname.startsWith('/b6-img/')) {
       const thumb = files.get('/thumb.png');
@@ -333,6 +424,20 @@ export async function serveFixtures() {
         gets: b7ChunkedGets,
         bytesSent: b7ChunkedBytesSent,
         aborted: b7ChunkedAborted,
+      };
+    },
+    resetQ6Alter() {
+      q6HtmlGets = 0;
+      q6OvercapGets = 0;
+      q6OvercapBytesSent = 0;
+      q6OvercapAborted = false;
+    },
+    getQ6AlterStats() {
+      return {
+        htmlGets: q6HtmlGets,
+        overcapGets: q6OvercapGets,
+        overcapBytesSent: q6OvercapBytesSent,
+        overcapAborted: q6OvercapAborted,
       };
     },
     deferB3Resolve(onRequest) {

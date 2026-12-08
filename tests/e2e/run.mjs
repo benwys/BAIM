@@ -12,7 +12,8 @@ import {
 } from './firefox.mjs';
 import { serveFixtures } from './fixtures.mjs';
 import {
-  closeOnboardingTabs, openOptions, timeout, waitForAnimationFrames, waitForCondition,
+  closeOnboardingTabs, measureFirstHello, openOptions, timeout, waitForAnimationFrames,
+  waitForCondition,
 } from './helpers.mjs';
 import { registerCoreIsolatedTests, registerCoreSuite } from './suites/core.mjs';
 import { registerFreshSuite } from './suites/fresh.mjs';
@@ -157,6 +158,12 @@ if (mainSuites.length > 0) {
     };
     const page = featureOptions.skip ? undefined : await browser.newPage();
     page?.setDefaultTimeout(timeout);
+    if (page) {
+      const helloTiming = await measureFirstHello(page, fixtures.origin);
+      assert(Number.isFinite(helloTiming.initAfterLoadMs) && helloTiming.totalMs < 5_000,
+        `Q11: First-hello initialization exceeded sanity bound: ${JSON.stringify(helloTiming)}`);
+      t.diagnostic(`Q11 first-hello latency: ${helloTiming.initAfterLoadMs}ms (nav->init=${helloTiming.totalMs}ms, dom=${helloTiming.domReadyMs}ms)`);
+    }
 
     const ctx = {
       browser,

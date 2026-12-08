@@ -6,9 +6,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { clearClipboard, hasChromeScope, readClipboard } from '../firefox.mjs';
 import {
   checkGallerySelection, enterFullZoom, firstImage, getPageUrl, getPrefs, hoverToolbarExpanded,
-  inspectPopup, largeImage, openFixture, patchPrefs, saveOptionsFields, secondImage, showsImage,
-  timeout, tryWaitForPopup, waitFor, waitForAnimationFrames, waitForClipboard, waitForCondition,
-  waitForDownload, waitForImage, waitForPopup,
+  inspectPopup, largeImage, openFixture, openOptions, patchPrefs, saveOptionsFields, secondImage,
+  showsImage, timeout, tryWaitForPopup, waitFor, waitForAnimationFrames, waitForClipboard,
+  waitForCondition, waitForDownload, waitForImage, waitForPopup,
 } from '../helpers.mjs';
 import { registerZoomTests } from './zoom.mjs';
 
@@ -1122,6 +1122,102 @@ export async function registerPopupSuite(t, ctx) {
       await page.hover('#outside').catch(() => {});
       await waitForPopup(page, 'Popup should hide after N24 popup check', s => !s.visible).catch(() => {});
       await patchPrefs(browser, optionsUrl, { ui: prev.ui });
+    }
+  });
+
+  await t.test('Q6: alterDownload enforces 512 MiB cap with DOWNLOAD_FAILED toast and creates 0 blob downloads', baimFeatureOptions, async () => {
+    const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
+    const dlFailText = enMessages.DOWNLOAD_FAILED?.message || '';
+    assert(dlFailText.length > 0, 'Q6: en locale must define DOWNLOAD_FAILED.');
+    const opt = await openOptions(browser, optionsUrl);
+    fixtures.resetQ6Alter();
+    try {
+      await openFixture(page, `${fixtures.origin}/q6-alter.html`);
+
+      // Over-cap (> 512 MiB Content-Length): background 403 -> alterDownload retry -> aborts pre-body, shows DOWNLOAD_FAILED toast, 0 blob downloads.
+      await page.hover('#alter-overcap-thumb');
+      await waitForImage(page, fixtures.origin, { ...largeImage, path: '/q6-alter-overcap.png' },
+        'Q6: Hovering #alter-overcap-thumb should display /q6-alter-overcap.png preview');
+      const beforeCapIds = new Set(await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => d.id)));
+      await page.bringToFront();
+      await page.keyboard.down('Control');
+      await page.keyboard.press('s');
+      await page.keyboard.up('Control');
+
+      const toastState = await waitForPopup(page,
+        `Q6: Over-cap (> 512 MiB) alterDownload must show localized DOWNLOAD_FAILED toast (${dlFailText})`,
+        s => Boolean(s.toast && s.toast.includes(dlFailText)),
+        10_000);
+      assert(toastState.toast.includes(dlFailText),
+        `Q6: Expected toast containing ${JSON.stringify(dlFailText)}, got ${JSON.stringify(toastState.toast)}`);
+      const capStats = fixtures.getQ6AlterStats();
+      assert(capStats.overcapGets >= 3,
+        `Q6: Expected >= 3 GETs to /q6-alter-overcap.png (preview + 403 + alterDownload probe), got ${JSON.stringify(capStats)}`);
+      assert(capStats.overcapBytesSent < 4 * 1024 * 1024,
+        `Q6: Over-cap alterDownload must abort without buffering 513 MiB, sent ${capStats.overcapBytesSent} bytes`);
+      const afterCapBlobs = (await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => ({ id: d.id, url: d.url }))))
+        .filter(d => !beforeCapIds.has(d.id) && d.url.startsWith('blob:'));
+      assert.equal(afterCapBlobs.length, 0,
+        `Q6: Over-cap alterDownload must create 0 blob downloads, saw ${JSON.stringify(afterCapBlobs)}`);
+    } finally {
+      await opt.close().catch(() => {});
+      await page.bringToFront().catch(() => {});
+      await page.hover('#outside').catch(() => {});
+      await waitForPopup(page, 'Popup should hide after Q6 alterDownload check', s => !s.visible).catch(() => {});
+    }
+  });
+
+  await t.test('Q11: 50 hover/hide cycles keep shadow-root node count flat with a single host', baimFeatureOptions, async () => {
+    const prev = await getPrefs(browser, optionsUrl, ['hz']);
+    await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, delay: 0, reduceMotion: 'on' } });
+    try {
+      await openFixture(page, fixtures.origin);
+      const measureShadow = () => page.evaluate(() => {
+        const hosts = document.querySelectorAll('div.imagus');
+        const root = hosts[0]?.shadowRoot;
+        return {
+          hosts: hosts.length,
+          nodes: root ? root.querySelectorAll('*').length : -1,
+        };
+      });
+
+      // Warm up lazy popup/caption/style elements with 2 full hover/hide cycles.
+      for (let w = 0; w < 2; w++) {
+        await page.hover('#thumbnail');
+        await waitForImage(page, fixtures.origin, largeImage, `Q11 warm-up ${w + 1}: thumbnail should open`);
+        await page.hover('#outside');
+        await waitForPopup(page, `Q11 warm-up ${w + 1}: popup should hide`, s => !s.visible);
+      }
+
+      const baseline = await measureShadow();
+      assert.equal(baseline.hosts, 1, `Q11: Expected exactly 1 div.imagus host, got ${baseline.hosts}`);
+      assert(baseline.nodes > 0, `Q11: Shadow root must contain popup nodes, got ${baseline.nodes}`);
+
+      let maxNodes = baseline.nodes;
+      for (let cycle = 1; cycle <= 50; cycle++) {
+        await page.hover('#thumbnail');
+        await waitForImage(page, fixtures.origin, largeImage, `Q11 cycle ${cycle}: thumbnail should open`);
+        await page.hover('#outside');
+        await waitForPopup(page, `Q11 cycle ${cycle}: popup should hide`, s => !s.visible);
+        if (cycle % 10 === 0) {
+          const sample = await measureShadow();
+          assert.equal(sample.hosts, 1, `Q11 cycle ${cycle}: host count must stay 1, got ${sample.hosts}`);
+          if (sample.nodes > maxNodes) maxNodes = sample.nodes;
+        }
+      }
+
+      const after50 = await measureShadow();
+      assert.equal(after50.hosts, 1, `Q11: Host count after 50 cycles must stay 1, got ${after50.hosts}`);
+      assert.equal(after50.nodes, baseline.nodes,
+        `Q11: Shadow-root node count leaked across 50 hover/hide cycles (${baseline.nodes} -> ${after50.nodes}, max=${maxNodes}).`);
+      assert(maxNodes <= baseline.nodes + 2,
+        `Q11: Shadow-root node count spiked during 50 cycles (baseline=${baseline.nodes}, max=${maxNodes}).`);
+    } finally {
+      await page.hover('#outside').catch(() => {});
+      await waitForPopup(page, 'Popup should hide after Q11 DOM-leak check', s => !s.visible).catch(() => {});
+      await patchPrefs(browser, optionsUrl, { hz: prev.hz });
     }
   });
 }

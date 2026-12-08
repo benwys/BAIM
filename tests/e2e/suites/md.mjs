@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { navigateOptions } from '../firefox.mjs';
 import {
-  firstImage, getPrefs, largeImage, openFixture, patchPrefs, sendBg, timeout,
-  waitForAnimationFrames, waitForCondition, waitForDownload, waitForDownloads, waitForImage,
-  waitForMenuItem, waitForPopup, withOptions,
+  firstImage, getPrefs, largeImage, openFixture, openOptions, patchPrefs, sendBg, timeout,
+  tryWaitFor, waitForAnimationFrames, waitForCondition, waitForDownload, waitForDownloads,
+  waitForImage, waitForMenuItem, waitForPopup, withOptions,
 } from '../helpers.mjs';
 
 export async function registerMdSuite(t, ctx) {
@@ -485,6 +485,185 @@ export async function registerMdSuite(t, ctx) {
       await page.keyboard.press('Escape').catch(() => {});
       await waitForPopup(page, 'Popup should hide after MD-16 check', s => !s.visible).catch(() => {});
       await patchPrefs(browser, optionsUrl, { md: prev.md });
+    }
+  });
+
+  await t.test('Q6: MD3 albumMode current expands only same-gallery album while all expands every album', baimFeatureOptions, async () => {
+    const opt = await openOptions(browser, optionsUrl);
+    const prev = await opt.evaluate(() => window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['md'] }));
+    const listDone = async beforeIds => (await opt.evaluate(async () =>
+      (await window.browser.downloads.search({})).map(d => ({ id: d.id, url: d.url, state: d.state }))))
+      .filter(d => !beforeIds.has(d.id) && d.state === 'complete');
+    try {
+      const pageUrl = `${fixtures.origin}/md-albums.html?gallery=1&page=1`;
+      // 1. albumMode: "current" -> standalone image + 2 same-gallery album items (3 total), 0 foreign-gallery items.
+      const patchCurrent = await opt.evaluate(patch =>
+        window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch }), {
+        md: {
+          ...prev.md,
+          enabled: true,
+          albumMode: 'current',
+          minImageSize: 500,
+          excludedExtensions: ['ico'],
+          excludedKeywords: ['icon'],
+          showProgressTab: false,
+          delayMs: 0,
+        },
+      });
+      assert.equal(patchCurrent?.ok, true, `Q6: Failed to patch md.albumMode=current: ${JSON.stringify(patchCurrent)}`);
+      await openFixture(page, pageUrl);
+      const tabId = await opt.evaluate(async url => {
+        const tabs = await window.browser.tabs.query({});
+        return tabs.find(tb => tb.url === url)?.id ?? null;
+      }, pageUrl);
+      assert(tabId, 'Q6: Could not locate md-albums fixture tab ID.');
+
+      const beforeCurrent = new Set((await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => d.id))));
+      const startCurrent = await opt.evaluate(id =>
+        window.browser.runtime.sendMessage({ cmd: 'md:start', tabId: id }), tabId);
+      assert(startCurrent && !startCurrent.error, `Q6: md:start (current) failed: ${JSON.stringify(startCurrent)}`);
+
+      await waitForDownloads(browser, optionsUrl,
+        'Q6: albumMode=current must complete 3 downloads (standalone + 2 same-gallery items)',
+        items => items.filter(d => !beforeCurrent.has(d.id) && d.state === 'complete').length >= 3,
+        10_000);
+      const extraCurrent = await tryWaitFor(async () => {
+        const items = await listDone(beforeCurrent);
+        return items.length > 3 ? items : null;
+      }, { limitMs: 400, intervalMs: 60 });
+      assert.equal(extraCurrent.matched, false,
+        `Q6: albumMode=current must not download foreign-gallery items, got ${JSON.stringify(extraCurrent.value)}`);
+
+      const doneCurrent = await listDone(beforeCurrent);
+      assert.equal(doneCurrent.length, 3, `Q6: Expected exactly 3 downloads in current mode, got ${JSON.stringify(doneCurrent)}`);
+      for (const expectedPath of ['/large.png?mdq6=1', '/album-one.png?same=1', '/album-two.png?same=2']) {
+        assert(doneCurrent.some(d => d.url === `${fixtures.origin}${expectedPath}`),
+          `Q6: albumMode=current missing ${expectedPath} in ${JSON.stringify(doneCurrent)}`);
+      }
+      assert(!doneCurrent.some(d => d.url.includes('n7=')),
+        `Q6: albumMode=current must exclude foreign album /album-n7.html items: ${JSON.stringify(doneCurrent)}`);
+
+      // 2. albumMode: "all" -> standalone image + 2 same-gallery items + 3 foreign-gallery items (6 total).
+      const patchAll = await opt.evaluate(patch =>
+        window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch }), {
+        md: {
+          ...prev.md,
+          enabled: true,
+          albumMode: 'all',
+          minImageSize: 500,
+          excludedExtensions: ['ico'],
+          excludedKeywords: ['icon'],
+          showProgressTab: false,
+          delayMs: 0,
+        },
+      });
+      assert.equal(patchAll?.ok, true, `Q6: Failed to patch md.albumMode=all: ${JSON.stringify(patchAll)}`);
+      await openFixture(page, pageUrl);
+      const beforeAll = new Set((await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => d.id))));
+      const startAll = await opt.evaluate(id =>
+        window.browser.runtime.sendMessage({ cmd: 'md:start', tabId: id }), tabId);
+      assert(startAll && !startAll.error, `Q6: md:start (all) failed: ${JSON.stringify(startAll)}`);
+
+      await waitForDownloads(browser, optionsUrl,
+        'Q6: albumMode=all must complete 6 downloads (standalone + both albums)',
+        items => items.filter(d => !beforeAll.has(d.id) && d.state === 'complete').length >= 6,
+        12_000);
+      const doneAll = await listDone(beforeAll);
+      assert.equal(doneAll.length, 6, `Q6: Expected exactly 6 downloads in all mode, got ${JSON.stringify(doneAll)}`);
+      for (const expectedPath of [
+        '/large.png?mdq6=1',
+        '/album-one.png?same=1',
+        '/album-two.png?same=2',
+        '/album-one.png?n7=1',
+        '/album-two.png?n7=2',
+        '/large.png?n7=3',
+      ]) {
+        assert(doneAll.some(d => d.url === `${fixtures.origin}${expectedPath}`),
+          `Q6: albumMode=all missing ${expectedPath} in ${JSON.stringify(doneAll)}`);
+      }
+    } finally {
+      await opt.evaluate(() => window.browser.runtime.sendMessage({ cmd: 'md:stop' })).catch(() => {});
+      await opt.evaluate(patch =>
+        window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch }), { md: prev.md }).catch(() => {});
+      await opt.close().catch(() => {});
+    }
+  });
+
+  await t.test('Q6: keys.downloadAll hotkey triggers Mass Download page scan when md.enabled is true and is inert when false', baimFeatureOptions, async () => {
+    const opt = await openOptions(browser, optionsUrl);
+    const prev = await opt.evaluate(() =>
+      window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['md', 'keys'] }));
+    try {
+      // 1. Hotkey bound while md.enabled=false must remain completely inert (MD1 gate).
+      await opt.evaluate(patch =>
+        window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch }), {
+        md: { ...prev.md, enabled: false, showProgressTab: false, delayMs: 0 },
+        keys: { ...prev.keys, downloadAll: 'Alt+Shift+M' },
+      });
+      await openFixture(page, `${fixtures.origin}/mass-download.html`);
+      const beforeDisabled = new Set(await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => d.id)));
+      await page.hover('#outside');
+      await page.keyboard.down('Alt');
+      await page.keyboard.down('Shift');
+      await page.keyboard.press('M');
+      await page.keyboard.up('Shift');
+      await page.keyboard.up('Alt');
+
+      const disabledHit = await tryWaitFor(async () => {
+        const list = await opt.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => ({ id: d.id, url: d.url })));
+        const added = list.filter(d => !beforeDisabled.has(d.id));
+        return added.length > 0 ? added : null;
+      }, { limitMs: 400, intervalMs: 60 });
+      assert.equal(disabledHit.matched, false,
+        `Q6: keys.downloadAll must trigger 0 downloads when md.enabled=false, saw ${JSON.stringify(disabledHit.value)}`);
+
+      // 2. Enable md and press real trusted Alt+Shift+M -> downloads all 3 visible images.
+      await opt.evaluate(patch =>
+        window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch }), {
+        md: {
+          ...prev.md,
+          enabled: true,
+          albumMode: 'visible',
+          minImageSize: 500,
+          excludedExtensions: ['ico'],
+          excludedKeywords: ['icon'],
+          showProgressTab: false,
+          delayMs: 0,
+        },
+        keys: { ...prev.keys, downloadAll: 'Alt+Shift+M' },
+      });
+      await openFixture(page, `${fixtures.origin}/mass-download.html`);
+      const beforeEnabled = new Set(await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => d.id)));
+      await page.bringToFront();
+      await page.hover('#outside');
+      await page.keyboard.down('Alt');
+      await page.keyboard.down('Shift');
+      await page.keyboard.press('M');
+      await page.keyboard.up('Shift');
+      await page.keyboard.up('Alt');
+
+      const done = await waitForDownloads(browser, optionsUrl,
+        'Q6: Trusted keys.downloadAll hotkey must complete 3 visible-mode downloads',
+        items => {
+          const added = items.filter(d => !beforeEnabled.has(d.id) && d.state === 'complete');
+          return added.length >= 3 ? added : null;
+        },
+        10_000);
+      assert.equal(done.length, 3, `Q6: Expected 3 hotkey downloads, got ${JSON.stringify(done)}`);
+      for (const expectedPath of ['/large.png?md=1', '/album-one.png?md=2', '/album-two.png?md=3']) {
+        assert(done.some(d => d.url === `${fixtures.origin}${expectedPath}`),
+          `Q6: keys.downloadAll missing ${expectedPath} in ${JSON.stringify(done)}`);
+      }
+    } finally {
+      await opt.evaluate(() => window.browser.runtime.sendMessage({ cmd: 'md:stop' })).catch(() => {});
+      await opt.evaluate(patch =>
+        window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch }), { md: prev.md, keys: prev.keys }).catch(() => {});
+      await opt.close().catch(() => {});
     }
   });
 }

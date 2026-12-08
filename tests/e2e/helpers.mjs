@@ -396,6 +396,27 @@ export async function openFixture(page, url) {
     state => state.initialized);
 }
 
+// Q11: Measure end-to-end navigation + first-hello content initialization latency.
+export async function measureFirstHello(page, url) {
+  await page.bringToFront();
+  const t0 = performance.now();
+  const response = await page.goto(url);
+  assert.equal(response?.status(), 200, `Firefox must load the local fixture page at ${url}.`);
+  const domReadyMs = performance.now() - t0;
+  const tInit0 = performance.now();
+  await page.mouse.move(8, 8);
+  await page.hover('#outside');
+  await waitForPopup(page, 'Q11: The content script should complete first hello and initialize on fixture page',
+    state => state.initialized);
+  const initAfterLoadMs = performance.now() - tInit0;
+  const totalMs = performance.now() - t0;
+  return {
+    totalMs: Math.round(totalMs),
+    domReadyMs: Math.round(domReadyMs),
+    initAfterLoadMs: Math.round(initAfterLoadMs),
+  };
+}
+
 // Poll via evaluate() instead of Puppeteer's waitForFunction() (which invokes new Function()
 // inside the target page and is rejected by strict/extension CSP on Firefox 140 ESR).
 export async function waitForCondition(targetPage, fn, options = {}, ...args) {
