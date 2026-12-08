@@ -183,9 +183,7 @@ describe('S1 §4.4: background/player.mjs token pairing and port relay (W4-A)', 
     assert.equal(afterCleanup.disconnected, true, 'Token must remain invalid after cleanup.');
   });
 
-  test('B10: player.mjs relays capture op and capture/error replies across paired ports', {
-    todo: 'B10: awaiting sync onto V2-W1-P capture op (Q86)',
-  }, async t => {
+  test('B10: player.mjs relays capture op and capture/error replies across paired ports', async t => {
     const mod = await loadPlayerModule(t);
     const hostSender = { tab: { id: 12 }, frameId: 0 };
     const { token } = await mod.openPlayer({

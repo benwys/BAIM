@@ -78,6 +78,8 @@ describe('shared/messages (SPEC §3, §4)', () => {
   });
 });
 
+const APPROVED_TOOLBAR_DEFAULTS = new Set(['XSOCTIG#RP', 'X+-FHVLR?UKSOCTIG#BPZ']);
+
 describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
   test('defaults() returns schemaVersion 1 structure with all SPEC §5 keys and D19 fixes', t => {
     const schema = requireShared(t, 'schema', 'M1-B');
@@ -111,8 +113,8 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(d.hz.slideshowSec, 4);
     assert.equal(d.hz.preloadAlbum, 1);
     assert.equal(d.hz.saveFilename, '{name}.{ext}');
-    assert(typeof d.hz.toolbarButtons === 'string' && d.hz.toolbarButtons.length >= 10,
-      `Expected canonical non-empty hz.toolbarButtons default, got ${JSON.stringify(d.hz.toolbarButtons)}`);
+    assert(APPROVED_TOOLBAR_DEFAULTS.has(d.hz.toolbarButtons),
+      `F67: hz.toolbarButtons default must be an exact approved default (${[...APPROVED_TOOLBAR_DEFAULTS].join(' or ')}), got ${JSON.stringify(d.hz.toolbarButtons)}`);
     // F18: hz.history defaults to false because history is an optional permission.
     assert.equal(d.hz.history, false);
 
@@ -180,7 +182,9 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(out.hz.minPopupDistance, 0);
     assert.equal(out.tls.autoUpdateSieve, false);
     assert.equal(out.tls.sieveRepository, '');
-    // D19 / B8: older toolbarButtons normalized to canonical schema default.
+    // D19 / B8 / F67: older toolbarButtons normalized to exact approved canonical default.
+    assert(APPROVED_TOOLBAR_DEFAULTS.has(out.hz.toolbarButtons),
+      `F67: Migrated toolbarButtons must be an exact approved default, got ${JSON.stringify(out.hz.toolbarButtons)}`);
     assert.equal(out.hz.toolbarButtons, schema.defaults().hz.toolbarButtons);
     // Settings with no UI preserved.
     assert.equal(out.hz.thumbAsBG, true);
@@ -340,42 +344,58 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     }
   });
 
-  test('B5: schema.validate rejects every reserved combo from shortcuts.isReserved for every keys.* entry, and importFile drops them with a note', {
-    todo: 'B5: awaiting sync onto V2-W1-A reserved shortcut validation (Q85)',
-  }, t => {
+  test('B5 (F69): schema.validate rejects every reserved combo from shortcuts.isReserved on every keys.* entry, and importFile drops them with a note', t => {
     const schema = requireShared(t, 'schema', 'M1-B');
     const shortcuts = requireShared(t, 'shortcuts', 'M1-B');
     if (!schema || !shortcuts) return;
 
     const defaults = toHost(schema.defaults());
-    const reservedCombos = ['Ctrl+Q', 'Ctrl+W', 'Ctrl+T', 'Ctrl+Shift+Q', 'Ctrl+N', 'Ctrl+R'];
+    const keyNames = Object.keys(defaults.keys);
+    assert(keyNames.length >= 50, `Expected full defaults.keys set, got ${keyNames.length}`);
+
+    // Enumerate the complete Firefox reserved combo set from shortcuts.isReserved.
+    const candidates = [];
+    for (let c = 65; c <= 90; c++) {
+      const ch = String.fromCharCode(c);
+      candidates.push(`Ctrl+${ch}`, `Ctrl+Shift+${ch}`, `Alt+${ch}`, `Meta+${ch}`, `Meta+Shift+${ch}`);
+    }
+    for (let n = 0; n <= 9; n++) {
+      candidates.push(`Ctrl+${n}`, `Alt+${n}`, `Meta+${n}`);
+    }
+    for (let n = 1; n <= 12; n++) {
+      candidates.push(`F${n}`, `Ctrl+F${n}`, `Alt+F${n}`, `Ctrl+Shift+F${n}`);
+    }
+    candidates.push('Ctrl+Tab', 'Ctrl+Shift+Tab', 'Ctrl+PageUp', 'Ctrl+PageDown', 'Alt+ArrowLeft', 'Alt+ArrowRight');
+    const reservedCombos = candidates.filter(combo => shortcuts.isReserved(combo));
+    assert(reservedCombos.length >= 20,
+      `F69: Expected full Firefox reserved combo set (>= 20), found ${reservedCombos.length}: ${reservedCombos.join(', ')}`);
+    for (const core of ['Ctrl+Q', 'Ctrl+W', 'Ctrl+T', 'Ctrl+Shift+Q']) {
+      assert(reservedCombos.includes(core), `Expected core reserved combo ${core} in reserved list.`);
+    }
+
+    // Exercise the full reserved-combo × keys.* matrix.
+    for (const keyName of keyNames) {
+      for (const combo of reservedCombos) {
+        const bad = structuredClone(defaults);
+        bad.keys[keyName] = combo;
+        const res = schema.validate(bad);
+        assert.equal(res.ok, false,
+          `B5/F69: schema.validate must reject reserved combo ${combo} on keys.${keyName}.`);
+        assert(res.errors.length > 0,
+          `B5/F69: schema.validate must report an error for keys.${keyName}="${combo}".`);
+      }
+    }
+
+    // Verify importFile drops every reserved combo with migration notes while keeping valid bindings.
     for (const combo of reservedCombos) {
-      assert.equal(shortcuts.isReserved(combo), true, `Expected ${combo} to be reserved.`);
+      const imported = schema.importFile({
+        schemaVersion: 1,
+        keys: { downloadAll: combo, rotL: 'E' },
+      });
+      assert.equal(imported.data.keys.downloadAll, '', `B5/F69: importFile must drop reserved ${combo}.`);
+      assert.equal(imported.data.keys.rotL, 'E', 'B5/F69: importFile must preserve valid binding.');
+      assert(imported.notes.length > 0, `B5/F69: importFile must record a note when dropping ${combo}.`);
     }
-
-    for (const keyName of Object.keys(defaults.keys)) {
-      const bad = structuredClone(defaults);
-      bad.keys[keyName] = 'Ctrl+Q';
-      const res = schema.validate(bad);
-      assert.equal(res.ok, false, `B5: schema.validate must reject reserved combo Ctrl+Q on keys.${keyName}.`);
-      assert(res.errors.length > 0, `B5: schema.validate must report an error for keys.${keyName}="Ctrl+Q".`);
-    }
-
-    for (const combo of reservedCombos) {
-      const bad = structuredClone(defaults);
-      bad.keys.downloadAll = combo;
-      const res = schema.validate(bad);
-      assert.equal(res.ok, false, `B5: schema.validate must reject reserved combo ${combo} on keys.downloadAll.`);
-    }
-
-    const imported = schema.importFile({
-      schemaVersion: 1,
-      keys: { downloadAll: 'Ctrl+Q', flipH: 'Ctrl+W', rotL: 'E' },
-    });
-    assert.equal(imported.data.keys.downloadAll, '', 'B5: importFile must drop reserved Ctrl+Q.');
-    assert.equal(imported.data.keys.flipH, '', 'B5: importFile must drop reserved Ctrl+W.');
-    assert.equal(imported.data.keys.rotL, 'E', 'B5: importFile must preserve non-reserved bindings.');
-    assert(imported.notes.length > 0, 'B5: importFile must add a note when dropping reserved combos.');
   });
 
   test('B8: schema.defaults().hz.toolbarButtons is the canonical 21-letter layout and migration upgrades untouched v1 defaults while keeping custom layouts', {

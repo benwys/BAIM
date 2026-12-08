@@ -1410,7 +1410,10 @@ if (!freshProfile) {
           notice: document.querySelector('#options_notice')?.textContent.trim(),
         }));
         assert.equal(afterReborn.capWH, false, 'N2: Reborn import should migrate hz.capWH.');
-        assert(afterReborn.expectedToolbar.length > 0, 'N2: schema.defaults().hz.toolbarButtons must be non-empty.');
+        assert(
+          afterReborn.toolbarButtons === 'XSOCTIG#RP' || afterReborn.toolbarButtons === 'X+-FHVLR?UKSOCTIG#BPZ',
+          `N2/F67: Reborn import toolbarButtons must be an exact approved default, got ${JSON.stringify(afterReborn.toolbarButtons)}`,
+        );
         assert.equal(afterReborn.toolbarButtons, afterReborn.expectedToolbar, 'N2: Reborn import should normalize toolbarButtons.');
         assert(afterReborn.grants.includes('reborn-import.invalid/'), 'N2: Reborn import should restore grants.');
         assert(afterReborn.notice.length > 0, 'N2: Reborn import must display migration notes.');
@@ -2857,6 +2860,55 @@ if (!freshProfile) {
         await waitForPopup(page, 'Popup should hide after MD-16 check', s => !s.visible).catch(() => {});
         await patchPrefs(browser, optionsUrl, { md: prev.md });
       }
+    });
+
+    await t.test('B12 (F70): Options Save sends prefs_patch with keys.hz_open === "" and persists it in storage', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys']);
+      await withOptions(browser, optionsUrl, async options => {
+        await options.evaluate(() => {
+          window.__baimCapturedPatches = [];
+          const origSend = window.browser.runtime.sendMessage.bind(window.browser.runtime);
+          window.__baimOrigSend = origSend;
+          window.browser.runtime.sendMessage = (msg, ...rest) => {
+            if (msg?.cmd === 'prefs_patch') {
+              window.__baimCapturedPatches.push(structuredClone(msg));
+            }
+            return origSend(msg, ...rest);
+          };
+        });
+        try {
+          await options.click('nav#nav_menu a[href="#settings"]');
+          await options.waitForSelector('label.checkbox[for="hz_capWH"]', { visible: true });
+          await options.click('label.checkbox[for="hz_capWH"]');
+          await options.click('nav#nav_menu a[href="#tools"]');
+          await options.waitForSelector('button[data-shortcut-action="clear"][data-shortcut-target="keys_flipH"]', { visible: true });
+          await options.click('button[data-shortcut-action="clear"][data-shortcut-target="keys_flipH"]');
+          await waitForCondition(options, () =>
+            document.querySelector('#save_button')?.classList.contains('alert'));
+          await options.click('#save_button');
+          await waitForCondition(options, () =>
+            !document.querySelector('#save_button')?.classList.contains('alert'));
+
+          const captured = await options.evaluate(() => window.__baimCapturedPatches || []);
+          const patchWithKeys = captured.find(p => p.patch && Object.hasOwn(p.patch, 'keys'));
+          assert(patchWithKeys, `B12/F70: Options Save must send prefs_patch containing keys, saw ${JSON.stringify(captured)}`);
+          assert.equal(patchWithKeys.patch.keys.hz_open, '',
+            `B12/F70: Options Save prefs_patch must explicitly send keys.hz_open === "", got ${JSON.stringify(patchWithKeys.patch.keys.hz_open)}`);
+
+          const stored = await options.evaluate(() => window.browser.storage.local.get('keys'));
+          assert.equal(stored.keys?.hz_open, '',
+            `B12/F70: Storage after Options Save must have keys.hz_open === "", got ${JSON.stringify(stored.keys?.hz_open)}`);
+        } finally {
+          await options.evaluate(() => {
+            if (window.__baimOrigSend) {
+              window.browser.runtime.sendMessage = window.__baimOrigSend;
+              delete window.__baimOrigSend;
+              delete window.__baimCapturedPatches;
+            }
+          }).catch(() => {});
+        }
+      });
+      await patchPrefs(browser, optionsUrl, { hz: prev.hz, keys: prev.keys });
     });
 
     await t.test('no uncaught add-on script errors across options tabs, onboarding, and fixture pages', {

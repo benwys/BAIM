@@ -109,39 +109,66 @@ describe('T-U12: every i18n key referenced in src/** exists in en and pl (SPEC Â
     assert.deepEqual(missing, [], `Missing i18n keys:\n${missing.join('\n')}`);
   });
 
-  test('B13: options/mass-download-progress.html has no hard-coded English aria-labels and all labels exist in en and pl', {
-    todo: 'B13: awaiting V2-W1-C/D localization of mass-download-progress.html aria-labels',
+  test('B13 (F74): options/mass-download-progress.html localizes all four landmark aria-labels in en and pl with no hard-coded English aria-labels', {
+    todo: 'B13: awaiting V2-W1-C HTML wiring of mass-download-progress.html aria-labels',
   }, () => {
     const htmlPath = join(SRC_DIR, 'options/mass-download-progress.html');
     const html = readFileSync(htmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
     const en = JSON.parse(readFileSync(join(SRC_DIR, '_locales/en/messages.json'), 'utf8'));
     const pl = JSON.parse(readFileSync(join(SRC_DIR, '_locales/pl/messages.json'), 'utf8'));
 
-    const unlocalized = [];
     const missingKeys = [];
-    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*\baria-label="([^"]*)"[^>]*)>/g)) {
-      const [, tag, attrs, labelVal] = m;
-      const msgMatch = /^__MSG_([A-Za-z0-9_]+)__$/.exec(labelVal);
+    const checkLocalizedAttrs = (tag, attrs, labelDesc) => {
+      const ariaMatch = /\baria-label="([^"]*)"/.exec(attrs);
+      const msgMatch = ariaMatch && /^__MSG_([A-Za-z0-9_]+)__$/.exec(ariaMatch[1]);
       if (msgMatch) {
         const key = msgMatch[1];
-        if (!en[key]?.message) missingKeys.push(`${key} (missing in en)`);
-        if (!pl[key]?.message) missingKeys.push(`${key} (missing in pl)`);
-        continue;
+        if (!en[key]?.message) missingKeys.push(`${labelDesc}: ${key} (missing in en)`);
+        if (!pl[key]?.message) missingKeys.push(`${labelDesc}: ${key} (missing in pl)`);
+        return true;
       }
       const lngMatch = /\bdata-lng="([A-Za-z0-9_]+)"/.exec(attrs);
       const attrMatch = /\bdata-lngattr="([^"]+)"/.exec(attrs);
       const targetsAria = Boolean(attrMatch && attrMatch[1].split(/[\s,]+/).includes('aria-label'));
       if (lngMatch && targetsAria) {
         const key = lngMatch[1];
-        if (!en[key]?.message) missingKeys.push(`${key} (missing in en)`);
-        if (!pl[key]?.message) missingKeys.push(`${key} (missing in pl)`);
-        continue;
+        if (!en[key]?.message) missingKeys.push(`${labelDesc}: ${key} (missing in en)`);
+        if (!pl[key]?.message) missingKeys.push(`${labelDesc}: ${key} (missing in pl)`);
+        return true;
       }
-      unlocalized.push(`<${tag} aria-label="${labelVal}">`);
+      return false;
+    };
+
+    // F74: Require a localized accessible name on EACH of the four expected progress-page landmarks.
+    const requiredLandmarks = [
+      { tag: 'section', className: 'stats-grid' },
+      { tag: 'section', className: 'controls-bar' },
+      { tag: 'div', className: 'filter-group' },
+      { tag: 'section', className: 'table-card' },
+    ];
+    const unlocalizedLandmarks = [];
+    for (const { tag, className } of requiredLandmarks) {
+      const re = new RegExp(`<${tag}\\b([^>]*\\bclass="[^"]*\\b${className}\\b[^"]*"[^>]*)>`);
+      const m = re.exec(html);
+      assert(m, `B13/F74: Expected <${tag} class="${className}"> in options/mass-download-progress.html.`);
+      if (!checkLocalizedAttrs(tag, m[1], `${tag}.${className}`)) {
+        unlocalizedLandmarks.push(`<${tag} class="${className}">`);
+      }
     }
 
-    assert.deepEqual(unlocalized, [],
-      `B13: Hard-coded aria-label(s) in options/mass-download-progress.html:\n${unlocalized.join('\n')}`);
+    // Also forbid any hard-coded aria-label anywhere else on the page.
+    const unlocalizedAny = [];
+    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*\baria-label="([^"]*)"[^>]*)>/g)) {
+      const [, tag, attrs, labelVal] = m;
+      if (!checkLocalizedAttrs(tag, attrs, `<${tag} aria-label="${labelVal}">`)) {
+        unlocalizedAny.push(`<${tag} aria-label="${labelVal}">`);
+      }
+    }
+
+    assert.deepEqual(unlocalizedLandmarks, [],
+      `B13/F74: Required progress-page landmark(s) missing localized aria-label:\n${unlocalizedLandmarks.join('\n')}`);
+    assert.deepEqual(unlocalizedAny, [],
+      `B13: Hard-coded aria-label(s) in options/mass-download-progress.html:\n${unlocalizedAny.join('\n')}`);
     assert.deepEqual(missingKeys, [],
       `B13: Missing en/pl locale key(s) for mass-download-progress.html:\n${missingKeys.join('\n')}`);
   });

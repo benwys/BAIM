@@ -26,21 +26,28 @@ function walkFiles(dir, out = []) {
 }
 
 describe('V2-W1 defect unit contracts (SPEC §12.2: B8, B9, B12, B14)', () => {
-  test('B8: every letter of the canonical toolbar button table appears in HZ_TOOLBAR_BTNS_TIP of en and pl', {
-    todo: 'B8: awaiting V2-W1-D HZ_TOOLBAR_BTNS_TIP en/pl update',
-  }, () => {
+  test('B8 (F73): every letter of the canonical toolbar button table has its own documented entry in HZ_TOOLBAR_BTNS_TIP of en and pl', () => {
     for (const lang of ['en', 'pl']) {
       const messages = JSON.parse(readFileSync(join(SRC_DIR, `_locales/${lang}/messages.json`), 'utf8'));
       const tip = messages.HZ_TOOLBAR_BTNS_TIP?.message || '';
       assert(tip.length > 0, `B8: ${lang} must define non-empty HZ_TOOLBAR_BTNS_TIP.`);
-      const missing = [];
-      for (const ch of CANONICAL_TOOLBAR_LETTERS) {
-        if (!tip.includes(ch)) missing.push(ch);
-      }
-      assert.deepEqual(missing, [],
-        `B8: ${lang} HZ_TOOLBAR_BTNS_TIP is missing toolbar letter(s): ${missing.join(', ')}`);
       assert(tip.includes(CANONICAL_TOOLBAR_LETTERS),
         `B8: ${lang} HZ_TOOLBAR_BTNS_TIP must document default ${CANONICAL_TOOLBAR_LETTERS}.`);
+
+      // F73: Strip the default layout string before verifying each letter has its own documented entry.
+      const withoutDefault = tip.replaceAll(CANONICAL_TOOLBAR_LETTERS, '');
+      const documented = new Set();
+      for (const line of withoutDefault.split(/\r?\n/)) {
+        const m = /^\s*(?:<b>(.)<\/b>|([^\s<]))\s*[-–:]\s*\S+/.exec(line);
+        if (m) documented.add(m[1] ?? m[2]);
+      }
+
+      const missing = [];
+      for (const ch of CANONICAL_TOOLBAR_LETTERS) {
+        if (!documented.has(ch)) missing.push(ch);
+      }
+      assert.deepEqual(missing, [],
+        `B8/F73: ${lang} HZ_TOOLBAR_BTNS_TIP is missing individual button explanation(s) for: ${missing.join(', ')}`);
     }
   });
 
@@ -134,7 +141,7 @@ describe('V2-W1 defect unit contracts (SPEC §12.2: B8, B9, B12, B14)', () => {
       'B9: speed handler module must use ±0.25 step (N6).');
   });
 
-  test('B12: keys.hz_open is preserved as "" for [EXT] compatibility with no user control in options.html', t => {
+  test('B12 (F70): Options Save explicitly stores keys.hz_open === "" for [EXT] compatibility with no visible control in options.html', t => {
     const schema = requireShared(t, 'schema', 'M1-B');
     if (!schema) return;
     const defaults = toHost(schema.defaults());
@@ -142,14 +149,53 @@ describe('V2-W1 defect unit contracts (SPEC §12.2: B8, B9, B12, B14)', () => {
     const migrated = toHost(schema.migrate({ keys: {} }).data);
     assert.equal(migrated.keys.hz_open, '', 'B12: migrate() must preserve keys.hz_open === "".');
 
+    // F70: Recognize both underscore and hyphenated Options ID/name spellings.
     const optionsHtml = readFileSync(join(SRC_DIR, 'options/options.html'), 'utf8');
-    assert.doesNotMatch(optionsHtml, /\b(?:id|name)=["']keys_hz_open["']/,
-      'B12: options.html must not render a visible binding control for keys.hz_open.');
+    assert.doesNotMatch(optionsHtml, /\b(?:id|name|data-shortcut-target)=["'](?:keys[_-])?hz[_-]open["']/i,
+      'B12/F70: options.html must not render a visible binding control for keys.hz_open.');
+
+    // F70: Verify options.js Save path explicitly sets hz_open to "" in the keys payload.
+    const acorn = loadAcorn();
+    const optSource = readFileSync(join(SRC_DIR, 'options/options.js'), 'utf8');
+    const ast = acorn.parse(optSource, { ecmaVersion: 'latest', sourceType: 'script' });
+    let setsHzOpenEmpty = false;
+    const walk = node => {
+      if (!node || typeof node !== 'object' || setsHzOpenEmpty) return;
+      if (Array.isArray(node)) {
+        for (const c of node) walk(c);
+        return;
+      }
+      if (node.type === 'AssignmentExpression' && node.operator === '=' &&
+          node.left.type === 'MemberExpression' && !node.left.computed &&
+          node.left.property.type === 'Identifier' && node.left.property.name === 'hz_open' &&
+          node.right.type === 'Literal' && node.right.value === '') {
+        setsHzOpenEmpty = true;
+        return;
+      }
+      if (node.type === 'Property' && !node.computed &&
+          ((node.key.type === 'Identifier' && node.key.name === 'hz_open') ||
+           (node.key.type === 'Literal' && node.key.value === 'hz_open')) &&
+          node.value.type === 'Literal' && node.value.value === '') {
+        setsHzOpenEmpty = true;
+        return;
+      }
+      for (const [k, v] of Object.entries(node)) {
+        if (k === 'type' || k === 'start' || k === 'end') continue;
+        if (v && typeof v === 'object') walk(v);
+      }
+    };
+    walk(ast);
+    assert.equal(setsHzOpenEmpty, true,
+      'B12/F70: options.js Save path must explicitly write keys.hz_open = "" so [EXT] compatibility survives Save.');
   });
 
-  test('B14: no stale r/imagus links remain outside src/data/sieve.json and Options links to the BAIM repository', {
-    todo: 'B14: awaiting V2-W1-D removal of r/imagus links and BAIM repo link',
-  }, () => {
+  test('B14 (F78): no stale r/imagus links remain outside src/data/sieve.json and Options links to the BAIM repository', () => {
+    const redditImagusRe = /(?:reddit\.com\/r\/imagus(?![\w-])|(?<![\w/])\/?r\/imagus(?![\w-]))/i;
+    // F78: Match Reddit links and standalone r/imagus references without falsely flagging github.com/hababr/Imagus-Reborn.
+    assert.equal(redditImagusRe.test('https://www.reddit.com/r/imagus'), true);
+    assert.equal(redditImagusRe.test('visit r/imagus for help'), true);
+    assert.equal(redditImagusRe.test('https://github.com/hababr/Imagus-Reborn'), false);
+
     const dirs = ['options', '_locales', 'common', 'content', 'background'].map(d => join(SRC_DIR, d));
     const files = dirs.flatMap(d => walkFiles(d));
     const readme = join(REPO_ROOT, 'README.md');
@@ -158,7 +204,7 @@ describe('V2-W1 defect unit contracts (SPEC §12.2: B8, B9, B12, B14)', () => {
     const hits = [];
     for (const file of files) {
       const text = readFileSync(file, 'utf8');
-      if (/r\/imagus\b/i.test(text)) {
+      if (redditImagusRe.test(text)) {
         hits.push(relative(REPO_ROOT, file));
       }
     }

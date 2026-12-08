@@ -702,16 +702,36 @@ export function createExtensionFetch(externalFetchHandler, callsLog, overrides =
   };
 }
 
+const savedGlobalsByTest = new WeakMap();
+
 export async function bootBackground(t, options = {}) {
   ensureInstanceLoader();
   const instId = `inst-${nextInstId++}`;
 
-  const origBrowser = globalThis.browser;
-  const origFetch = globalThis.fetch;
-  const origBaim = globalThis.BAIM;
-  const origWarn = console.warn;
-  const origError = console.error;
-  const origInfo = console.info;
+  // Capture the true process globals ONCE per test context so calling bootBackground(t)
+  // multiple times in one test restores the real originals instead of an earlier mock (F75).
+  if (!savedGlobalsByTest.has(t)) {
+    const orig = {
+      browser: globalThis.browser,
+      fetch: globalThis.fetch,
+      BAIM: globalThis.BAIM,
+      warn: console.warn,
+      error: console.error,
+      info: console.info,
+    };
+    savedGlobalsByTest.set(t, orig);
+    t.after(() => {
+      if (orig.browser === undefined) delete globalThis.browser;
+      else globalThis.browser = orig.browser;
+      globalThis.fetch = orig.fetch;
+      if (orig.BAIM === undefined) delete globalThis.BAIM;
+      else globalThis.BAIM = orig.BAIM;
+      console.warn = orig.warn;
+      console.error = orig.error;
+      console.info = orig.info;
+      savedGlobalsByTest.delete(t);
+    });
+  }
 
   const fake = createFakeBrowser(options);
   let externalFetch = options.fetchHandler || null;
@@ -737,17 +757,6 @@ export async function bootBackground(t, options = {}) {
   }
 
   const BAIM = installSharedGlobals();
-
-  t.after(() => {
-    if (origBrowser === undefined) delete globalThis.browser;
-    else globalThis.browser = origBrowser;
-    globalThis.fetch = origFetch;
-    if (origBaim === undefined) delete globalThis.BAIM;
-    else globalThis.BAIM = origBaim;
-    console.warn = origWarn;
-    console.error = origError;
-    console.info = origInfo;
-  });
 
   const mainUrl = `${pathToFileURL(join(SRC_DIR, 'background/main.mjs')).href}?baim_inst=${instId}`;
   const mainMod = await import(mainUrl);

@@ -57,6 +57,92 @@ function defaultSeedStorage() {
   };
 }
 
+function installTimeoutSpy(t) {
+  const origSetTimeout = globalThis.setTimeout;
+  const origClearTimeout = globalThis.clearTimeout;
+  const origAbortTimeout = AbortSignal.timeout;
+  const recorded = [];
+  const pendingHandles = new Set();
+
+  globalThis.setTimeout = function spiedSetTimeout(fn, ms = 0, ...args) {
+    const handle = origSetTimeout(() => {
+      pendingHandles.delete(handle);
+      fn(...args);
+    }, ms);
+    if (Number(ms) >= 5_000) {
+      handle.unref?.();
+      pendingHandles.add(handle);
+      recorded.push({
+        source: 'setTimeout',
+        ms: Number(ms),
+        fire() {
+          pendingHandles.delete(handle);
+          origClearTimeout(handle);
+          fn(...args);
+        },
+      });
+    }
+    return handle;
+  };
+  globalThis.clearTimeout = function spiedClearTimeout(handle) {
+    pendingHandles.delete(handle);
+    return origClearTimeout(handle);
+  };
+  AbortSignal.timeout = function spiedAbortTimeout(ms) {
+    const ctrl = new AbortController();
+    const handle = origSetTimeout(() => {
+      pendingHandles.delete(handle);
+      ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+    }, ms);
+    handle.unref?.();
+    pendingHandles.add(handle);
+    recorded.push({
+      source: 'AbortSignal.timeout',
+      ms: Number(ms),
+      fire() {
+        pendingHandles.delete(handle);
+        origClearTimeout(handle);
+        ctrl.abort(new DOMException('The operation timed out.', 'TimeoutError'));
+      },
+    });
+    return ctrl.signal;
+  };
+
+  t.after(() => {
+    for (const h of pendingHandles) origClearTimeout(h);
+    pendingHandles.clear();
+    globalThis.setTimeout = origSetTimeout;
+    globalThis.clearTimeout = origClearTimeout;
+    AbortSignal.timeout = origAbortTimeout;
+  });
+
+  return recorded;
+}
+
+describe('T-U15: fake-browser harness isolation (F75)', () => {
+  test('F75: calling bootBackground twice on one test context restores true process globals on teardown', async t => {
+    const preBrowser = globalThis.browser;
+    const preFetch = globalThis.fetch;
+    const preBaim = globalThis.BAIM;
+    const preWarn = console.warn;
+    const preError = console.error;
+    const preInfo = console.info;
+
+    await t.test('inner double boot', async st => {
+      await bootBackground(st, { initialStorage: defaultSeedStorage() });
+      await bootBackground(st, { initialStorage: defaultSeedStorage() });
+      assert.notEqual(globalThis.fetch, preFetch);
+    });
+
+    assert.equal(globalThis.browser, preBrowser, 'F75: globalThis.browser must be restored.');
+    assert.equal(globalThis.fetch, preFetch, 'F75: globalThis.fetch must be restored.');
+    assert.equal(globalThis.BAIM, preBaim, 'F75: globalThis.BAIM must be restored.');
+    assert.equal(console.warn, preWarn, 'F75: console.warn must be restored.');
+    assert.equal(console.error, preError, 'F75: console.error must be restored.');
+    assert.equal(console.info, preInfo, 'F75: console.info must be restored.');
+  });
+});
+
 describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, open (SPEC §2.4, §4, Q2)', () => {
   test('registers all SPEC §2.4 top-level listeners synchronously and gates requests on ready', async t => {
     const bg = await bootBackground(t, { waitReady: false, initialStorage: defaultSeedStorage() });
@@ -189,9 +275,7 @@ describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, op
     assert.deepEqual(bg.calls.historyAdd, ['https://cdn.example.test/1.png']);
   });
 
-  test('Q4 (post-M1 #10): history_add in a private tab replies { error: "incognito" } rather than "no_permission"', {
-    todo: 'Q4: history_add in private tab still returns no_permission (post-M1 issue 10); awaiting V2-W1-A fix',
-  }, async t => {
+  test('Q4 (post-M1 #10): history_add in a private tab replies { error: "incognito" } rather than "no_permission"', async t => {
     const bg = await bootBackground(t, {
       initialStorage: defaultSeedStorage(),
       tabs: [
@@ -210,9 +294,7 @@ describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, op
     assert.equal(bg.calls.historyAdd.length, 0, 'Private tab must never call history.addUrl.');
   });
 
-  test('B1: open preserves container cookieStoreId and private state across normal, background, popup, and fallback paths', {
-    todo: 'B1: awaiting V2-W1-A openUrl context propagation and open_failed notification',
-  }, async t => {
+  test('B1: open preserves container cookieStoreId and private state across normal, background, popup, retry fallbacks, and final failure (F72)', async t => {
     const bg = await bootBackground(t, {
       initialStorage: defaultSeedStorage(),
       windows: [
@@ -225,38 +307,141 @@ describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, op
       ],
     });
 
-    // Container tab: active tab, background tab, and popup window must all preserve cookieStoreId.
-    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/a.png', active: true }, bg.contentSender(10, 0));
-    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/b.png', active: false }, bg.contentSender(10, 0));
-    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/c.png', inWindow: true }, bg.contentSender(10, 0));
+    const isPrivateTabCall = c => c.windowId === 2 || c.cookieStoreId === 'firefox-private';
+    const isPrivateWinCall = c => c.incognito === true || c.cookieStoreId === 'firefox-private';
+
+    // 1. Container tab: active tab, background tab, and popup window all preserve cookieStoreId.
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/c-active.png', active: true }, bg.contentSender(10, 0));
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/c-bg.png', active: false }, bg.contentSender(10, 0));
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/c-popup.png', inWindow: true }, bg.contentSender(10, 0));
     await new Promise(r => setTimeout(r, 30));
 
-    assert(bg.calls.tabsCreate.length >= 2, 'Container active & background open should call tabs.create.');
+    assert.equal(bg.calls.tabsCreate.length, 2, 'Container active & background open should call tabs.create twice.');
+    assert.equal(bg.calls.tabsCreate[0].cookieStoreId, 'firefox-container-3');
+    assert.equal(bg.calls.tabsCreate[0].active, true);
+    assert.equal(bg.calls.tabsCreate[1].cookieStoreId, 'firefox-container-3');
+    assert.equal(bg.calls.tabsCreate[1].active, false);
+    assert.equal(bg.calls.windowsCreate.length, 1, 'Container popup open should call windows.create.');
+    assert.equal(bg.calls.windowsCreate[0].cookieStoreId, 'firefox-container-3');
+
+    // 2. Private tab: active tab, background tab, and popup window stay private (F72).
+    bg.calls.tabsCreate.length = 0;
+    bg.calls.windowsCreate.length = 0;
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/p-active.png', active: true }, bg.contentSender(20, 0));
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/p-bg.png', active: false }, bg.contentSender(20, 0));
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/p-popup.png', inWindow: true }, bg.contentSender(20, 0));
+    await new Promise(r => setTimeout(r, 30));
+
+    assert.equal(bg.calls.tabsCreate.length, 2, 'Private active & background open should call tabs.create twice.');
+    for (const c of bg.calls.tabsCreate) {
+      assert(isPrivateTabCall(c), `B1/F72: Private tabs.create lost private context: ${JSON.stringify(c)}`);
+    }
+    assert.equal(bg.calls.tabsCreate[0].active, true);
+    assert.equal(bg.calls.tabsCreate[1].active, false);
+    assert.equal(bg.calls.windowsCreate.length, 1);
+    assert.equal(bg.calls.windowsCreate[0].incognito, true,
+      `B1/F72: Private windows.create lost incognito: ${JSON.stringify(bg.calls.windowsCreate[0])}`);
+
+    // 3. Container tab fallback retry: 1st tabs.create fails, 2nd succeeds — BOTH attempts must carry cookieStoreId (F72).
+    bg.calls.tabsCreate.length = 0;
+    bg.calls.windowsCreate.length = 0;
+    let cTabAttempts = 0;
+    bg.setTabsCreateHook(() => {
+      cTabAttempts++;
+      if (cTabAttempts === 1) throw new Error('simulated first tab create failure');
+      return undefined; // fall through to default success
+    });
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/c-tab-retry.png', active: true }, bg.contentSender(10, 0));
+    await new Promise(r => setTimeout(r, 30));
+    assert(bg.calls.tabsCreate.length >= 2, `B1/F72: Expected retry on container tab create, saw ${bg.calls.tabsCreate.length}`);
     for (const c of bg.calls.tabsCreate) {
       assert.equal(c.cookieStoreId, 'firefox-container-3',
-        `B1: tabs.create from container lost cookieStoreId: ${JSON.stringify(c)}`);
+        `B1/F72: Container tab attempt/retry lost cookieStoreId: ${JSON.stringify(c)}`);
     }
-    assert(bg.calls.windowsCreate.length >= 1, 'Container popup open should call windows.create.');
-    assert.equal(bg.calls.windowsCreate[0].cookieStoreId, 'firefox-container-3',
-      `B1: windows.create from container lost cookieStoreId: ${JSON.stringify(bg.calls.windowsCreate[0])}`);
+    bg.setTabsCreateHook(null);
 
-    // Private tab: popup window must stay incognito: true.
+    // 4. Container popup fallback retry: 1st windows.create fails, retry (window or tab) MUST carry cookieStoreId (F72).
+    bg.calls.tabsCreate.length = 0;
     bg.calls.windowsCreate.length = 0;
-    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/p.png', inWindow: true }, bg.contentSender(20, 0));
+    let cWinAttempts = 0;
+    bg.setWindowsCreateHook(() => {
+      cWinAttempts++;
+      if (cWinAttempts === 1) throw new Error('simulated first popup create failure');
+      return undefined;
+    });
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/c-win-retry.png', inWindow: true }, bg.contentSender(10, 0));
     await new Promise(r => setTimeout(r, 30));
-    assert(bg.calls.windowsCreate.length >= 1);
-    assert.equal(bg.calls.windowsCreate[0].incognito, true,
-      `B1: windows.create from private tab lost incognito: ${JSON.stringify(bg.calls.windowsCreate[0])}`);
+    const cPopupCalls = [...bg.calls.windowsCreate, ...bg.calls.tabsCreate];
+    assert(cPopupCalls.length >= 2, `B1/F72: Expected retry on container popup create, saw ${JSON.stringify(cPopupCalls)}`);
+    for (const c of cPopupCalls) {
+      assert.equal(c.cookieStoreId, 'firefox-container-3',
+        `B1/F72: Container popup attempt/retry lost cookieStoreId: ${JSON.stringify(c)}`);
+    }
+    bg.setWindowsCreateHook(null);
 
-    // Fallback failure must NOT open in default store and must notify originating frame with open_failed.
-    bg.calls.tabMessages.length = 0;
-    bg.setTabsCreateHook(() => { throw new Error('simulated tabs.create failure'); });
-    bg.setWindowsCreateHook(() => { throw new Error('simulated windows.create failure'); });
-    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/fail.png', active: true }, bg.contentSender(10, 4));
+    // 5. Private tab & popup fallback retries preserve private context on EVERY attempt (F72).
+    bg.calls.tabsCreate.length = 0;
+    bg.calls.windowsCreate.length = 0;
+    let pTabAttempts = 0;
+    bg.setTabsCreateHook(() => {
+      pTabAttempts++;
+      if (pTabAttempts === 1) throw new Error('simulated private tab first failure');
+      return undefined;
+    });
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/p-tab-retry.png', active: false }, bg.contentSender(20, 0));
     await new Promise(r => setTimeout(r, 30));
+    assert(bg.calls.tabsCreate.length >= 2, 'B1/F72: Expected retry on private tab create.');
+    for (const c of bg.calls.tabsCreate) {
+      assert(isPrivateTabCall(c), `B1/F72: Private tab attempt/retry lost private context: ${JSON.stringify(c)}`);
+    }
+    bg.setTabsCreateHook(null);
+
+    bg.calls.tabsCreate.length = 0;
+    bg.calls.windowsCreate.length = 0;
+    let pWinAttempts = 0;
+    bg.setWindowsCreateHook(() => {
+      pWinAttempts++;
+      if (pWinAttempts === 1) throw new Error('simulated private popup first failure');
+      return undefined;
+    });
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/p-win-retry.png', inWindow: true }, bg.contentSender(20, 0));
+    await new Promise(r => setTimeout(r, 30));
+    assert(bg.calls.windowsCreate.length + bg.calls.tabsCreate.length >= 2,
+      'B1/F72: Expected retry on private popup create.');
+    for (const c of bg.calls.windowsCreate) {
+      assert(isPrivateWinCall(c), `B1/F72: Private popup windows.create lost incognito: ${JSON.stringify(c)}`);
+    }
+    for (const c of bg.calls.tabsCreate) {
+      assert(isPrivateTabCall(c), `B1/F72: Private popup fallback tabs.create lost private window/store: ${JSON.stringify(c)}`);
+    }
+    bg.setWindowsCreateHook(null);
+
+    // 6. Double failure in container & private must keep context on ALL attempts and send open_failed to originating frame.
+    bg.calls.tabsCreate.length = 0;
+    bg.calls.windowsCreate.length = 0;
+    bg.calls.tabMessages.length = 0;
+    bg.setTabsCreateHook(() => { throw new Error('simulated persistent tabs.create failure'); });
+    bg.setWindowsCreateHook(() => { throw new Error('simulated persistent windows.create failure'); });
+
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/fail-c.png', active: true }, bg.contentSender(10, 4));
+    bg.sendMessage({ cmd: 'open', url: 'https://cdn.example.test/fail-p.png', inWindow: true }, bg.contentSender(20, 5));
+    await new Promise(r => setTimeout(r, 40));
+
+    assert(bg.calls.tabsCreate.length >= 2, 'B1/F72: Container double failure must attempt retry before failing.');
+    for (const c of bg.calls.tabsCreate.filter(x => x.url?.includes('fail-c.png'))) {
+      assert.equal(c.cookieStoreId, 'firefox-container-3',
+        `B1/F72: Container double-failure call lost cookieStoreId: ${JSON.stringify(c)}`);
+    }
+    for (const c of bg.calls.windowsCreate.filter(x => x.url?.includes('fail-p.png'))) {
+      assert(isPrivateWinCall(c), `B1/F72: Private double-failure call lost incognito: ${JSON.stringify(c)}`);
+    }
     assert(
       bg.calls.tabMessages.some(m => m.tabId === 10 && m.opts?.frameId === 4 && m.msg?.cmd === 'open_failed'),
-      `B1: Final open failure must send open_failed to originating frame, saw ${JSON.stringify(bg.calls.tabMessages)}`,
+      `B1: Container final open failure must send open_failed to originating frame, saw ${JSON.stringify(bg.calls.tabMessages)}`,
+    );
+    assert(
+      bg.calls.tabMessages.some(m => m.tabId === 20 && m.opts?.frameId === 5 && m.msg?.cmd === 'open_failed'),
+      `B1: Private final open failure must send open_failed to originating frame, saw ${JSON.stringify(bg.calls.tabMessages)}`,
     );
   });
 
@@ -586,13 +771,23 @@ describe('T-U15: background/sieve.mjs preview, apply, undo, C1 update, B3, B11 (
     assert.equal(staleResolve?.error, 'stale_sieve', `B3: Stale resolve must return stale_sieve, got ${JSON.stringify(staleResolve)}`);
   });
 
-  test('B11: bundled hygiene patches apply on C1 update even after a newer C2 file import unless user edited the rule', {
-    todo: 'B11: awaiting V2-W1-C bundled hygiene patch merge after newer file import',
-  }, async t => {
+  test('B11: bundled hygiene patches apply on C1 update even after a newer C2 file import unless user edited the rule', async t => {
     const bundledSieve = JSON.parse(readFileSync(join(SRC_DIR, 'data/sieve.json'), 'utf8'));
     const bundledMeta = JSON.parse(readFileSync(join(SRC_DIR, 'data/sieve-meta.json'), 'utf8'));
     assert(bundledSieve.VK, 'Bundled sieve must contain VK rule for B11 test.');
-    const unpatchedVk = { ...bundledSieve.VK, link: '^vk\\.com/(?:photo|wall)(.+)+$' };
+    const vkPatches = (bundledMeta.patches || []).filter(p => p.rule === 'VK');
+    assert(vkPatches.length > 0, 'B11: sieve-meta.json must include VK hygiene patch descriptors.');
+
+    // Reconstruct the real upstream unpatched VK rule by reversing the VK hygiene patches.
+    const unpatchedVk = structuredClone(bundledSieve.VK);
+    for (const p of [...vkPatches].reverse()) {
+      if (p.kind === 'replaceAll') {
+        unpatchedVk[p.field] = unpatchedVk[p.field].replaceAll(p.replace, p.find);
+      } else if (p.kind === 'replace') {
+        unpatchedVk[p.field] = unpatchedVk[p.field].replace(p.replace, p.find);
+      }
+    }
+    assert.notDeepEqual(unpatchedVk, bundledSieve.VK, 'Unpatched VK fixture must differ from patched bundled VK.');
 
     // Simulate a newer C2 file import that has unpatched VK plus an extra newer rule.
     const importedSieve = {
@@ -622,11 +817,23 @@ describe('T-U15: background/sieve.mjs preview, apply, undo, C1 update, B3, B11 (
     bg.browser.runtime.onInstalled.emit({ reason: 'update', previousVersion: '0.1.0' });
     await new Promise(r => setTimeout(r, 80));
 
-    const got = await bg.sendMessage({ cmd: 'prefs_get', keys: ['sieve'] }, bg.optionsSender);
+    const got = await bg.sendMessage({ cmd: 'prefs_get', keys: ['sieve', 'sieveBase', 'sieveMeta', 'sieveBackup'] }, bg.optionsSender);
     assert.deepEqual(got.sieve.VK, bundledSieve.VK,
       'B11: C1 update must apply bundled hygiene patch to unpatched VK even when local sieveMeta.date is newer.');
+    assert.deepEqual(got.sieveBase.VK, bundledSieve.VK,
+      'B11/F66: C1 hygiene update must also update sieveBase.VK baseline.');
     assert.deepEqual(got.sieve.NEWER_FILE_RULE, importedSieve.NEWER_FILE_RULE,
       'B11: C1 update must not downgrade or remove other rules from the newer file import.');
+    assert.equal(got.sieveMeta.date, '2099-01-15',
+      'B11: Hygiene-only C1 update must preserve newer imported sieveMeta.date.');
+    assert(got.sieveBackup?.sieve, 'B11: Hygiene-only C1 update must write sieveBackup for Undo.');
+
+    // Repeat C1 update must be a no-op (0 storage writes).
+    const setsBeforeRepeat = bg.calls.storageSet.length;
+    bg.browser.runtime.onInstalled.emit({ reason: 'update', previousVersion: '0.1.0' });
+    await new Promise(r => setTimeout(r, 60));
+    assert.equal(bg.calls.storageSet.length, setsBeforeRepeat,
+      'B11/F66: Second C1 update after hygiene patch must be idempotent (0 writes).');
 
     // When the user explicitly edited VK locally, C1 must preserve the user edit.
     const userEditedVk = { ...unpatchedVk, note: 'user custom VK edit' };
@@ -880,12 +1087,19 @@ describe('T-U15: background/resolve.mjs normal fetch caps (8 MiB, 20s) and priva
     assert.equal(bg.calls.fetches.filter(f => !f.url.startsWith(EXT_ORIGIN)).length, 0,
       'Container tab resolve must not fetch directly in background when in-page succeeds.');
 
-    // 3. Normal tab fetches in background with AbortSignal (20s timeout) and surfaces AbortError cleanly.
-    let sawSignal = false;
-    bg.setFetchHandler(async (url, init) => {
-      sawSignal = Boolean(init?.signal);
-      throw new DOMException('The operation was aborted.', 'AbortError');
-    });
+    // 3. Normal tab fetches in background with exact 20,000 ms timeout and aborts an abort-aware fetch (F68).
+    const timers = installTimeoutSpy(t);
+    let signalAborted = false;
+    bg.setFetchHandler((url, init) => new Promise((_resolve, reject) => {
+      assert(init?.signal instanceof AbortSignal, 'Background resolve fetch must attach an AbortSignal.');
+      init.signal.addEventListener('abort', () => {
+        signalAborted = true;
+        reject(init.signal.reason ?? new DOMException('The operation was aborted.', 'AbortError'));
+      }, { once: true });
+      const entry = timers.find(tm => tm.ms === 20_000);
+      assert(entry, `F68: Resolve must schedule an exact 20,000 ms timeout, recorded timers: ${JSON.stringify(timers.map(x => ({ source: x.source, ms: x.ms })))}`);
+      queueMicrotask(() => entry.fire());
+    }));
     const aborted = await bg.sendMessage({
       cmd: 'resolve',
       url: 'https://example.test/post/timeout',
@@ -893,7 +1107,7 @@ describe('T-U15: background/resolve.mjs normal fetch caps (8 MiB, 20s) and priva
       params: { rule: { id: ruleId } },
       sieveRev: hello.sieveRev,
     }, bg.contentSender(1, 0));
-    assert.equal(sawSignal, true, 'Background resolve fetch must attach an AbortSignal (20s timeout).');
+    assert.equal(signalAborted, true, 'F68: 20,000 ms timer must actually abort the fetch AbortSignal.');
     assert(aborted?.error, `Timed-out resolve must return an error, got ${JSON.stringify(aborted)}`);
 
     // 4. Streaming resolve body > 8 MiB cancels body and errors.
