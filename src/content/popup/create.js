@@ -277,7 +277,7 @@
 
             // create popup toolbar
             const LEGACY_DEFAULT_TOOLBAR = "XSOCTIG#RP";
-            const DEFAULT_TOOLBAR = "X+-FHVLR?SOCTIG#PZ";
+            const DEFAULT_TOOLBAR = "X+-FHVLR?UKSOCTIG#BPZ";
             const makeBtn = (action, title, text, extraAttrs, nodes) => {
                 const ariaLabel = title.split("\n")[0].trim() || title;
                 const def = {
@@ -310,6 +310,12 @@
                     "aria-expanded": "false",
                     "aria-controls": "imagus-info",
                 }),
+                "U": makeBtn("videoLoop", runtime.i18n._("TOOLBAR_LOOP"), "⟳", {
+                    "aria-pressed": "false",
+                }),
+                "K": makeBtn("pip", runtime.i18n._("TOOLBAR_PIP"), "⧉", {
+                    "aria-pressed": "false",
+                }),
                 "S": makeBtn("hz_save", runtime.i18n._("SAVE"), "S"),
                 "O": makeBtn("openTab", runtime.i18n._("OPEN_IN_NEW_TAB"), "O"),
                 "C": makeBtn("hz_copy", runtime.i18n._("COPY_URL"), "C"),
@@ -324,16 +330,27 @@
             const rawBtns = typeof runtime.cfg.current.hz.toolbarButtons === "string"
                 ? runtime.cfg.current.hz.toolbarButtons
                 : DEFAULT_TOOLBAR;
-            const effectiveBtns = rawBtns.toUpperCase() === LEGACY_DEFAULT_TOOLBAR
+            const upperBtns = rawBtns.toUpperCase();
+            const effectiveBtns = upperBtns === LEGACY_DEFAULT_TOOLBAR
                 ? DEFAULT_TOOLBAR
-                : rawBtns.toUpperCase();
-            const btns = effectiveBtns.split("").map(b => BUTTONS[b] || null).filter(Boolean);
+                : upperBtns;
+            const pipSupported = Boolean(runtime.video?.isPipSupported?.());
+            const seen = new Set();
+            const btns = [];
+            for (const ch of effectiveBtns) {
+                if (seen.has(ch)) continue;
+                seen.add(ch);
+                if (ch === "K" && !pipSupported) continue;
+                const def = BUTTONS[ch];
+                if (def) btns.push(def);
+            }
             runtime.dom.buildNodes(PVI.DIV, [{
                 tag: "div",
                 attrs: { id: "imagus-toolbar", "data-mode": runtime.cfg.current.hz.toolbar },
                 nodes: btns,
             }]);
             PVI.TBAR = PVI.DIV.querySelector("#imagus-toolbar");
+            runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             runtime.lifecycle.listen(PVI.TBAR, "click", PVI.tbarClick);
             runtime.lifecycle.listen(PVI.TBAR, "mousedown", PVI.tbarClick);
 
