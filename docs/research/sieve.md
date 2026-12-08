@@ -32,7 +32,7 @@
 
 ## Corpus & File Inventory
 
-All counts below were generated directly by `node docs/research/sieve-tools/analyze-forks.mjs` against the canonical files in the repository and `/home/benio/Desktop/Baim/other/`.
+All counts below were generated directly by `node docs/research/sieve-tools/analyze-forks.mjs` against the canonical files in the repository and `other/` in the main checkout.
 
 | Label | Canonical Path | Snapshot Era / Source | Format | Bytes (UTF-8) | Total Keys | Active Rules | `off: 1` | Date Metadata |
 |---|---|---|---|---:|---:|---:|---:|---|

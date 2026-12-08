@@ -1,6 +1,6 @@
 # Imagus Reborn MD 2026.12.02.1 (Firefox) Research & BAIM Porting Plan
 
-> **Provenance note:** `/home/benio/Desktop/Baim/other/` is not mounted inside the worktree sandbox; this audit verified against the exact upstream tags `Sucotasch/Imagus-Mass-Download-Mod` `v2026.12.02.1` (`b0fcde0`; `HEAD` `1dc5235` only edits `README.md`) and `hababr/Imagus-Reborn` `v2026.11.29` (`ccc8dae`, verified byte-identical to `src/` apart from `manifest_firefox.json` → `manifest.json` and `bg_wrapper.js` removal), plus the repo's `README.md`, `knowledge.md`, `Docs/FIREFOX_OVERLAY.md`, git history, and GitHub issues #1–#20. All `file:line` citations below refer to `src-mv3-overlay-firefox/` unless prefixed with `src/` (BAIM's Reborn 2026.11.29 baseline).
+> **Provenance note:** `other/` in the main checkout is not mounted inside the worktree sandbox; this audit verified against the exact upstream tags `Sucotasch/Imagus-Mass-Download-Mod` `v2026.12.02.1` (`b0fcde0`; `HEAD` `1dc5235` only edits `README.md`) and `hababr/Imagus-Reborn` `v2026.11.29` (`ccc8dae`, verified byte-identical to `src/` apart from `manifest_firefox.json` → `manifest.json` and `bg_wrapper.js` removal), plus the repo's `README.md`, `knowledge.md`, `Docs/FIREFOX_OVERLAY.md`, git history, and GitHub issues #1–#20. All `file:line` citations below refer to `src-mv3-overlay-firefox/` unless prefixed with `src/` (BAIM's Reborn 2026.11.29 baseline).
 
 ## Summary
 

@@ -2,7 +2,7 @@
 
 **Scope:** Verbatim Firefox MV3 baseline in `src/` (Imagus Reborn `2026.11.29`, Gecko ID `{7653b5cb-d76d-442f-a98f-f3c83a118cf4}`, `strict_min_version: 136.0`), target runtime **Firefox 161** (`/usr/bin/firefox`).
 **Evidence sources:** Static inspection of every source file in `src/`, live execution of `scripts/check.mjs`, `scripts/lint.mjs`, and Acorn/AST harness tests against all 675 rules in `src/data/sieve.json`, Firefox Gecko source (`ExtensionUserScriptsContent.sys.mjs`, `ExtensionContent.sys.mjs`), MDN WebExtensions docs, `github.com/hababr/Imagus-Reborn` commits/issues/PRs (fetched 2026-12-06), and AMO v5 ratings API for `imagus-reborn` (all 22 reviews as of 2026-12-06).
-*(Note: Local `/home/benio/Desktop/Baim/other/*` directories are not exposed inside the worker sandbox mount; git history and Chrome manifest diffs were fetched directly from `github.com/hababr/Imagus-Reborn`, and original Imagus `0.9.8.74` comparisons reflect the public MV2 architecture.)*
+*(Note: Local `other/*` directories of the main checkout are not exposed inside the worker sandbox mount; git history and Chrome manifest diffs were fetched directly from `github.com/hababr/Imagus-Reborn`, and original Imagus `0.9.8.74` comparisons reflect the public MV2 architecture.)*
 
 ---
 

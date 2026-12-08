@@ -94,7 +94,7 @@ console.log(ok ? "updates.json OK" : "updates.json MISMATCH", u, hash); process.
 | 1 | The wave exit is reached on `main`: every row of the wave is green and no P0/P1 finding is open | Coordinator, verifier |
 | 2 | Version bump: `src/manifest.json` `version` (Core) and `package.json` `version` (Test), same number, one commit | Core, Test |
 | 3 | `CHANGELOG.md`: a section for the version with the B/N/MD/R IDs, in the existing style | UI |
-| 4 | Gates on the release head: `npm run -s check && npm run -s lint && npm run -s test:unit && npm run -s test:e2e`, then the same E2E run with `BAIM_FIREFOX=/home/benio/Desktop/Baim/other/firefox-esr-140/firefox/firefox`. One Firefox at a time | Test |
+| 4 | Gates on the release head: `npm run -s check && npm run -s lint && npm run -s test:unit && npm run -s test:e2e`, then the same E2E run with `BAIM_FIREFOX=<path to the Firefox 140 ESR binary>` (in the main checkout: `other/firefox-esr-140/firefox/firefox`). One Firefox at a time | Test |
 | 5 | `npm run -s build` → `dist/baim-<version>.xpi`, then `npm run -s test:release` on it (Q3: file list without `background/sieve-remote.mjs` and dotfiles, manifest `update_url`, from R3 on the SPEC §11.1 permissions, `common/LICENSE.txt` equal to `LICENSE`, upgrade from a 0.1.0 profile) | Test |
 | 6 | The rows of `docs/MANUAL-TEST.md` that need a human, on Firefox 161 and 140 ESR | Test, with the user |
 | 7 | Sign (§4.1) | User |
