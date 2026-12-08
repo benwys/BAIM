@@ -264,7 +264,12 @@
         if (!registered.has(name)) register(name, handler);
     }
     for (const [name, mode] of Object.entries(zoomModeBindings)) {
-        register(name, whenReady(({ event }) => zoomMode(mode, event)));
+        register(name, whenReady(({ event }) => {
+            if (!PVI.fullZm && mode !== modes.ZOOMLOCK && runtime.cfg.current.hz.zoomInHover) {
+                return runtime.zoom.resizeHoverFit(mode);
+            }
+            return zoomMode(mode, event);
+        }));
     }
 
     // These shortcuts belong to the default bindings and move out of the way after a rebind.

@@ -578,8 +578,12 @@
                         [w, h] = [h, w];
                         shift = (w - h) / 2;
                     }
-                    x = (w - PVI.DBOX["wpb"] > runtime.state.winW ? -((PVI.x * (w - runtime.state.winW + 80)) / runtime.state.winW) + 40 : (runtime.state.winW - w) / 2) + shift - PVI.DBOX["ml"];
-                    y = (h - PVI.DBOX["hpb"] > runtime.state.winH ? -((PVI.y * (h - runtime.state.winH + 80)) / runtime.state.winH) + 40 : (runtime.state.winH - h) / 2) - shift - PVI.DBOX["mt"] + (PVI.getCapHeight() / 2);
+                    const { winW, winH } = runtime.state;
+                    const anchor = PVI.fzPlacementPoint;
+                    const left = anchor ? Math.max(0, Math.min(winW - w, anchor.x - w / 2)) : (winW - w) / 2;
+                    const top = anchor ? Math.max(0, Math.min(winH - h, anchor.y - h / 2)) : (winH - h) / 2;
+                    x = (w - PVI.DBOX["wpb"] > winW ? 40 - PVI.x * (w - winW + 80) / winW : left) + shift - PVI.DBOX["ml"];
+                    y = (h - PVI.DBOX["hpb"] > winH ? 40 - PVI.y * (h - winH + 80) / winH : top) - shift - PVI.DBOX["mt"] + PVI.getCapHeight() / 2;
                 }
                 if (e[2] !== undefined) {
                     w = Math.floor(e[2]);

@@ -30,6 +30,32 @@
         return true;
     }
 
+    function resizeHoverFit(mode) {
+        const { RESIZE_MODE } = runtime.state;
+        const dimensions = PVI.TRG?.IMGS_SVG ? PVI.stack[PVI.IMG.src] : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
+        if (!(dimensions?.[0] > 0) || !(dimensions[1] > 0)) return false;
+        const [width, height] = dimensions;
+        const rotated = PVI.DIV.curdeg % 180 !== 0;
+        runtime.geometry.viewportDimensions();
+        const { winW, winH } = runtime.state;
+        const box = PVI.DBOX;
+        const fitWidth = (winW - box.wpb - box.wm) / (rotated ? height : width);
+        const fitHeight = (winH - box.hpb - box.hm - PVI.getCapHeight()) / (rotated ? width : height);
+        const scales = {
+            [RESIZE_MODE.ORIG]: 1,
+            [RESIZE_MODE.FIT]: Math.min(1, fitWidth, fitHeight),
+            [RESIZE_MODE.FITBOTH]: Math.min(fitWidth, fitHeight),
+            [RESIZE_MODE.FITW]: fitWidth,
+            [RESIZE_MODE.FITH]: fitHeight,
+        };
+        const scale = scales[mode];
+        if (!(scale > 0)) return false;
+        hoverWidth = width * scale;
+        runtime.show.transitionOnce();
+        PVI.show();
+        return true;
+    }
+
     var flip = function (el, ori) {
         if (!el.scale) el.scale = { h: 1, v: 1 };
         el.scale[ori ? "h" : "v"] *= -1;
@@ -75,7 +101,7 @@
         }
     }
 
-    Object.assign(runtime.zoom, { flip, rotate, updatePixelated, hoverSize, clearHoverSize });
+    Object.assign(runtime.zoom, { flip, rotate, updatePixelated, hoverSize, clearHoverSize, resizeHoverFit });
 
     Object.assign(PVI, {
         hiResToggle: function(e) {
@@ -110,6 +136,11 @@
 
         fzEnable: function (e, mode) {
             if (!e && PVI.fullZm) return;
+            const entering = !PVI.fullZm;
+            if (entering) {
+                PVI.fzPlacementPoint = runtime.cfg.current.hz.fzPlacement === "cursor" &&
+                    Number.isFinite(PVI.x) && Number.isFinite(PVI.y) ? { x: PVI.x, y: PVI.y } : null;
+            }
             runtime.gallery?.captureReturnFocus?.();
             runtime.lifecycle.unlisten(win, "mouseover", PVI.m_over, true);
             runtime.lifecycle.unlisten(doc, "wheel", PVI.onPageScroll, true);
@@ -127,7 +158,7 @@
                     mode = runtime.cfg.current.hz.resizeMode;
                 }
                 PVI.resizeMode = mode || runtime.cfg.current.hz.resizeModeType || runtime.state.RESIZE_MODE.ORIG;
-                if (PVI.fullZm !== 2) {
+                if (PVI.fullZm !== 2 || entering) {
                     PVI.resize(PVI.resizeMode || false);
                 } else {
                     PVI.resize(PVI.resizeMode || false, [0, 0]);
@@ -148,6 +179,7 @@
             const shouldRestore = runtime.gallery?.shouldRestoreFocus?.();
             const { listen, unlisten, fullZoomClick } = runtime.lifecycle;
             PVI.fullZm = false;
+            PVI.fzPlacementPoint = null;
             runtime.state.mdownstart = null;
             PVI.DIV.classList.remove("fz", "fz1", "fz2", "dragging");
             PVI.DIV.style.transition = runtime.show.isReducedMotion?.() ? "" : PVI.anim.css;
