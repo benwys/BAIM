@@ -15,6 +15,7 @@
     }
 
     var releaseFreeze = function (e) {
+        if (e.isTrusted !== true) return;
         if (typeof PVI.freeze === "number") {
             PVI.freeze = !runtime.cfg.current.hz.deactivate;
             return;

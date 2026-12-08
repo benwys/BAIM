@@ -347,7 +347,7 @@
     Object.assign(PVI, {
         key_action(event) {
             const cfg = runtime.cfg.current;
-            if (!cfg || event.defaultPrevented || event.isComposing) return;
+            if (!cfg || event.isTrusted !== true || event.defaultPrevented || event.isComposing) return;
             if (PVI.iFrame) {
                 const editable = editableTarget(event);
                 if (PVI.state >= 0 && (!cfg.hz.scOffInInput || !editable)) {
@@ -402,6 +402,7 @@
         },
 
         keyup_freeze(event) {
+            if (event && event.isTrusted !== true) return;
             if (!event || modifier(event) === runtime.cfg.current.hz.actTrigger) {
                 PVI.freeze = !runtime.cfg.current.hz.deactivate;
                 PVI.keyup_freeze_on = false;
@@ -410,7 +411,7 @@
         },
 
         keyup_from_frame(event) {
-            if (!framePauseTrigger || physicalKey(event) !== framePauseTrigger) return;
+            if (event.isTrusted !== true || !framePauseTrigger || physicalKey(event) !== framePauseTrigger) return;
             framePauseTrigger = null;
             runtime.messaging.send({
                 cmd: "from_frame",
@@ -420,7 +421,7 @@
         },
 
         keyup_pause(event) {
-            if (!PVI.pauseIsDown || physicalKey(event) !== pauseTrigger) return;
+            if (event.isTrusted !== true || !PVI.pauseIsDown || physicalKey(event) !== pauseTrigger) return;
             const held = PVI.pauseIsDown === 2;
             PVI.pauseIsDown = 0;
             runtime.lifecycle.unlisten(win, "keyup", PVI.keyup_pause, true);

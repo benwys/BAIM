@@ -94,7 +94,19 @@ function bundledPrefsMeta() {
     return { source: "bundled", date, sha256, upstreamCommit, appliedAt: Date.now() };
 }
 
+function canWriteRuntimePrefs(partial, replace) {
+    if (replace !== false || !partial || typeof partial !== "object" || Array.isArray(partial)) return false;
+    const hz = partial.hz;
+    return Object.hasOwn(partial, "hz") && Object.keys(partial).length === 1 &&
+        hz && typeof hz === "object" && !Array.isArray(hz) &&
+        Object.keys(hz).every(key => writeRuntimeKeys.has(key));
+}
+
 async function applyPrefs(partial, sender, replace = false) {
+    if (!sender?.url?.startsWith(extensionRoot) && (!sender?.tab || !canWriteRuntimePrefs(partial, replace))) {
+        console.warn("[BAIM prefs] Rejected a preference write outside the sender's scope");
+        return { error: "forbidden" };
+    }
     if (!partial || typeof partial !== "object" || Array.isArray(partial)) return { error: "invalid_prefs" };
     const validation = schema.validate(partial, { partial: true });
     if (!validation.ok) {

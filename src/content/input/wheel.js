@@ -17,7 +17,7 @@
     Object.assign(PVI, {
         onPageScroll: function (e) {
             if (e) {
-                if (PVI.fullZm) return;
+                if (e.isTrusted !== true || PVI.fullZm) return;
                 if (!e.target.IMGS_ && e.target !== PVI.ROOT) {
                     if (PVI.lastScrollTRG && PVI.lastScrollTRG !== e.target) {
                         PVI.lastScrollTRG = false;
@@ -63,6 +63,7 @@
         wheeler: function () {},
 
         onWheel: function (e, frameControl) {
+            if (e.isTrusted !== true) return;
             if (e.clientX >= runtime.state.winW || e.clientY >= runtime.state.winH || PVI.state < 0) return;
             const fromPlayerFrame = frameControl !== undefined;
             const target = fromPlayerFrame ? e.target :
