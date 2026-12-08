@@ -8,6 +8,19 @@
     const MAX_COPY_PIXELS = 100_000_000;
     const VIDEO_SEEK_TIMEOUT_MS = 3_000;
     const FRAME_CAPTURE_TIMEOUT_MS = 5_000;
+    const MAX_HEADER_STEPS = 4096;
+    const SVG_SNIFF_BYTES = 65_536;
+    const SVG_UNIT_PX = Object.freeze({
+        px: 1,
+        in: 96,
+        cm: 96 / 2.54,
+        mm: 96 / 25.4,
+        q: 96 / 101.6,
+        pt: 96 / 72,
+        pc: 16,
+        em: 16,
+        rem: 16,
+    });
 
     let copySeq = 0;
 
@@ -26,21 +39,284 @@
         }
     }
 
-    async function readPngDimensions(blob) {
-        if (!blob || blob.size < 24 || typeof blob.slice !== "function") return null;
+    async function readSlice(blob, start, length) {
+        if (!blob || typeof blob.slice !== "function" || start < 0 || start >= blob.size || length <= 0) {
+            return null;
+        }
+        const end = Math.min(blob.size, start + length);
+        const buf = await blob.slice(start, end).arrayBuffer();
+        return new Uint8Array(buf);
+    }
+
+    function readPngDimensionsFromView(bytes, view) {
+        if (bytes.length < 24) return null;
+        if (view.getUint32(0, false) !== 0x89504E47 ||
+            view.getUint32(4, false) !== 0x0D0A1A0A ||
+            view.getUint32(12, false) !== 0x49484452) {
+            return null;
+        }
+        return {
+            format: "png",
+            width: view.getUint32(16, false),
+            height: view.getUint32(20, false),
+        };
+    }
+
+    async function readPngDimensions(blob, offset = 0) {
         try {
-            const buf = await blob.slice(0, 24).arrayBuffer();
-            if (buf.byteLength < 24) return null;
-            const view = new DataView(buf);
-            if (view.getUint32(0, false) !== 0x89504E47 ||
-                view.getUint32(4, false) !== 0x0D0A1A0A ||
-                view.getUint32(12, false) !== 0x49484452) {
-                return null;
-            }
+            const bytes = await readSlice(blob, offset, 24);
+            if (!bytes || bytes.length < 24) return null;
+            const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            return readPngDimensionsFromView(bytes, view);
+        } catch {
+            return null;
+        }
+    }
+
+    function readWebpDimensions(bytes, view) {
+        if (bytes.length < 20) return null;
+        if (view.getUint32(0, false) !== 0x52494646 || view.getUint32(8, false) !== 0x57454250) return null;
+        const chunk = view.getUint32(12, false);
+        if (chunk === 0x56503858 && bytes.length >= 30) {
             return {
-                width: view.getUint32(16, false),
-                height: view.getUint32(20, false),
+                format: "webp",
+                width: (bytes[24] | (bytes[25] << 8) | (bytes[26] << 16)) + 1,
+                height: (bytes[27] | (bytes[28] << 8) | (bytes[29] << 16)) + 1,
             };
+        }
+        if (chunk === 0x5650384C && bytes.length >= 25 && bytes[20] === 0x2F) {
+            const bits = view.getUint32(21, true);
+            return {
+                format: "webp",
+                width: (bits & 0x3FFF) + 1,
+                height: ((bits >>> 14) & 0x3FFF) + 1,
+            };
+        }
+        if (chunk === 0x56503820 && bytes.length >= 30 &&
+            bytes[23] === 0x9D && bytes[24] === 0x01 && bytes[25] === 0x2A) {
+            return {
+                format: "webp",
+                width: view.getUint16(26, true) & 0x3FFF,
+                height: view.getUint16(28, true) & 0x3FFF,
+            };
+        }
+        return null;
+    }
+
+    async function readJpegDimensions(blob) {
+        let pos = 2;
+        let inFill = false;
+        for (let step = 0; step < MAX_HEADER_STEPS && pos + 2 <= blob.size; step++) {
+            const head = await readSlice(blob, pos, 16);
+            if (!head || head.length < 2) return null;
+            if (!inFill && head[0] !== 0xFF) return null;
+            let off = 0;
+            while (off < head.length && head[off] === 0xFF) off++;
+            if (off >= head.length) {
+                pos += head.length;
+                inFill = true;
+                continue;
+            }
+            inFill = false;
+            const marker = head[off];
+            pos += off + 1;
+            if (marker === 0xD9 || marker === 0xDA || marker === 0x00) return null;
+            if ((marker >= 0xD0 && marker <= 0xD8) || marker === 0x01) continue;
+            const seg = await readSlice(blob, pos, 8);
+            if (!seg || seg.length < 2) return null;
+            const view = new DataView(seg.buffer, seg.byteOffset, seg.byteLength);
+            const segLen = view.getUint16(0, false);
+            if (segLen < 2 || pos + segLen > blob.size) return null;
+            const isSof = marker >= 0xC0 && marker <= 0xCF &&
+                marker !== 0xC4 && marker !== 0xC8 && marker !== 0xCC;
+            if (isSof) {
+                if (seg.length < 7) return null;
+                const height = view.getUint16(3, false);
+                const width = view.getUint16(5, false);
+                return width > 0 && height > 0 ? { format: "jpeg", width, height } : null;
+            }
+            pos += segLen;
+        }
+        return null;
+    }
+
+    async function readIsoBoxHeader(blob, pos, limit) {
+        if (pos + 8 > limit) return null;
+        const head = await readSlice(blob, pos, Math.min(16, limit - pos));
+        if (!head || head.length < 8) return null;
+        const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+        let size = view.getUint32(0, false);
+        const type = view.getUint32(4, false);
+        let headerSize = 8;
+        if (size === 1) {
+            if (head.length < 16) return null;
+            size = view.getUint32(8, false) * 0x100000000 + view.getUint32(12, false);
+            headerSize = 16;
+        } else if (size === 0) {
+            size = limit - pos;
+        }
+        if (!Number.isFinite(size) || size < headerSize || pos + size > limit) return null;
+        return { type, payloadStart: pos + headerSize, end: pos + size };
+    }
+
+    async function findIsoBox(blob, start, limit, targetType) {
+        let pos = start;
+        for (let step = 0; step < MAX_HEADER_STEPS && pos + 8 <= limit; step++) {
+            const box = await readIsoBoxHeader(blob, pos, limit);
+            if (!box) return null;
+            if (box.type === targetType) return box;
+            pos = box.end;
+        }
+        return null;
+    }
+
+    async function readIsoBmffDimensions(blob) {
+        const meta = await findIsoBox(blob, 0, blob.size, 0x6D657461); // meta
+        if (!meta || meta.payloadStart + 4 > meta.end) return null;
+        const iprp = await findIsoBox(blob, meta.payloadStart + 4, meta.end, 0x69707270); // iprp
+        if (!iprp) return null;
+        const ipco = await findIsoBox(blob, iprp.payloadStart, iprp.end, 0x6970636F); // ipco
+        if (!ipco) return null;
+        let best = null;
+        let pos = ipco.payloadStart;
+        for (let step = 0; step < MAX_HEADER_STEPS && pos + 8 <= ipco.end; step++) {
+            const box = await readIsoBoxHeader(blob, pos, ipco.end);
+            if (!box) break;
+            if (box.type === 0x69737065 && box.payloadStart + 12 <= box.end) { // ispe
+                const data = await readSlice(blob, box.payloadStart, 12);
+                if (data && data.length >= 12) {
+                    const view = new DataView(data.buffer, data.byteOffset, data.byteLength);
+                    const width = view.getUint32(4, false);
+                    const height = view.getUint32(8, false);
+                    if (width > 0 && height > 0 && (!best || width * height > best.width * best.height)) {
+                        best = { format: "avif", width, height };
+                    }
+                }
+            }
+            pos = box.end;
+        }
+        return best;
+    }
+
+    async function readIcoDimensions(blob, count) {
+        if (!count || 6 + count * 16 > blob.size) return null;
+        const scan = Math.min(count, 256);
+        const dir = await readSlice(blob, 6, scan * 16);
+        if (!dir || dir.length < scan * 16) return null;
+        const view = new DataView(dir.buffer, dir.byteOffset, dir.byteLength);
+        let best = null;
+        for (let i = 0; i < scan; i++) {
+            const off = i * 16;
+            let width = dir[off] || 256;
+            let height = dir[off + 1] || 256;
+            const imgOffset = view.getUint32(off + 12, true);
+            if (imgOffset >= 6 + count * 16 && imgOffset + 24 <= blob.size) {
+                const embeddedPng = await readPngDimensions(blob, imgOffset);
+                if (embeddedPng) {
+                    width = embeddedPng.width;
+                    height = embeddedPng.height;
+                }
+            }
+            if (!best || width * height > best.width * best.height) {
+                best = { format: "ico", width, height };
+            }
+        }
+        return best;
+    }
+
+    function parseSvgLength(raw) {
+        const match = /^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(px|in|cm|mm|q|pt|pc|em|rem)?\s*$/i.exec(raw || "");
+        if (!match) return null;
+        const value = Number(match[1]);
+        if (!Number.isFinite(value) || value <= 0) return null;
+        const scale = SVG_UNIT_PX[(match[2] || "px").toLowerCase()];
+        return scale ? value * scale : null;
+    }
+
+    function parseSvgAttr(attrs, name) {
+        const re = new RegExp(`(?:^|[\\s])${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)')`, "i");
+        const match = re.exec(attrs);
+        return match ? (match[1] ?? match[2] ?? "") : null;
+    }
+
+    async function readSvgDimensions(blob, mime) {
+        const bytes = await readSlice(blob, 0, SVG_SNIFF_BYTES);
+        if (!bytes || !bytes.length) return null;
+        let text = "";
+        if (typeof TextDecoder === "function") {
+            text = new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        } else {
+            for (let i = 0; i < bytes.length; i++) text += String.fromCharCode(bytes[i]);
+        }
+        const stripped = text.replace(/^\uFEFF/, "").replace(/<!--[\s\S]*?-->/g, "");
+        const isSvgText = mime === "image/svg+xml" || /^\s*(?:<\?xml[\s\S]*?\?>\s*)?(?:<!doctype\s+svg[^>]*>\s*)?<svg\b/i.test(stripped);
+        if (!isSvgText) return null;
+        const tagMatch = /<svg\b([^>]{0,8192})>/i.exec(stripped);
+        if (!tagMatch) return null;
+        const attrs = tagMatch[1];
+        const w = parseSvgLength(parseSvgAttr(attrs, "width"));
+        const h = parseSvgLength(parseSvgAttr(attrs, "height"));
+        const vbRaw = parseSvgAttr(attrs, "viewBox");
+        let vb = null;
+        if (vbRaw) {
+            const parts = vbRaw.trim().split(/[\s,]+/).map(Number);
+            if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+                vb = { width: parts[2], height: parts[3] };
+            }
+        }
+        if (w && h) return { format: "svg", svg: true, width: w, height: h };
+        if (w && vb) return { format: "svg", svg: true, width: w, height: (w * vb.height) / vb.width };
+        if (h && vb) return { format: "svg", svg: true, width: (h * vb.width) / vb.height, height: h };
+        if (vb) return { format: "svg", svg: true, width: vb.width, height: vb.height };
+        return { format: "svg", svg: true, width: null, height: null };
+    }
+
+    async function readImageDimensions(blob, mime = "") {
+        try {
+            const head = await readSlice(blob, 0, 32);
+            if (!head || head.length < 2) return null;
+            const view = new DataView(head.buffer, head.byteOffset, head.byteLength);
+
+            const png = readPngDimensionsFromView(head, view);
+            if (png) return png;
+
+            if (head[0] === 0xFF && head[1] === 0xD8) {
+                return await readJpegDimensions(blob);
+            }
+
+            const webp = readWebpDimensions(head, view);
+            if (webp) return webp;
+
+            if (head.length >= 10 &&
+                head[0] === 0x47 && head[1] === 0x49 && head[2] === 0x46 && head[3] === 0x38 &&
+                (head[4] === 0x37 || head[4] === 0x39) && head[5] === 0x61) {
+                return { format: "gif", width: view.getUint16(6, true), height: view.getUint16(8, true) };
+            }
+
+            if (head.length >= 22 && head[0] === 0x42 && head[1] === 0x4D) {
+                const dibSize = view.getUint32(14, true);
+                if (dibSize === 12) {
+                    return { format: "bmp", width: view.getUint16(18, true), height: view.getUint16(20, true) };
+                }
+                if (dibSize >= 40 && head.length >= 26) {
+                    return {
+                        format: "bmp",
+                        width: Math.abs(view.getInt32(18, true)),
+                        height: Math.abs(view.getInt32(22, true)),
+                    };
+                }
+            }
+
+            if (head.length >= 12 && view.getUint32(4, false) === 0x66747970) {
+                return await readIsoBmffDimensions(blob);
+            }
+
+            if (head.length >= 6 && view.getUint16(0, true) === 0 &&
+                (view.getUint16(2, true) === 1 || view.getUint16(2, true) === 2)) {
+                return await readIcoDimensions(blob, view.getUint16(4, true));
+            }
+
+            return await readSvgDimensions(blob, mime);
         } catch {
             return null;
         }
@@ -152,26 +428,30 @@
         if (/^text\/html\b/i.test(mime)) {
             throw new Error("Server returned HTML instead of an image");
         }
-        const pngDims = await readPngDimensions(blob);
-        if (pngDims) {
-            assertPixelBudget(pngDims.width, pngDims.height);
+        const header = await readImageDimensions(blob, mime);
+        if (!header) {
+            throw new Error("Could not verify image dimensions before decode");
         }
-        if (typeof createImageBitmap === "function") {
+        if (header.width !== null && header.height !== null) {
+            assertPixelBudget(header.width, header.height);
+        }
+        const isPng = header.format === "png";
+        if (!header.svg && typeof createImageBitmap === "function") {
             let bitmap;
             try {
                 bitmap = await createImageBitmap(blob);
                 assertPixelBudget(bitmap.width, bitmap.height);
-                if (mime === "image/png") return blob;
+                if (mime === "image/png" && isPng) return blob;
                 return await runtime.clipboard.canvasToPng(bitmap, bitmap.width, bitmap.height);
             } catch (error) {
                 if (error?.baimBudget) throw error;
-                if (mime === "image/png" && pngDims) return blob;
+                if (mime === "image/png" && isPng) return blob;
                 console.warn("[BAIM clipboard] createImageBitmap failed, trying object URL decode", error);
             } finally {
                 bitmap?.close?.();
             }
         }
-        if (mime === "image/png" && pngDims) return blob;
+        if (mime === "image/png" && isPng) return blob;
 
         const objectUrl = URL.createObjectURL(blob);
         try {
@@ -182,7 +462,7 @@
                 el.src = objectUrl;
             });
             assertPixelBudget(img.naturalWidth, img.naturalHeight);
-            if (mime === "image/png") return blob;
+            if (mime === "image/png" && isPng) return blob;
             return await runtime.clipboard.canvasToPng(img, img.naturalWidth, img.naturalHeight);
         } finally {
             URL.revokeObjectURL(objectUrl);
@@ -227,15 +507,19 @@
                 const finish = (fn, arg) => {
                     if (settled) return;
                     settled = true;
-                    runtime.lifecycle.cancelTimer(timer);
-                    timer = null;
+                    if (timer !== null) {
+                        clearTimeout(timer);
+                        timer = null;
+                    }
                     offscreenVid.onloadedmetadata = null;
                     offscreenVid.onloadeddata = null;
                     offscreenVid.onseeked = null;
                     offscreenVid.onerror = null;
                     fn(arg);
                 };
-                timer = runtime.lifecycle.timeout(() => {
+                // Keep the cleanup deadline independent of runtime.lifecycle timers so
+                // content reinit/deinit cannot cancel the timeout and strand offscreenVid.
+                timer = setTimeout(() => {
                     finish(reject, budgetError(`Video frame seek timed out after ${VIDEO_SEEK_TIMEOUT_MS} ms`));
                 }, VIDEO_SEEK_TIMEOUT_MS);
 
@@ -268,7 +552,10 @@
             });
             return await runtime.clipboard.canvasToPng(offscreenVid);
         } finally {
-            runtime.lifecycle.cancelTimer(timer);
+            if (timer !== null) {
+                clearTimeout(timer);
+                timer = null;
+            }
             offscreenVid.onloadedmetadata = null;
             offscreenVid.onloadeddata = null;
             offscreenVid.onseeked = null;
@@ -285,11 +572,13 @@
             const finish = (fn, arg) => {
                 if (settled) return;
                 settled = true;
-                runtime.lifecycle.cancelTimer(timer);
-                timer = null;
+                if (timer !== null) {
+                    clearTimeout(timer);
+                    timer = null;
+                }
                 fn(arg);
             };
-            timer = runtime.lifecycle.timeout(() => {
+            timer = setTimeout(() => {
                 finish(reject, budgetError(`Player frame capture timed out after ${FRAME_CAPTURE_TIMEOUT_MS} ms`));
             }, FRAME_CAPTURE_TIMEOUT_MS);
 
@@ -316,8 +605,10 @@
         const mime = (blob.type || "").split(";")[0].trim().toLowerCase();
         if (mime === "image/png") {
             const pngDims = await readPngDimensions(blob);
-            if (pngDims) assertPixelBudget(pngDims.width, pngDims.height);
-            return blob;
+            if (pngDims) {
+                assertPixelBudget(pngDims.width, pngDims.height);
+                return blob;
+            }
         }
         return blobToPng(blob);
     }
@@ -454,6 +745,7 @@
 
     Object.assign(runtime.clipboard, {
         LIMITS,
+        readImageDimensions,
         canvasToPng,
         imgToPngBlob,
         vidToPngBlob,
