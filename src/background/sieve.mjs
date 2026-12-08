@@ -10,12 +10,98 @@ const previewCache = new Map();
 let remoteModulePromise = null;
 
 const BACKUP_ENVELOPE_KEYS = new Set(["sieve", "sieveBase", "sieveMeta", "sieveUpdate"]);
+const BUNDLED_REF_KEY = "$bundledRef";
+const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 
 function isPlainObject(val) {
     if (val === null || typeof val !== "object") return false;
     if (Object.prototype.toString.call(val) !== "[object Object]") return false;
     const proto = Object.getPrototypeOf(val);
     return proto === null || Object.getPrototypeOf(proto) === null;
+}
+
+export function isBundledRef(val) {
+    if (!isPlainObject(val)) return false;
+    const keys = Object.keys(val);
+    return keys.length === 1 && keys[0] === BUNDLED_REF_KEY &&
+        typeof val[BUNDLED_REF_KEY] === "string" && SHA256_HEX_RE.test(val[BUNDLED_REF_KEY]);
+}
+
+export function makeBundledRef(sha256) {
+    if (typeof sha256 !== "string") return null;
+    const normalized = sha256.trim().toLowerCase();
+    if (!SHA256_HEX_RE.test(normalized)) return null;
+    return { [BUNDLED_REF_KEY]: normalized };
+}
+
+function sievesEqualExact(a, b) {
+    if (!isPlainObject(a) || !isPlainObject(b)) return false;
+    if (a === b) return true;
+    const keysA = Object.keys(a);
+    const keysB = Object.keys(b);
+    if (keysA.length !== keysB.length) return false;
+    for (let i = 0; i < keysA.length; i++) {
+        const k = keysA[i];
+        if (k !== keysB[i]) return false;
+        if (JSON.stringify(canonicalRuleForCompare(a[k])) !==
+            JSON.stringify(canonicalRuleForCompare(b[k]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
+export function compactSieveRef(sieveObj, bundledObj, bundledSha) {
+    if (isBundledRef(sieveObj)) return sieveObj;
+    const ref = makeBundledRef(bundledSha);
+    if (!ref || !isPlainObject(sieveObj) || !isPlainObject(bundledObj)) {
+        return isPlainObject(sieveObj) ? sieveObj : {};
+    }
+    return sievesEqualExact(sieveObj, bundledObj) ? ref : sieveObj;
+}
+
+function compactBaseForStorage(baseObj, companionSieve, bundledObj, bundledSha) {
+    const ref = makeBundledRef(bundledSha);
+    if (
+        ref &&
+        isPlainObject(baseObj) &&
+        isPlainObject(companionSieve) &&
+        isPlainObject(bundledObj) &&
+        !isBundledRef(companionSieve) &&
+        sievesEqualExact(baseObj, bundledObj) &&
+        sievesEqualExact(companionSieve, bundledObj) &&
+        JSON.stringify(companionSieve) === JSON.stringify(bundledObj)
+    ) {
+        return ref;
+    }
+    return isPlainObject(baseObj) ? baseObj : {};
+}
+
+async function sha256Sieve(sieveObj) {
+    if (!isPlainObject(sieveObj) || isBundledRef(sieveObj)) return "";
+    return sha256Text(`${JSON.stringify(sieveObj, null, 2)}\n`);
+}
+
+export async function resolveSieveRef(stored, { bundledObj = null, bundledSha = "", fallbackSieve = null } = {}) {
+    if (!isBundledRef(stored)) {
+        return isPlainObject(stored) ? stored : null;
+    }
+    const targetSha = stored[BUNDLED_REF_KEY];
+    if (isPlainObject(bundledObj)) {
+        const normalizedSha = typeof bundledSha === "string" ? bundledSha.trim().toLowerCase() : "";
+        if (SHA256_HEX_RE.test(normalizedSha) && normalizedSha === targetSha) {
+            return bundledObj;
+        }
+        if (await sha256Sieve(bundledObj) === targetSha) {
+            return bundledObj;
+        }
+    }
+    if (isPlainObject(fallbackSieve) && !isBundledRef(fallbackSieve)) {
+        if (await sha256Sieve(fallbackSieve) === targetSha) {
+            return fallbackSieve;
+        }
+    }
+    return null;
 }
 
 function defaultSieveMeta() {
@@ -42,11 +128,38 @@ function normalizeBackupMeta(rawMeta) {
     return out;
 }
 
-function makeBackupSnapshot(before) {
+function makeBackupSnapshot(before, { bundledObj = null, bundledSha = "", resolvedBeforeBase = null } = {}) {
     const prevUpdate = isPlainObject(before.sieveUpdate) ? before.sieveUpdate : {};
+    const rawSieve = isPlainObject(before.sieve) ? before.sieve : {};
+    const compactedSieve = compactSieveRef(rawSieve, bundledObj, bundledSha);
+    const normalizedSha = typeof bundledSha === "string" ? bundledSha.trim().toLowerCase() : "";
+
+    let backupBase;
+    if (isBundledRef(before.sieveBase)) {
+        if (normalizedSha && before.sieveBase[BUNDLED_REF_KEY] === normalizedSha) {
+            backupBase = before.sieveBase;
+        } else if (
+            isPlainObject(resolvedBeforeBase) &&
+            !isBundledRef(compactedSieve) &&
+            sievesEqualExact(resolvedBeforeBase, rawSieve) &&
+            JSON.stringify(resolvedBeforeBase) === JSON.stringify(rawSieve)
+        ) {
+            // Retain old-version $bundledRef only when backup.sieve is stored full and
+            // hashes identically to the referenced snapshot so Undo stays verifiable.
+            backupBase = before.sieveBase;
+        } else if (isPlainObject(resolvedBeforeBase)) {
+            backupBase = compactSieveRef(resolvedBeforeBase, bundledObj, normalizedSha);
+        } else {
+            backupBase = {};
+        }
+    } else {
+        const rawBase = isPlainObject(before.sieveBase) ? before.sieveBase : {};
+        backupBase = compactSieveRef(rawBase, bundledObj, normalizedSha);
+    }
+
     return {
-        sieve: isPlainObject(before.sieve) ? before.sieve : {},
-        sieveBase: isPlainObject(before.sieveBase) ? before.sieveBase : {},
+        sieve: compactedSieve,
+        sieveBase: backupBase,
         sieveMeta: normalizeBackupMeta(before.sieveMeta),
         sieveUpdate: {
             lastApplied: typeof prevUpdate.lastApplied === "number" && Number.isFinite(prevUpdate.lastApplied)
@@ -242,6 +355,19 @@ export async function loadBundledMeta() {
         return isPlainObject(meta) ? meta : null;
     } catch (err) {
         console.debug("[BAIM sieve] Bundled sieve-meta.json not available:", err?.message || err);
+        return null;
+    }
+}
+
+async function tryLoadBundledSnapshot() {
+    try {
+        const [rawText, bundledMeta] = await Promise.all([loadBundledSieveText(), loadBundledMeta()]);
+        const bundledObj = JSON.parse(rawText);
+        if (!isPlainObject(bundledObj)) return null;
+        const metaSha = typeof bundledMeta?.sha256 === "string" ? bundledMeta.sha256.trim().toLowerCase() : "";
+        const bundledSha = SHA256_HEX_RE.test(metaSha) ? metaSha : await sha256Text(rawText);
+        return { bundledObj, bundledSha, bundledMeta, rawText };
+    } catch {
         return null;
     }
 }
@@ -538,9 +664,27 @@ export async function sievePreview(message = {}) {
     }
 
     const incomingObj = JSON.parse(rawText);
+    let resolvedBase;
+    if (isBundledRef(prefs.sieveBase)) {
+        const snap = source === "bundled"
+            ? { bundledObj: incomingObj, bundledSha: sha256 }
+            : await tryLoadBundledSnapshot();
+        resolvedBase = await resolveSieveRef(prefs.sieveBase, {
+            bundledObj: snap?.bundledObj || null,
+            bundledSha: snap?.bundledSha || "",
+            fallbackSieve: prefs.sieve,
+        });
+        if (!resolvedBase) {
+            console.warn("[BAIM sieve] Could not resolve stored sieveBase reference during preview; using empty base");
+            resolvedBase = {};
+        }
+    } else {
+        resolvedBase = isPlainObject(prefs.sieveBase) ? prefs.sieveBase : {};
+    }
+
     const quarantinedNames = new Set(validation.quarantined.map(q => q.rule));
     const prepared = buildQuarantineSafeInputs(
-        prefs.sieveBase || {},
+        resolvedBase,
         prefs.sieve || {},
         incomingObj,
         quarantinedNames,
@@ -596,6 +740,7 @@ export async function sievePreview(message = {}) {
         mergeOutput,
         safeIncomingForBase: prepared.safeIncomingForBase,
         renamedBase: prepared.renamedBase,
+        bundledObj: source === "bundled" ? incomingObj : null,
         quarantinedNames,
         counts,
         meta,
@@ -647,16 +792,35 @@ export async function sieveApply(message = {}) {
         };
     }
 
+    const snap = entry.source === "bundled" && isPlainObject(entry.bundledObj)
+        ? { bundledObj: entry.bundledObj, bundledSha: entry.meta.sha256 || "" }
+        : await tryLoadBundledSnapshot();
+    const preApplyPrefs = await get(["sieve", "sieveBase"]);
+    const resolvedBeforeBase = await resolveSieveRef(preApplyPrefs.sieveBase, {
+        bundledObj: snap?.bundledObj || null,
+        bundledSha: snap?.bundledSha || "",
+        fallbackSieve: preApplyPrefs.sieve,
+    });
+
     const now = Date.now();
     await patch(before => {
         const nextSieveBase = { ...entry.safeIncomingForBase };
+        const fallbackBase = isPlainObject(resolvedBeforeBase)
+            ? resolvedBeforeBase
+            : (isPlainObject(before.sieveBase) && !isBundledRef(before.sieveBase) ? before.sieveBase : null);
         for (const qName of entry.quarantinedNames) {
             if (entry.renamedBase && Object.hasOwn(entry.renamedBase, qName)) {
                 nextSieveBase[qName] = entry.renamedBase[qName];
-            } else if (before.sieveBase && Object.hasOwn(before.sieveBase, qName)) {
-                nextSieveBase[qName] = before.sieveBase[qName];
+            } else if (fallbackBase && Object.hasOwn(fallbackBase, qName)) {
+                nextSieveBase[qName] = fallbackBase[qName];
             }
         }
+        const storedSieveBase = compactBaseForStorage(
+            nextSieveBase,
+            finalSieve,
+            snap?.bundledObj || null,
+            snap?.bundledSha || ""
+        );
 
         const nextMeta = {
             source: entry.source,
@@ -682,12 +846,16 @@ export async function sieveApply(message = {}) {
 
         const updates = {
             sieve: finalSieve,
-            sieveBase: nextSieveBase,
+            sieveBase: storedSieveBase,
             sieveMeta: nextMeta,
             sieveUpdate: nextUpdate,
         };
         if (!sievesEqual(before.sieve, finalSieve)) {
-            updates.sieveBackup = makeBackupSnapshot(before);
+            updates.sieveBackup = makeBackupSnapshot(before, {
+                bundledObj: snap?.bundledObj || null,
+                bundledSha: snap?.bundledSha || "",
+                resolvedBeforeBase: fallbackBase,
+            });
         }
         return updates;
     }, { origin: "options" });
@@ -705,12 +873,62 @@ export async function sieveUndo() {
 
     const initialStructured = isStructuredBackup(prefs.sieveBackup);
     const initialSieve = initialStructured ? prefs.sieveBackup.sieve : prefs.sieveBackup;
-    const val = validateSieve(initialSieve);
+    const snap = await tryLoadBundledSnapshot();
+    const resolvedSieve = await resolveSieveRef(initialSieve, {
+        bundledObj: snap?.bundledObj || null,
+        bundledSha: snap?.bundledSha || "",
+    });
+    if (!resolvedSieve) {
+        return {
+            error: "invalid_backup",
+            message: "Stored sieve backup reference cannot be resolved",
+        };
+    }
+
+    const val = validateSieve(resolvedSieve);
     if (!val.ok) {
         return {
             error: "invalid_backup",
             message: val.errors[0]?.message || "Stored sieve backup failed validation",
         };
+    }
+
+    let restoredBase = null;
+    if (initialStructured) {
+        const rawBackupBase = prefs.sieveBackup.sieveBase;
+        const resolvedBackupBase = await resolveSieveRef(rawBackupBase, {
+            bundledObj: snap?.bundledObj || null,
+            bundledSha: snap?.bundledSha || "",
+            fallbackSieve: resolvedSieve,
+        });
+        if (isBundledRef(rawBackupBase) && !resolvedBackupBase) {
+            return {
+                error: "invalid_backup",
+                message: "Stored sieve base backup reference cannot be resolved",
+            };
+        }
+        if (isBundledRef(rawBackupBase)) {
+            const matchesCurrentBundle = snap?.bundledSha &&
+                rawBackupBase[BUNDLED_REF_KEY] === snap.bundledSha;
+            if (matchesCurrentBundle) {
+                restoredBase = compactBaseForStorage(
+                    resolvedBackupBase,
+                    resolvedSieve,
+                    snap.bundledObj,
+                    snap.bundledSha
+                );
+            } else {
+                // Old-version ref verified against resolvedSieve: remains verifiable via sieve.
+                restoredBase = rawBackupBase;
+            }
+        } else {
+            restoredBase = compactBaseForStorage(
+                resolvedBackupBase || {},
+                resolvedSieve,
+                snap?.bundledObj || null,
+                snap?.bundledSha || ""
+            );
+        }
     }
 
     let undone = false;
@@ -719,13 +937,12 @@ export async function sieveUndo() {
         const rawBackup = before.sieveBackup;
         if (!isPlainObject(rawBackup)) return {};
         const structured = isStructuredBackup(rawBackup);
-        const restoreSieve = structured ? rawBackup.sieve : rawBackup;
         const updates = {
-            sieve: restoreSieve,
+            sieve: resolvedSieve,
             sieveBackup: null,
         };
         if (structured) {
-            updates.sieveBase = rawBackup.sieveBase;
+            updates.sieveBase = restoredBase ?? (isPlainObject(rawBackup.sieveBase) ? rawBackup.sieveBase : {});
             updates.sieveMeta = normalizeBackupMeta(rawBackup.sieveMeta);
             if (isPlainObject(rawBackup.sieveUpdate)) {
                 const prevUpdate = isPlainObject(before.sieveUpdate) ? before.sieveUpdate : {};
@@ -801,13 +1018,15 @@ function collectHygienePatches(bundledMeta) {
     return { hygieneRenames, hygieneReplaces };
 }
 
-async function applyBundledHygienePatches(prefs, bundledMeta) {
+async function applyBundledHygienePatches(prefs, bundledMeta, { resolvedBase = null, bundledObj = null, bundledSha = "" } = {}) {
     const { hygieneRenames, hygieneReplaces } = collectHygienePatches(bundledMeta);
     if (Object.keys(hygieneRenames).length === 0 && hygieneReplaces.length === 0) {
         return { skipped: true, reason: "older_date" };
     }
 
-    const baseObj = isPlainObject(prefs.sieveBase) ? prefs.sieveBase : {};
+    const baseObj = isPlainObject(resolvedBase)
+        ? resolvedBase
+        : (isPlainObject(prefs.sieveBase) && !isBundledRef(prefs.sieveBase) ? prefs.sieveBase : {});
     const localObj = isPlainObject(prefs.sieve) ? prefs.sieve : {};
 
     // Only apply hygiene renames to rules the user did not edit locally (SPEC §12.2 B11).
@@ -935,15 +1154,21 @@ async function applyBundledHygienePatches(prefs, bundledMeta) {
         }
     }
 
+    const storedSieveBase = compactBaseForStorage(nextSieveBase, mergeOutput.result, bundledObj, bundledSha);
+
     let sieveChanged = false;
     await patch(before => {
         sieveChanged = !sievesEqual(before.sieve, mergeOutput.result);
         const updates = {
             sieve: mergeOutput.result,
-            sieveBase: nextSieveBase,
+            sieveBase: storedSieveBase,
         };
         if (sieveChanged) {
-            updates.sieveBackup = makeBackupSnapshot(before);
+            updates.sieveBackup = makeBackupSnapshot(before, {
+                bundledObj,
+                bundledSha,
+                resolvedBeforeBase: baseObj,
+            });
         }
         return updates;
     }, { origin: "addon_update" });
@@ -980,13 +1205,24 @@ export async function onAddonUpdate() {
     if (prevMeta.sha256 && prevMeta.sha256 === bundledSha) {
         return { skipped: true, reason: "same_sha256" };
     }
+
+    let resolvedBase = await resolveSieveRef(prefs.sieveBase, {
+        bundledObj,
+        bundledSha,
+        fallbackSieve: prefs.sieve,
+    });
+    if (isBundledRef(prefs.sieveBase) && !resolvedBase) {
+        console.warn("[BAIM sieve] Could not resolve stored sieveBase reference during update; using empty base");
+        resolvedBase = {};
+    }
+
     if (prevMeta.date && bundledDate && isOlderIsoDate(bundledDate, prevMeta.date)) {
-        return applyBundledHygienePatches(prefs, bundledMeta);
+        return applyBundledHygienePatches(prefs, bundledMeta, { resolvedBase, bundledObj, bundledSha });
     }
 
     const quarantinedNames = new Set(validation.quarantined.map(q => q.rule));
     const prepared = buildQuarantineSafeInputs(
-        prefs.sieveBase || {},
+        resolvedBase || {},
         prefs.sieve || {},
         bundledObj,
         quarantinedNames,
@@ -1030,6 +1266,8 @@ export async function onAddonUpdate() {
         }
     }
 
+    const storedSieveBase = compactBaseForStorage(nextSieveBase, mergeOutput.result, bundledObj, bundledSha);
+
     const now = Date.now();
     let sieveChanged = false;
     await patch(before => {
@@ -1045,7 +1283,7 @@ export async function onAddonUpdate() {
         sieveChanged = !sievesEqual(before.sieve, mergeOutput.result);
         const updates = {
             sieve: mergeOutput.result,
-            sieveBase: nextSieveBase,
+            sieveBase: storedSieveBase,
             sieveMeta: nextMeta,
             sieveUpdate: {
                 ...(before.sieveUpdate || {}),
@@ -1054,7 +1292,11 @@ export async function onAddonUpdate() {
             },
         };
         if (sieveChanged) {
-            updates.sieveBackup = makeBackupSnapshot(before);
+            updates.sieveBackup = makeBackupSnapshot(before, {
+                bundledObj,
+                bundledSha,
+                resolvedBeforeBase: resolvedBase,
+            });
         }
         return updates;
     }, { origin: "addon_update" });

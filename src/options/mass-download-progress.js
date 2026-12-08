@@ -58,8 +58,11 @@
 				? ext.i18n.getUILanguage()
 				: "";
 			if (lang) document.documentElement.lang = lang;
+			const dir = getI18nMessage ? getI18nMessage("@@bidi_dir") : "";
+			document.documentElement.dir = dir === "rtl" ? "rtl" : "ltr";
 		} catch (err) {
 			console.warn("[BAIM md-progress] UI language detection failed:", err);
+			if (!document.documentElement.dir) document.documentElement.dir = "ltr";
 		}
 
 		const nodes = document.querySelectorAll("[data-lng]");
