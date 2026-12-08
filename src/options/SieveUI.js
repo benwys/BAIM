@@ -11,6 +11,7 @@ var sieve_sec,
         sieveBase: null,
         sieveBaseStatus: "pending",
         sieveBaseSha: "",
+        sieveBaseGen: 0,
         bundledSieveCache: null,
         bundledMetaCache: null,
         activeFilters: new Set(),
@@ -190,10 +191,11 @@ var sieve_sec,
                 if (SieveUI.activeFilters.has(key)) {
                     SieveUI.activeFilters.delete(key);
                 } else {
+                    SieveUI.activeFilters.add(key);
                     if (key === "modified") {
+                        SieveUI.syncFilterChipsUI();
                         await SieveUI.resolveSieveBase();
                     }
-                    SieveUI.activeFilters.add(key);
                 }
                 SieveUI.syncFilterChipsUI();
                 SieveUI.search();
@@ -507,61 +509,55 @@ var sieve_sec,
             el.hidden = !(this.activeFilters.has("modified") && this.sieveBaseStatus === "unresolved");
         },
         resolveSieveBase: async function () {
+            const gen = ++this.sieveBaseGen;
             const rawBase = cfg?.sieveBase;
-            if (this.isPlainObj(rawBase) && !this.isBundledRef(rawBase) && Object.keys(rawBase).length > 0) {
-                this.sieveBase = this.cloneSieveMap(rawBase);
-                this.sieveBaseSha = "";
-                this.sieveBaseStatus = "resolved";
+            const liveSnapshot = cfg?.sieve;
+            const isCurrent = () => gen === this.sieveBaseGen && cfg?.sieveBase === rawBase;
+            const commit = (base, sha, status) => {
+                if (!isCurrent()) {
+                    return this.sieveBase;
+                }
+                this.sieveBase = base;
+                this.sieveBaseSha = sha;
+                this.sieveBaseStatus = status;
                 this.syncBaseNoticeUI();
                 return this.sieveBase;
+            };
+            if (this.isPlainObj(rawBase) && !this.isBundledRef(rawBase) && Object.keys(rawBase).length > 0) {
+                return commit(this.cloneSieveMap(rawBase), "", "resolved");
             }
             if (this.isBundledRef(rawBase)) {
                 const targetSha = rawBase.$bundledRef.toLowerCase();
                 if (this.sieveBase && this.sieveBaseStatus === "resolved" && this.sieveBaseSha === targetSha) {
-                    this.syncBaseNoticeUI();
+                    if (isCurrent()) this.syncBaseNoticeUI();
                     return this.sieveBase;
                 }
                 try {
                     const { bundledObj, bundledMeta } = await this.loadBundledSnapshot();
+                    if (!isCurrent()) return this.sieveBase;
                     const metaSha = typeof bundledMeta?.sha256 === "string" ? bundledMeta.sha256.trim().toLowerCase() : "";
                     if (
                         (metaSha && metaSha === targetSha) ||
                         (await this.sha256Sieve(bundledObj)) === targetSha
                     ) {
-                        this.sieveBase = bundledObj;
-                        this.sieveBaseSha = targetSha;
-                        this.sieveBaseStatus = "resolved";
-                        this.syncBaseNoticeUI();
-                        return this.sieveBase;
+                        return commit(bundledObj, targetSha, "resolved");
                     }
                 } catch (err) {
                     console.error("[BAIM options] Failed to verify bundled sieve baseline:", err);
                 }
-                const liveSnapshot = cfg?.sieve;
+                if (!isCurrent()) return this.sieveBase;
                 if (this.isPlainObj(liveSnapshot) && !this.isBundledRef(liveSnapshot)) {
                     try {
                         if ((await this.sha256Sieve(liveSnapshot)) === targetSha) {
-                            this.sieveBase = this.cloneSieveMap(liveSnapshot);
-                            this.sieveBaseSha = targetSha;
-                            this.sieveBaseStatus = "resolved";
-                            this.syncBaseNoticeUI();
-                            return this.sieveBase;
+                            return commit(this.cloneSieveMap(liveSnapshot), targetSha, "resolved");
                         }
                     } catch (err) {
                         console.error("[BAIM options] Failed to verify live sieve baseline:", err);
                     }
                 }
-                this.sieveBase = null;
-                this.sieveBaseSha = "";
-                this.sieveBaseStatus = "unresolved";
-                this.syncBaseNoticeUI();
-                return null;
+                return commit(null, "", "unresolved");
             }
-            this.sieveBase = null;
-            this.sieveBaseSha = "";
-            this.sieveBaseStatus = "unresolved";
-            this.syncBaseNoticeUI();
-            return null;
+            return commit(null, "", "unresolved");
         },
         hasActiveFilter: function () {
             return Boolean(this.search_f?.value?.trim() || this.activeFilters.size > 0);

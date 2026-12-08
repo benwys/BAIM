@@ -5,7 +5,7 @@
     const options = baim.options && typeof baim.options === "object" ? baim.options : (baim.options = {});
 
     const DEFAULT_CORNER = "tr";
-    const CORNER_PICKER_ENABLED = false;
+    const CORNER_PICKER_ENABLED = true;
     const CORNERS = Object.freeze([
         { id: "tl", labelKey: "TOOLBAR_CORNER_TL" },
         { id: "tr", labelKey: "TOOLBAR_CORNER_TR" },
@@ -214,9 +214,6 @@
                 nodes: [
                     { tag: "legend", text: t("TOOLBAR_CFG_CORNER") },
                     { tag: "div", attrs: { class: "tb_corner_grid" }, nodes: cornerNodes },
-                    ...(CORNER_PICKER_ENABLED ? [] : [
-                        { tag: "p", attrs: { class: "tb_corner_note" }, text: t("TOOLBAR_CFG_CORNER_PENDING") },
-                    ]),
                 ],
             },
             {

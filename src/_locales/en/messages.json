@@ -1997,8 +1997,11 @@
   "VIDEO_QUALITY_AUTO": {
     "message": "Auto"
   },
-  "TOOLBAR_CFG_CORNER_PENDING": {
-    "message": "Corner placement activates once popup corner support is installed."
+  "TOAST_HIRES_ON": {
+    "message": "High resolution: on"
+  },
+  "TOAST_HIRES_OFF": {
+    "message": "High resolution: off"
   },
   "SIV_BASE_UNRESOLVED": {
     "message": "Baseline snapshot unavailable for this rule set — modified status cannot be determined."

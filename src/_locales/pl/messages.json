@@ -1997,8 +1997,11 @@
   "VIDEO_QUALITY_AUTO": {
     "message": "Automatycznie"
   },
-  "TOOLBAR_CFG_CORNER_PENDING": {
-    "message": "Wybór narożnika zostanie aktywowany po włączeniu obsługi narożników w okienku podglądu."
+  "TOAST_HIRES_ON": {
+    "message": "Wysoka rozdzielczość: włączona"
+  },
+  "TOAST_HIRES_OFF": {
+    "message": "Wysoka rozdzielczość: wyłączona"
   },
   "SIV_BASE_UNRESOLVED": {
     "message": "Bazowa migawka reguł jest niedostępna dla tego zestawu — nie można określić zmodyfikowanych reguł."
