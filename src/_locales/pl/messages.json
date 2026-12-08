@@ -1996,5 +1996,40 @@
   },
   "VIDEO_QUALITY_AUTO": {
     "message": "Automatycznie"
+  },
+  "TOOLBAR_CFG_CORNER_PENDING": {
+    "message": "Wybór narożnika zostanie aktywowany po włączeniu obsługi narożników w okienku podglądu."
+  },
+  "SIV_BASE_UNRESOLVED": {
+    "message": "Bazowa migawka reguł jest niedostępna dla tego zestawu — nie można określić zmodyfikowanych reguł."
+  },
+  "SIV_VAL_INVALID_REGEX": {
+    "message": "Nieprawidłowe wyrażenie regularne"
+  },
+  "SIV_VAL_REDOS": {
+    "message": "Potencjalnie wolne wyrażenie regularne (ryzyko ReDoS)"
+  },
+  "SIV_VAL_JS_SYNTAX": {
+    "message": "Błąd składni JavaScript"
+  },
+  "SIV_VAL_JS_SYNTAX_AT": {
+    "message": "Błąd składni JavaScript (wiersz $LINE$, kolumna $COL$)",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      },
+      "col": {
+        "content": "$2"
+      }
+    }
+  },
+  "SIV_VAL_LOOKALIKE": {
+    "message": "Nazwa reguły zawiera mylące znaki spoza alfabetu łacińskiego"
+  },
+  "SIV_VAL_NO_MATCHER": {
+    "message": "Reguła wymaga wzorca linku lub obrazu"
+  },
+  "SIV_VAL_GENERIC": {
+    "message": "Nieprawidłowa definicja reguły"
   }
 }

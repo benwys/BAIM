@@ -2053,6 +2053,15 @@ details.advanced_no_ui > pre {
     border-color: var(--link);
     font-weight: 600;
 }
+.tb_corner_opt.tb_corner_disabled {
+    opacity: 0.72;
+    cursor: not-allowed;
+}
+.tb_corner_note {
+    margin: 6px 0 0;
+    font-size: 12px;
+    color: var(--text-muted);
+}
 .tb_btn_grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));

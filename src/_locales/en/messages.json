@@ -1996,5 +1996,40 @@
   },
   "VIDEO_QUALITY_AUTO": {
     "message": "Auto"
+  },
+  "TOOLBAR_CFG_CORNER_PENDING": {
+    "message": "Corner placement activates once popup corner support is installed."
+  },
+  "SIV_BASE_UNRESOLVED": {
+    "message": "Baseline snapshot unavailable for this rule set — modified status cannot be determined."
+  },
+  "SIV_VAL_INVALID_REGEX": {
+    "message": "Invalid regular expression"
+  },
+  "SIV_VAL_REDOS": {
+    "message": "Potentially slow regular expression (ReDoS risk)"
+  },
+  "SIV_VAL_JS_SYNTAX": {
+    "message": "JavaScript syntax error"
+  },
+  "SIV_VAL_JS_SYNTAX_AT": {
+    "message": "JavaScript syntax error (line $LINE$, column $COL$)",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      },
+      "col": {
+        "content": "$2"
+      }
+    }
+  },
+  "SIV_VAL_LOOKALIKE": {
+    "message": "Rule name mixes non-Latin look-alike letters"
+  },
+  "SIV_VAL_NO_MATCHER": {
+    "message": "Rule needs a link or image pattern"
+  },
+  "SIV_VAL_GENERIC": {
+    "message": "Invalid rule definition"
   }
 }

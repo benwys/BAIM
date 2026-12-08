@@ -5,6 +5,7 @@
     const options = baim.options && typeof baim.options === "object" ? baim.options : (baim.options = {});
 
     const DEFAULT_CORNER = "tr";
+    const CORNER_PICKER_ENABLED = false;
     const CORNERS = Object.freeze([
         { id: "tl", labelKey: "TOOLBAR_CORNER_TL" },
         { id: "tr", labelKey: "TOOLBAR_CORNER_TR" },
@@ -79,7 +80,7 @@
             seen.add(up);
             body += up;
         }
-        const prefix = safeCorner === DEFAULT_CORNER ? "" : `@${safeCorner}:`;
+        const prefix = (!CORNER_PICKER_ENABLED || safeCorner === DEFAULT_CORNER) ? "" : `@${safeCorner}:`;
         return prefix + body;
     }
 
@@ -114,9 +115,10 @@
         syncing = true;
         try {
             const { corner, letters } = parseToolbarButtons(input.value);
+            const displayCorner = CORNER_PICKER_ENABLED ? corner : DEFAULT_CORNER;
             const active = new Set(letters);
             for (const radio of rootEl.querySelectorAll('input[type="radio"][data-tb-corner]')) {
-                radio.checked = radio.value === corner;
+                radio.checked = radio.value === displayCorner;
             }
             for (const chk of rootEl.querySelectorAll('input[type="checkbox"][data-tb-letter]')) {
                 chk.checked = active.has(chk.dataset.tbLetter);
@@ -139,23 +141,29 @@
     function buildUI(rootEl) {
         rootEl.textContent = "";
 
-        const cornerNodes = CORNERS.map(c => ({
-            tag: "label",
-            attrs: { class: "tb_corner_opt", "data-corner-opt": c.id },
-            nodes: [
-                {
-                    tag: "input",
-                    attrs: {
-                        type: "radio",
-                        id: `toolbar_corner_${c.id}`,
-                        name: "toolbarCornerPicker",
-                        value: c.id,
-                        "data-tb-corner": c.id,
-                    },
+        const cornerNodes = CORNERS.map(c => {
+            const radioAttrs = {
+                type: "radio",
+                id: `toolbar_corner_${c.id}`,
+                name: "toolbarCornerPicker",
+                value: c.id,
+                "data-tb-corner": c.id,
+            };
+            if (!CORNER_PICKER_ENABLED) {
+                radioAttrs.disabled = "";
+            }
+            return {
+                tag: "label",
+                attrs: {
+                    class: CORNER_PICKER_ENABLED ? "tb_corner_opt" : "tb_corner_opt tb_corner_disabled",
+                    "data-corner-opt": c.id,
                 },
-                { tag: "span", text: t(c.labelKey) },
-            ],
-        }));
+                nodes: [
+                    { tag: "input", attrs: radioAttrs },
+                    { tag: "span", text: t(c.labelKey) },
+                ],
+            };
+        });
 
         const btnNodes = BUTTON_DEFS.map(def => {
             const chkId = `tb_btn_${def.id}`;
@@ -202,10 +210,13 @@
             },
             {
                 tag: "fieldset",
-                attrs: { class: "tb_cfg_group" },
+                attrs: { id: "toolbar_corner_group", class: "tb_cfg_group" },
                 nodes: [
                     { tag: "legend", text: t("TOOLBAR_CFG_CORNER") },
                     { tag: "div", attrs: { class: "tb_corner_grid" }, nodes: cornerNodes },
+                    ...(CORNER_PICKER_ENABLED ? [] : [
+                        { tag: "p", attrs: { class: "tb_corner_note" }, text: t("TOOLBAR_CFG_CORNER_PENDING") },
+                    ]),
                 ],
             },
             {
@@ -236,6 +247,10 @@
 
             const parsed = parseToolbarButtons(input.value);
             if (target.dataset?.tbCorner) {
+                if (!CORNER_PICKER_ENABLED) {
+                    syncFromInput();
+                    return;
+                }
                 writeToInput(formatToolbarButtons(target.value, parsed.letters));
             } else if (target.dataset?.tbLetter) {
                 const ch = target.dataset.tbLetter;
@@ -265,6 +280,7 @@
         syncFromInput,
         parseToolbarButtons,
         formatToolbarButtons,
+        CORNER_PICKER_ENABLED,
         DEFAULT_BUTTONS,
         BUTTON_DEFS,
     });
