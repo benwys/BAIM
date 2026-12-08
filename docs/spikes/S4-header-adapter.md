@@ -51,6 +51,17 @@ results. This document records them as §2.2.
 Not part of step 1: the native permission prompt (manual row, Test) and the real header values (Lib, from the cited
 SMH sources).
 
+### 2.2 Step 1 results (Core, #855 and #856; Firefox 161.0.1 and 140.17.0 ESR, same- and cross-origin loopback)
+
+Step 1 is complete.
+
+| # | Result | Consequence |
+|---|---|---|
+| P1 | **Pass.** Sync XHR, async XHR, the `async_request.js` shim XHR and `fetch()` all keep the exact fragment in `details.url` and report type `xmlhttprequest` | `REDDIT_gallery` stays in scope |
+| P2 | **Insufficient.** Page requests carry `originUrl`/`documentUrl`, but content-script requests omit both rather than identify BAIM, and the other metadata differs between the two versions. An absent field is no proof of origin | The `hello` session secret is required (§3.1 item 3) |
+| P3 | **Pass** (#856). A random content-only fragment, appended at native `XMLHttpRequest.open` and `fetch` (including the real `async_request.js` shim), authenticated the request. Per build: 12 authenticated content requests and 10 bare page requests, and only the four authenticated test `POST`s got the header. The token never showed in the page's Resource Timing, `PerformanceObserver`, DOM or shadow roots, or in any HTTP request target | **N29 stays GO** with the session secret (§3.1 item 3), including the `fetch()` and `POST` paths |
+| P4 | **Pass.** A marked `POST` delivers both the fixture body and the test `Referer` | `#instagram_header` keeps `POST` in its `methods` |
+
 ## 3. Decision
 
 **GO for marker-scoped headers on rule requests (XHR and `fetch()`). NO-GO, deferred, for host rules and the media

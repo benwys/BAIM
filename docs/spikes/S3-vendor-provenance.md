@@ -11,8 +11,8 @@ byte for byte. BAIM's own behaviour must live in BAIM-owned files.
 ## 1. Inventory (14 files)
 
 Local SHA-256 values were re-checked by the architect at `70bc675`, and all 14 match the probe. Upstream hashes are
-from the probe. The architect could not download from cdnjs here (HTTP 403), so Player re-hashes the cdnjs files when
-writing `PROVENANCE.md`.
+from the probe, except for the two npm replacements in the `acorn.min.js` and `beautify.min.js` rows: the architect
+computed those from the official tarballs (§5). No step depends on cdnjs.
 
 | File | Bytes | SHA-256 | Upstream | Verdict | R2 action |
 |---|---|---|---|---|---|
@@ -68,8 +68,8 @@ Load order:
   `player/videojs-baim-adapter.js`;
 - `player.html`: `lib/video-js.css`, `lib/video.js` → `videojs-baim-adapter.js` → `player.js`.
 
-`src/lib/PROVENANCE.md` lists each file with its package, version, source URL (npm tarball path, or cdnjs URL and SRI)
-and SHA-256.
+`src/lib/PROVENANCE.md` lists each file with its package, version, source URL (npm tarball and the path inside it) and
+SHA-256.
 
 ## 4. Batches and owners (V2-W3)
 
@@ -80,7 +80,7 @@ and SHA-256.
 | 2 | Same batch: the `tabs.mjs` injection list in the §3 order, and the `main.mjs` `get_asset` path for `videojs.css` → `lib/video-js.css` | Core (cross-group hunks) |
 | 2 | Same batch: the provenance unit test (every file under `src/lib/` except `PROVENANCE.md` is listed, and its hash matches), and the T-U13 lint allow-list for the new files | Test (cross-group hunks) |
 | 3 | SPEC §9 allow-list row for `lib/**` updated to the warnings `web-ext lint` reports after step 2. The prototype had ace ×5 plus `video.js`; Player posts the exact list (done: Player #824, SPEC 010b41d) | Architect |
-| 4 | One atomic batch (F102): add `src/lib/acorn.js` and `src/lib/beautify.js` from the npm tarballs, delete `acorn.min.js` and `beautify.min.js`, update `PROVENANCE.md`, and switch `options/options.html` to `../lib/beautify.js` | Player |
+| 4 | One atomic batch (F102): add `src/lib/acorn.js` and `src/lib/beautify.js` from the npm tarballs, delete `acorn.min.js` and `beautify.min.js`, update `PROVENANCE.md`, and switch **both** script tags in `options/options.html`: `../lib/acorn.min.js` → `../lib/acorn.js` (added for N27 by Q133) and `../lib/beautify.min.js` → `../lib/beautify.js`. Done check: `git grep -n 'acorn.min.js\|beautify.min.js' -- src scripts tests` prints nothing outside `src/lib/PROVENANCE.md` | Player |
 | 4 | Same batch: `background/background.html` loads `../lib/acorn.js` | Core (cross-group hunk) |
 | 4 | Same batch: `scripts/build-sieve.mjs` `acornPath` → `src/lib/acorn.js` | Lib (cross-group hunk) |
 | 4 | Same batch: the acorn path in `tests/unit/helpers/fake-browser.mjs`, `t-u5`, `t-u10`, `t-u14`, `t-u16` and `v2-w1-defects` tests, and T-U13 if lint reports new warnings for the unminified files | Test (cross-group hunks) |
