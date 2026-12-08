@@ -14,11 +14,13 @@
     "note": "BAIM N30: Federated Mastodon media attachments, avatars, and headers"
   },
   "Misskey": {
-    "link": "^([^/?#]+/(?:files|io|misskey)/)(?:thumbnail|webpublic)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(?:webp|jpe?g|png)(?:[?#].*)?$",
-    "img": "^([^/?#]+/(?:files|io|misskey)/)(?:thumbnail|webpublic)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(?:webp|jpe?g|png)(?:[?#].*)?$",
-    "to": "$1$2.#webp png jpg gif#",
+    "link": "^(?:(?:[^/?#]+/proxy/|proxy\\.misskeyusercontent\\.(?:com|jp)/)[^/?#]+\\.(?:webp|png)|[^/?#]+/(?:image|avatar|emoji|preview|static)\\.webp)\\?(?:[^#]*&)?url=(https?(?:%3A%2F%2F|://)[^&#]+)(?:&[^#]*)?(?:#.*)?$",
+    "img": "^(?:(?:[^/?#]+/proxy/|proxy\\.misskeyusercontent\\.(?:com|jp)/)[^/?#]+\\.(?:webp|png)|[^/?#]+/(?:image|avatar|emoji|preview|static)\\.webp)\\?(?:[^#]*&)?url=(https?(?:%3A%2F%2F|://)[^&#]+)(?:&[^#]*)?(?:#.*)?$",
+    "to": "$1",
     "ci": 3,
-    "note": "BAIM N30: Federated Misskey/Sharkey/Firefish drive thumbnails"
+    "dc": 3,
+    "loop": 3,
+    "note": "BAIM N30: Federated Misskey/Sharkey/Firefish media proxy unwrapper (/proxy/*.webp?url=... and external media proxies)"
   },
   "Substack": {
     "link": "^(?:substackcdn\\.com/image/fetch/[^/]+/(https?(?:%3A%2F%2F|://)[^?#]+(?:\\?[^#]*)?)|(substack-post-media\\.s3\\.amazonaws\\.com/public/images/[^?#]+))$",

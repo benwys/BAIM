@@ -5,15 +5,15 @@
  * Security & offline defaults:
  *   - Default mode is offline --dry-run against pinned sieve/upstream/update.txt (or --input <file>).
  *   - Never contacts the network unless --fetch is explicitly passed.
- *   - Never executes candidate JavaScript during default --dry-run (static validation + static Q8 checks only).
- *   - Behavioral JS golden checks run ONLY with explicit --verify-golden, inside an isolated
- *     `node --permission` child process (fs/net/child-process/worker denied, empty env, hard timeout).
+ *   - Never executes candidate JavaScript in any mode (100% static validation + static Q8 checks only).
+ *   - Candidate regex checks in Q8 golden verification are skipped when static validation or high-ReDoS
+ *     checks fail, and otherwise run with bounded OS-enforced deadlines (SIGKILL) in a pure-regex helper.
  *   - Never modifies repo files unless --apply is explicitly passed AND validation + Q8 + metadata guards pass.
  *
  * Usage:
  *   npm run sieve:bump [-- --dry-run] [-- --input <path>] [-- --profile=sfw|full] [-- --json]
  *   npm run sieve:bump -- --fetch [--commit <40-hex> | --url <https-url>] [--dry-run]
- *   npm run sieve:bump -- --input <path> --commit <40-hex> [--verify-golden] --apply [--rebuild]
+ *   npm run sieve:bump -- --input <path> --commit <40-hex> [--ack-js-golden] --apply [--rebuild]
  */
 
 import crypto from "node:crypto";
@@ -34,8 +34,8 @@ const MAX_REDIRECTS = 5;
 const PF1_GENERAL_BUDGET = 150;
 const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
-const GOLDEN_CHILD_TIMEOUT_MS = 5_000;
-const GOLDEN_VM_TIMEOUT_MS = 2_000;
+const REGEX_BATCH_TIMEOUT_MS = 2_000;
+const REGEX_CASE_TIMEOUT_MS = 500;
 
 function sha256Hex(input) {
     return crypto.createHash("sha256").update(input, "utf8").digest("hex");
@@ -112,14 +112,18 @@ function loadSieveIndex() {
     return ctx.BAIM.lib.sieveIndex;
 }
 
-export function computeIndexStats(sieveObj) {
+export function computeIndexStats(sieveObj, { profile = "sfw" } = {}) {
     const sieveIndex = loadSieveIndex();
     const index = sieveIndex.build(sieveObj);
+    const budgetEnforced = profile === "sfw";
+    const budget = budgetEnforced ? PF1_GENERAL_BUDGET : null;
     return {
+        profile,
         total: index.positions.size,
         general: index.general.length,
-        budget: PF1_GENERAL_BUDGET,
-        withinBudget: index.general.length <= PF1_GENERAL_BUDGET,
+        budget,
+        budgetEnforced,
+        withinBudget: budgetEnforced ? index.general.length <= PF1_GENERAL_BUDGET : true,
         exact: index.exact.size,
         suffix: index.suffix.size,
         label: index.label?.size ?? 0,
@@ -163,100 +167,35 @@ function ruleUsesJsForCase(rule, caseSpec) {
     return Boolean(typeof rule.to === "string" && rule.to.startsWith(":"));
 }
 
-// Isolated worker script executed ONLY under `node --permission` with zero --allow-* flags,
-// empty env, hard process kill timeout, and VM timeout wrapping both compile & call.
-const ISOLATED_GOLDEN_WORKER = `
+// Pure-data bounded regex runner: NEVER evaluates candidate JS (no vm/Function/eval).
+// Executed in a short-lived child process with an OS-enforced SIGKILL deadline so even
+// pathological candidate regexes cannot stall the parent process.
+const BOUNDED_REGEX_WORKER = `
 "use strict";
-const vm = require("node:vm");
-
-function extractFirstMediaUrl(resValue) {
-  if (typeof resValue === "string") {
-    return resValue.split("\\n").map(s => s.trim()).find(Boolean) || "";
-  }
-  if (Array.isArray(resValue) && resValue.length > 0) {
-    const first = resValue[0];
-    if (typeof first === "string") return first;
-    if (Array.isArray(first)) {
-      const mediaSlot = first[0];
-      return Array.isArray(mediaSlot) ? String(mediaSlot[0] || "") : String(mediaSlot || "");
-    }
-  }
-  return "";
-}
-
-function expandCaptureTemplate(template, match) {
-  return template.replace(/\\$(\\d+|&)/g, (_, token) => (token === "&" ? (match[0] ?? "") : (match[Number(token)] ?? "")));
-}
-
-function runIsolatedSnippet(codeBody, thisObj, matchArg, { isAsync = false, inline = false, timeoutMs = 2000 } = {}) {
-  const blocked = () => { throw new Error("Network disabled in isolated golden worker"); };
-  const sandbox = Object.assign(Object.create(null), {
-    URL, URLSearchParams, Date, RegExp, JSON, Math, Number, String, Boolean,
-    Array, Object, Set, Map, Promise, Error, TypeError, SyntaxError,
-    decodeURIComponent, encodeURIComponent, parseInt, parseFloat, isNaN, isFinite,
-    cfg: { hz: { hiRes: true, capWH: false } },
-    app: { name: "BAIM", version: "0.2.0" },
-    platform: "firefox",
-    catchEvent: {},
-    fetch: blocked,
-    XMLHttpRequest: class BlockedXHR { constructor() { blocked(); } },
-    console: { log() {}, warn() {}, error() {} },
-    __thisObj: thisObj,
-    __matchArg: matchArg,
-  });
-  const ctx = vm.createContext(sandbox, {
-    codeGeneration: { strings: false, wasm: false },
-  });
-  const body = inline ? ("return (" + codeBody + ");") : codeBody;
-  const script = isAsync
-    ? "(async function($){\\n" + body + "\\n}).call(__thisObj, __matchArg)"
-    : "(function($){\\n" + body + "\\n}).call(__thisObj, __matchArg)";
-  return vm.runInContext(script, ctx, { timeout: timeoutMs, microtaskMode: "afterEvaluate" });
-}
-
 let raw = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", chunk => { raw += chunk; });
-process.stdin.on("end", async () => {
+process.stdin.on("end", () => {
   try {
-    const payload = JSON.parse(raw);
-    const { rule, caseSpec, match, fixtureBody, timeoutMs } = payload;
-    const thisObj = { CNT: {}, TRG: {}, node: null };
-    let mediaUrl = "";
-
-    if (caseSpec.fixtureFile) {
-      if (rule.url && caseSpec.expectedFetchUrl) {
-        const fetchUrl = rule.url.startsWith(":")
-          ? await runIsolatedSnippet(rule.url.slice(1), thisObj, [...match], { inline: true, timeoutMs })
-          : expandCaptureTemplate(rule.url, match);
-        if (fetchUrl !== caseSpec.expectedFetchUrl) {
-          throw new Error("Fetch URL mismatch: expected " + caseSpec.expectedFetchUrl + ", got " + fetchUrl);
+    const jobs = JSON.parse(raw);
+    const results = {};
+    for (const job of jobs) {
+      try {
+        const re = new RegExp(job.pattern, job.flags || "");
+        let matched = null;
+        for (const input of job.inputs) {
+          const m = re.exec(input);
+          if (m) {
+            matched = Array.from(m);
+            break;
+          }
         }
+        results[job.id] = { ok: true, match: matched };
+      } catch (err) {
+        results[job.id] = { ok: false, error: err && err.message ? err.message : String(err) };
       }
-      if (typeof rule.res === "string" && rule.res.startsWith(":")) {
-        const resArg = Object.assign([...match], {
-          _: fixtureBody,
-          base: caseSpec.inputUrl,
-          url: [caseSpec.expectedFetchUrl || caseSpec.inputUrl],
-        });
-        const resOut = await runIsolatedSnippet(rule.res.slice(1), thisObj, resArg, { isAsync: true, timeoutMs });
-        mediaUrl = extractFirstMediaUrl(resOut);
-      } else if (typeof rule.res === "string") {
-        const mediaReStr = rule.res.split("\\n")[0];
-        const mMedia = new RegExp(mediaReStr).exec(fixtureBody);
-        mediaUrl = mMedia?.[1] || "";
-      } else {
-        throw new Error("Rule missing res handler for fixture");
-      }
-    } else {
-      if (typeof rule.to !== "string") throw new Error("Rule missing to handler");
-      const rawTo = rule.to.startsWith(":")
-        ? await runIsolatedSnippet(rule.to.slice(1), thisObj, [...match], { timeoutMs })
-        : expandCaptureTemplate(rule.to, match);
-      mediaUrl = extractFirstMediaUrl(String(rawTo || ""));
     }
-
-    process.stdout.write(JSON.stringify({ ok: true, mediaUrl }));
+    process.stdout.write(JSON.stringify({ ok: true, results }));
   } catch (err) {
     process.stdout.write(JSON.stringify({ ok: false, error: err && err.message ? err.message : String(err) }));
     process.exitCode = 1;
@@ -264,80 +203,93 @@ process.stdin.on("end", async () => {
 });
 `;
 
-function resolvePermissionFlag() {
-    if (process.allowedNodeEnvironmentFlags?.has("--permission")) return "--permission";
-    if (process.allowedNodeEnvironmentFlags?.has("--experimental-permission")) return "--experimental-permission";
-    return null;
-}
-
-function runGoldenCaseInIsolatedProcess({ rule, caseSpec, match, fixtureBody }) {
-    const permFlag = resolvePermissionFlag();
-    if (!permFlag) {
-        throw new Error("Node --permission model unavailable; refusing to execute candidate JS");
-    }
-    const payload = JSON.stringify({
-        rule,
-        caseSpec,
-        match: [...match],
-        fixtureBody,
-        timeoutMs: GOLDEN_VM_TIMEOUT_MS,
-    });
+function invokeBoundedRegexWorker(jobs, timeoutMs) {
     const proc = spawnSync(
         process.execPath,
-        [permFlag, "-e", ISOLATED_GOLDEN_WORKER],
+        ["-e", BOUNDED_REGEX_WORKER],
         {
-            input: payload,
+            input: JSON.stringify(jobs),
             encoding: "utf8",
             env: {},
-            timeout: GOLDEN_CHILD_TIMEOUT_MS,
+            timeout: timeoutMs,
             killSignal: "SIGKILL",
             maxBuffer: 4 * 1024 * 1024,
         }
     );
     if (proc.error) {
         if (proc.error.code === "ETIMEDOUT") {
-            throw new Error(`Isolated golden check timed out after ${GOLDEN_CHILD_TIMEOUT_MS} ms`);
+            return { timedOut: true, error: `Regex match timed out after ${timeoutMs} ms` };
         }
-        throw new Error(`Isolated golden worker failed: ${proc.error.message}`);
+        return { timedOut: false, error: `Regex worker failed: ${proc.error.message}` };
     }
     if (proc.signal) {
-        throw new Error(`Isolated golden worker terminated by signal ${proc.signal}`);
+        return {
+            timedOut: proc.signal === "SIGKILL" || proc.signal === "SIGTERM",
+            error: `Regex worker terminated by signal ${proc.signal}`,
+        };
     }
     const stdout = (proc.stdout || "").trim();
-    let parsed;
     try {
-        parsed = JSON.parse(stdout);
+        const parsed = JSON.parse(stdout);
+        if (!parsed.ok) {
+            return { timedOut: false, error: parsed.error || "Regex worker failed" };
+        }
+        return { timedOut: false, results: parsed.results || {} };
     } catch {
-        throw new Error(`Isolated golden worker returned invalid output (status ${proc.status}): ${(proc.stderr || stdout).slice(0, 300)}`);
+        return {
+            timedOut: false,
+            error: `Regex worker returned invalid output (status ${proc.status}): ${(proc.stderr || stdout).slice(0, 200)}`,
+        };
     }
-    if (!parsed.ok) {
-        throw new Error(parsed.error || "Isolated golden execution failed");
+}
+
+function runBoundedRegexJobs(jobs, { batchTimeoutMs = REGEX_BATCH_TIMEOUT_MS, caseTimeoutMs = REGEX_CASE_TIMEOUT_MS } = {}) {
+    if (!jobs.length) return {};
+    const batch = invokeBoundedRegexWorker(jobs, batchTimeoutMs);
+    if (batch.results) {
+        return batch.results;
     }
-    return parsed.mediaUrl;
+    // Batch timed out or failed: isolate each regex job with a strict per-case SIGKILL deadline.
+    const out = {};
+    for (const job of jobs) {
+        const single = invokeBoundedRegexWorker([job], caseTimeoutMs);
+        if (single.results && Object.prototype.hasOwnProperty.call(single.results, job.id)) {
+            out[job.id] = single.results[job.id];
+        } else {
+            out[job.id] = {
+                ok: false,
+                error: single.timedOut
+                    ? `Regex match timed out after ${caseTimeoutMs} ms`
+                    : (single.error || "Regex match failed"),
+            };
+        }
+    }
+    return out;
 }
 
 /**
- * Verifies Q8 golden fixtures against `candidateSieve`.
+ * Statically verifies Q8 golden fixtures against `candidateSieve`.
  *
- * By default (`executeJs: false`), performs ONLY static checks (rule presence, enabled state,
- * sieveIndex pre-filter hit, link/img regex match, pure-regex url/res/to output verification,
- * and comparison of JS golden rules against already-committed `committedSieve`). Never executes
- * untrusted candidate JavaScript unless `executeJs: true` is explicitly opted in, in which case
- * JS execution runs in an isolated `node --permission` child process with fs/net/child-process denied.
+ * NEVER executes candidate JavaScript. Checks rule presence, enabled state, sieveIndex
+ * pre-filter hit, bounded link/img regex match (with OS-enforced SIGKILL deadline),
+ * pure-regex url/res/to output verification, and canonical comparison of JS golden rules
+ * against already-committed `committedSieve`.
  */
 export async function verifyGoldenFixtures(
     candidateSieve,
     {
         fixturesDir = path.join(REPO_ROOT, "tests", "fixtures", "sieve-golden"),
         committedSieve = null,
-        executeJs = false,
+        regexBatchTimeoutMs = REGEX_BATCH_TIMEOUT_MS,
+        regexCaseTimeoutMs = REGEX_CASE_TIMEOUT_MS,
     } = {}
 ) {
     const manifestPath = path.join(fixturesDir, "manifest.json");
     if (!fs.existsSync(manifestPath)) {
         return {
             present: false,
-            mode: executeJs ? "isolated-exec" : "static",
+            mode: "static",
+            skipped: false,
             ok: true,
             total: 0,
             passed: 0,
@@ -355,6 +307,9 @@ export async function verifyGoldenFixtures(
     const unverifiedJsChanges = [];
     let passed = 0;
 
+    // Phase 1: static pre-checks + collect bounded link/img regex matching jobs.
+    const readyCases = [];
+    const matchJobs = [];
     for (const c of cases) {
         try {
             const rule = candidateSieve?.[c.rule];
@@ -373,48 +328,44 @@ export async function verifyGoldenFixtures(
                 throw new Error(`Rule "${c.rule}" missing "${c.matchType}" pattern`);
             }
             const ciBit = c.matchType === "link" ? 1 : 2;
-            const re = new RegExp(pattern, (rule.ci & ciBit) ? "i" : "");
-            const match = re.exec(stripForSieveMatch(c.inputUrl)) || re.exec(c.inputUrl);
+            const flags = (rule.ci & ciBit) ? "i" : "";
+            const stripped = stripForSieveMatch(c.inputUrl);
+            const inputs = stripped === c.inputUrl ? [c.inputUrl] : [stripped, c.inputUrl];
+
+            matchJobs.push({ id: c.id, pattern, flags, inputs });
+            readyCases.push({ c, rule });
+        } catch (err) {
+            failed.push({
+                id: c.id,
+                rule: c.rule,
+                reason: err?.message || String(err),
+            });
+        }
+    }
+
+    const matchResults = runBoundedRegexJobs(matchJobs, {
+        batchTimeoutMs: regexBatchTimeoutMs,
+        caseTimeoutMs: regexCaseTimeoutMs,
+    });
+
+    // Phase 2: evaluate URL/to templates, flag modified JS golden rules, and collect pure-regex res jobs.
+    const pureResCases = [];
+    const resJobs = [];
+
+    for (const { c, rule } of readyCases) {
+        try {
+            const mRes = matchResults[c.id];
+            if (!mRes || !mRes.ok) {
+                throw new Error(mRes?.error || `Regex check failed for "${c.rule}"`);
+            }
+            const match = mRes.match;
             if (!match) {
                 throw new Error(`Pattern did not match ${c.inputUrl}`);
             }
 
             const usesJs = ruleUsesJsForCase(rule, c);
-            const fixtureBody = c.fixtureFile
-                ? fs.readFileSync(path.join(fixturesDir, c.fixtureFile), "utf8")
-                : "";
-
-            if (!usesJs) {
-                // Pure regex/template path: 100% static, zero JS execution.
-                let mediaUrl = "";
-                if (c.fixtureFile) {
-                    if (rule.url && c.expectedFetchUrl) {
-                        const fetchUrl = expandCaptureTemplate(rule.url, match);
-                        if (fetchUrl !== c.expectedFetchUrl) {
-                            throw new Error(`Fetch URL mismatch: expected ${c.expectedFetchUrl}, got ${fetchUrl}`);
-                        }
-                    }
-                    if (typeof rule.res !== "string") {
-                        throw new Error("Rule missing res handler for fixture");
-                    }
-                    const [mediaReStr] = rule.res.split("\n");
-                    const mMedia = new RegExp(mediaReStr).exec(fixtureBody);
-                    mediaUrl = mMedia?.[1] || "";
-                } else {
-                    if (typeof rule.to !== "string") {
-                        throw new Error("Rule missing to handler");
-                    }
-                    mediaUrl = extractFirstMediaUrl(expandCaptureTemplate(rule.to, match));
-                }
-                if (mediaUrl !== c.expectedMediaUrl) {
-                    throw new Error(`Media URL mismatch: expected ${c.expectedMediaUrl}, got ${mediaUrl}`);
-                }
-                passed++;
-                continue;
-            }
-
-            if (!executeJs) {
-                // Static dry-run boundary: never execute unreviewed candidate JS.
+            if (usesJs) {
+                // Static-only boundary: never execute candidate JS.
                 const committedRule = committedSieve?.[c.rule];
                 if (committedRule && canonicalRuleJson(committedRule) === canonicalRuleJson(rule)) {
                     passed++;
@@ -422,19 +373,57 @@ export async function verifyGoldenFixtures(
                     unverifiedJsChanges.push({
                         id: c.id,
                         rule: c.rule,
-                        reason: "JS golden rule changed vs committed src/data/sieve.json; review diff and run with --verify-golden",
+                        reason: "JS golden rule changed vs committed src/data/sieve.json; review diff carefully, apply with --ack-js-golden, rebuild, and run npm run test:unit",
                     });
                 }
                 continue;
             }
 
-            // Explicit --verify-golden: execute inside isolated `node --permission` child process.
-            const mediaUrl = runGoldenCaseInIsolatedProcess({
-                rule,
-                caseSpec: c,
-                match,
-                fixtureBody,
+            if (c.fixtureFile) {
+                if (rule.url && c.expectedFetchUrl) {
+                    const fetchUrl = expandCaptureTemplate(rule.url, match);
+                    if (fetchUrl !== c.expectedFetchUrl) {
+                        throw new Error(`Fetch URL mismatch: expected ${c.expectedFetchUrl}, got ${fetchUrl}`);
+                    }
+                }
+                if (typeof rule.res !== "string") {
+                    throw new Error("Rule missing res handler for fixture");
+                }
+                const fixtureBody = fs.readFileSync(path.join(fixturesDir, c.fixtureFile), "utf8");
+                const [mediaReStr] = rule.res.split("\n");
+                resJobs.push({ id: c.id, pattern: mediaReStr, flags: "", inputs: [fixtureBody] });
+                pureResCases.push({ c });
+            } else {
+                if (typeof rule.to !== "string") {
+                    throw new Error("Rule missing to handler");
+                }
+                const mediaUrl = extractFirstMediaUrl(expandCaptureTemplate(rule.to, match));
+                if (mediaUrl !== c.expectedMediaUrl) {
+                    throw new Error(`Media URL mismatch: expected ${c.expectedMediaUrl}, got ${mediaUrl}`);
+                }
+                passed++;
+            }
+        } catch (err) {
+            failed.push({
+                id: c.id,
+                rule: c.rule,
+                reason: err?.message || String(err),
             });
+        }
+    }
+
+    // Phase 3: bounded regex matching against fixture bodies for pure-regex res rules.
+    const resResults = runBoundedRegexJobs(resJobs, {
+        batchTimeoutMs: regexBatchTimeoutMs,
+        caseTimeoutMs: regexCaseTimeoutMs,
+    });
+    for (const { c } of pureResCases) {
+        try {
+            const rRes = resResults[c.id];
+            if (!rRes || !rRes.ok) {
+                throw new Error(rRes?.error || `Fixture regex check failed for "${c.rule}"`);
+            }
+            const mediaUrl = rRes.match?.[1] || "";
             if (mediaUrl !== c.expectedMediaUrl) {
                 throw new Error(`Media URL mismatch: expected ${c.expectedMediaUrl}, got ${mediaUrl}`);
             }
@@ -450,7 +439,8 @@ export async function verifyGoldenFixtures(
 
     return {
         present: true,
-        mode: executeJs ? "isolated-exec" : "static",
+        mode: "static",
+        skipped: false,
         ok: failed.length === 0 && unverifiedJsChanges.length === 0,
         total: cases.length,
         passed,
@@ -596,7 +586,7 @@ export function parseArgs(argv) {
         apply: false,
         rebuild: false,
         fetch: false,
-        verifyGolden: false,
+        ackJsGolden: false,
         input: null,
         url: null,
         commit: null,
@@ -620,8 +610,8 @@ export function parseArgs(argv) {
             opts.rebuild = true;
         } else if (arg === "--fetch") {
             opts.fetch = true;
-        } else if (arg === "--verify-golden") {
-            opts.verifyGolden = true;
+        } else if (arg === "--ack-js-golden") {
+            opts.ackJsGolden = true;
         } else if (arg === "--json") {
             opts.json = true;
         } else if (arg.startsWith("--input=")) {
@@ -757,8 +747,9 @@ export async function runSieveBump(opts = {}) {
         fetchedUrl,
     });
 
+    const profile = opts.profile || "sfw";
     const buildResult = buildBundledSieve({
-        profile: opts.profile || "sfw",
+        profile,
         dryRun: true,
         upstreamRaw: candidateRaw,
         upstreamMetaOverride: {
@@ -773,15 +764,34 @@ export async function runSieveBump(opts = {}) {
 
     const builtDiff = diffSieves(currentBuiltObj, buildResult.ordered);
     const upstreamDiff = diffSieves(JSON.parse(currentUpstreamRaw), candidateUpstreamObj);
-    const indexStats = computeIndexStats(buildResult.ordered);
-    const golden = await verifyGoldenFixtures(buildResult.ordered, {
-        committedSieve: currentBuiltObj,
-        executeJs: Boolean(opts.verifyGolden),
-    });
+    const indexStats = computeIndexStats(buildResult.ordered, { profile });
 
     const staticValidationOk = Boolean(buildResult.validation.ok) &&
         buildResult.validation.errors.length === 0 &&
         buildResult.unbaselinedHigh.length === 0;
+
+    // Never evaluate candidate regexes against fixtures when static validation or high-ReDoS
+    // checks already rejected the input (F116).
+    let golden;
+    if (!staticValidationOk) {
+        const manifestExists = fs.existsSync(path.join(REPO_ROOT, "tests", "fixtures", "sieve-golden", "manifest.json"));
+        golden = {
+            present: manifestExists,
+            mode: "static",
+            skipped: true,
+            skipReason: "Skipped golden fixture matching because candidate failed static validation or has unbaselined high ReDoS findings",
+            ok: false,
+            total: 0,
+            passed: 0,
+            failed: [],
+            unverifiedJsChanges: [],
+        };
+    } else {
+        golden = await verifyGoldenFixtures(buildResult.ordered, {
+            committedSieve: currentBuiltObj,
+        });
+    }
+
     const validationSummary = {
         ok: staticValidationOk && golden.ok && indexStats.withinBudget,
         staticOk: staticValidationOk,
@@ -797,6 +807,12 @@ export async function runSieveBump(opts = {}) {
     let applied = false;
     let rebuilt = false;
     if (opts.apply) {
+        if (opts.rebuild && profile !== "sfw") {
+            throw new Error(
+                "Refusing to --rebuild src/data/sieve.json with --profile=full; " +
+                "use `node scripts/build-sieve.mjs --profile=full --out <path>` for the opt-in full pack"
+            );
+        }
         if (!metaResolution.metadataReadyForApply) {
             throw new Error(`Refusing to --apply: ${metaResolution.metadataIssue}`);
         }
@@ -814,13 +830,16 @@ export async function runSieveBump(opts = {}) {
                 `Refusing to --apply: PF1 catch-all index bucket (${indexStats.general}) exceeds budget (${indexStats.budget})`
             );
         }
-        if (!golden.ok) {
+        if (golden.skipped || golden.failed.length > 0 || (golden.unverifiedJsChanges.length > 0 && !opts.ackJsGolden)) {
             const reasons = [];
+            if (golden.skipped) {
+                reasons.push(golden.skipReason || "Q8 golden fixture checks were skipped");
+            }
             if (golden.failed.length > 0) {
                 reasons.push(`${golden.failed.length} Q8 golden fixture(s) failed (${golden.failed.map(f => f.rule).join(", ")}); update tests/fixtures/sieve-golden/ before applying`);
             }
-            if (golden.unverifiedJsChanges.length > 0) {
-                reasons.push(`${golden.unverifiedJsChanges.length} modified JS golden rule(s) unverified (${golden.unverifiedJsChanges.map(u => u.rule).join(", ")}); review diff and re-run with --verify-golden`);
+            if (golden.unverifiedJsChanges.length > 0 && !opts.ackJsGolden) {
+                reasons.push(`${golden.unverifiedJsChanges.length} modified JS golden rule(s) unverified (${golden.unverifiedJsChanges.map(u => u.rule).join(", ")}); review diff, re-run with --ack-js-golden --apply, and verify via npm run test:unit after rebuild`);
             }
             throw new Error(`Refusing to --apply: ${reasons.join("; ")}`);
         }
@@ -839,7 +858,7 @@ export async function runSieveBump(opts = {}) {
 
         if (opts.rebuild) {
             buildBundledSieve({
-                profile: opts.profile || "sfw",
+                profile,
                 outPath: path.join(REPO_ROOT, "src/data/sieve.json"),
                 metaPath: path.join(REPO_ROOT, "src/data/sieve-meta.json"),
                 dryRun: false,
@@ -852,7 +871,7 @@ export async function runSieveBump(opts = {}) {
         dryRun: !opts.apply,
         applied,
         rebuilt,
-        profile: opts.profile || "sfw",
+        profile,
         source: sourceDesc,
         upstream: {
             changed: upstreamChanged,
@@ -936,15 +955,26 @@ function printHumanReport(report) {
         console.log(`  [HIGH ReDoS] ${w.rule}.${w.field}: ${w.message}`);
     }
     console.log("");
-    console.log(
-        `Index (PF1): general=${report.index.general}/${report.index.total} ` +
-        `(budget <= ${report.index.budget}: ${report.index.withinBudget ? "OK" : "OVER"})`
-    );
-    if (report.golden.present) {
+    if (report.index.budgetEnforced) {
         console.log(
-            `Golden fixtures (Q8, ${report.golden.mode}): ${report.golden.passed}/${report.golden.total} passed` +
-            (report.golden.unverifiedJsChanges.length ? `, ${report.golden.unverifiedJsChanges.length} JS change(s) pending review` : "")
+            `Index (PF1): general=${report.index.general}/${report.index.total} ` +
+            `(budget <= ${report.index.budget}: ${report.index.withinBudget ? "OK" : "OVER"})`
         );
+    } else {
+        console.log(
+            `Index (PF1): general=${report.index.general}/${report.index.total} ` +
+            `(profile=${report.index.profile}: informational; <= ${PF1_GENERAL_BUDGET} budget applies to bundled sfw profile)`
+        );
+    }
+    if (report.golden.present) {
+        if (report.golden.skipped) {
+            console.log(`Golden fixtures (Q8, ${report.golden.mode}): SKIPPED (${report.golden.skipReason})`);
+        } else {
+            console.log(
+                `Golden fixtures (Q8, ${report.golden.mode}): ${report.golden.passed}/${report.golden.total} passed` +
+                (report.golden.unverifiedJsChanges.length ? `, ${report.golden.unverifiedJsChanges.length} JS change(s) pending review` : "")
+            );
+        }
         for (const f of report.golden.failed) {
             console.log(`  [Q8 FAIL] ${f.id} (${f.rule}): ${f.reason}`);
         }
@@ -954,7 +984,10 @@ function printHumanReport(report) {
     }
     if (report.applied && !report.rebuilt) {
         console.log("");
-        console.log("Next step: run `npm run build:sieve` and commit regenerated src/data/sieve.json in a separate commit.");
+        console.log("Next step: run `npm run build:sieve && npm run test:unit` and commit regenerated src/data/sieve.json in a separate commit.");
+    } else if (report.applied && report.rebuilt && report.golden.unverifiedJsChanges.length > 0) {
+        console.log("");
+        console.log("Next step: run `npm run test:unit` to verify reviewed JS golden rule changes against tests/unit/q8-sieve-golden.test.mjs.");
     }
 }
 
@@ -970,10 +1003,11 @@ function printUsage() {
         "  --url <https-url>   Explicit HTTPS URL when used with --fetch (or recorded source URL with --apply)",
         "  --commit <40-hex>   Required 40-char git commit SHA when applying a changed upstream snapshot",
         "  --date <YYYY-MM-DD> Override upstream date when snapshot lacks a date sentinel",
-        "  --profile=sfw|full  Build profile (default: sfw)",
-        "  --verify-golden     Run behavioral Q8 JS golden checks inside an isolated `node --permission` child process",
+        "  --profile=sfw|full  Build profile (default: sfw; PF1 <= 150 budget applies to bundled sfw profile)",
+        "  --ack-js-golden     With --apply, acknowledge reviewed JS golden rule diffs without executing candidate JS",
+        "                      (never bypasses failed golden checks; run `npm run test:unit` after rebuild)",
         "  --apply             Write updated sieve/upstream/update.txt and sieve/upstream.json (requires passing checks + new --commit)",
-        "  --rebuild           With --apply, also regenerate src/data/sieve.json and sieve-meta.json",
+        "  --rebuild           With --apply (--profile=sfw only), also regenerate src/data/sieve.json and sieve-meta.json",
         "  --json              Print JSON report",
         "  -h, --help          Show this help",
     ].join("\n"));
