@@ -93,7 +93,7 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 | ID | Item | Disposition | v2 ID / WP | Reason |
 |---|---|---|---|---|
 | L1 | Sieve index: 420/674 rules (62.3 %) in the catch-all bucket | Planned | PF1, V2-W2-E | Linear work on every hover. T-U7 guards equivalence |
-| L2 | Optional `webRequest` header adapter for 34 SMH-dependent rules | Planned if spike S4 says go | S4 (V2-W2-A), then N29 (V2-W3-A/C) | Real value; how headers map from rules is not verified. Permission model decided by U6 (2026-12-08): optional, requested when the user turns the adapter on |
+| L2 | Optional `webRequest` header adapter for 34 SMH-dependent rules | Planned (marker part); Deferred (host part) | S4 GO (`docs/spikes/S4-header-adapter.md`), N29 (V2-W3-A/C/D) | 34 = 12 marker rules + 22 host rules. N29 covers the 11 marker XHR rules; the 22 host rules and the `mp4upload` media marker would change requests the page makes, so they stay with SMH. Permission model per U6: optional, requested when the user turns the adapter on |
 | L3 | Sieve licence (U3), upstream bump/diff tool, signed C3 feed | Planned (bump tool); Settled (licence: U3, 2026-12-08, open source); Deferred (signing) | N30 (V2-W2-E), U3 | Signing only matters for C3, which release builds leave out (U2) |
 | L4 | Site gaps (LinkedIn, Mastodon, Misskey, Substack, Telegram, Catbox), unanchored ShutterStock; opt-in full-profile pack | Planned | N30, V2-W2-E; pack: U10 (decided 2026-12-08), R1 release step | The pack is published on the update site for C2 import, never inside the XPI |
 | L5 | N9 tester runs JS rules | Deferred | — | Needs an isolated execution context outside the options CSP; medium risk, low frequency |

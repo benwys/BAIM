@@ -32,7 +32,7 @@ Order (coordinator, #509): **correctness and security first** (V2-W1), then robu
 | **Core** | `src/background/**` except `downloads.mjs`, `sieve.mjs`, `sieve-remote.mjs`, `player.mjs`; `src/content/core/**`, `src/content/sieve/**`, `src/content/input/**`, `src/content/{main,frames,preload,bridge,async_request}.js`, `src/content/util/{dom,geometry}.js`; `src/shared/{settings-schema,url,grants,ns,messages,shortcuts}.js`; `src/manifest.json` |
 | **Feat** | `src/content/popup/**`, `src/content/actions/**`, `src/content/util/clipboard.js`, `src/content/styles.css`, `src/shared/filename.js`, `src/background/downloads.mjs` |
 | **Player** | `src/player/**`, `src/content/media/**`, `src/background/player.mjs`; in V2-W3 also `src/lib/**` (R2 grant: every vendored file and the new `src/lib/PROVENANCE.md`) |
-| **Lib** | `src/background/{sieve,sieve-remote}.mjs`, `src/shared/{sieve-merge,sieve-validate,sieve-test,sieve-index}.js`, `scripts/build-sieve.mjs`, `scripts/sieve-*.mjs`, `sieve/**`, `src/data/{sieve,sieve-meta}.json`, `src/mass-download/**`, `src/options/mass-download-progress.*` |
+| **Lib** | `src/background/{sieve,sieve-remote}.mjs`, `src/shared/{sieve-merge,sieve-validate,sieve-test,sieve-index}.js`, `scripts/build-sieve.mjs`, `scripts/sieve-*.mjs`, `sieve/**`, `src/data/{sieve,sieve-meta,sieve-headers}.json`, `src/mass-download/**`, `src/options/mass-download-progress.*` |
 | **UI** | `src/options/**` except `mass-download-progress.*`; `src/_locales/**`, `src/data/{defaults,locales}.json`, `src/common/**`, `README.md`, `CHANGELOG.md`, `LICENSE` |
 | **Test** | `tests/**`, `package.json`, `package-lock.json`, `docs/MANUAL-TEST.md`, `.gitignore`, `.github/**`, `eslint.config.*`, `scripts/**` except the Lib scripts |
 | **Architect** | `docs/**` except `docs/MANUAL-TEST.md` |
@@ -55,7 +55,7 @@ Changes from the v1 end state:
 | N30, Q9 | `package.json` scripts (`sieve:bump`, lint) and `package-lock.json` (ESLint dev dependency) | Test (V2-W2-F) | V2-W2 |
 | U5, U8 | `test:release` (Q3) also checks that the XPI's `common/LICENSE.txt` equals the root `LICENSE`, and that the release manifest's `update_url` is `https://benwys.github.io/BAIM/updates.json` | Test (V2-W1-E) | V2-W1 |
 | N28 | `lang`/`dir` on `src/player/player.html` (the Options and MD pages are UI's) | Player (V2-W2-P) | V2-W2 |
-| N15, N18, N20, N21, N22, N23, N29, MD5, MD6 | New settings keys with defaults, validation and migration in `src/shared/settings-schema.js` (`hz.*`, `keys.*`, `md.*`; key list fixed at wave start from the SPEC §12.5 rows) | Core (V2-W3-A) | V2-W3 |
+| N15, N18, N20, N21, N22, N23, MD5, MD6 (N29 has no key: its switch is the permission, S4 §3.1) | New settings keys with defaults, validation and migration in `src/shared/settings-schema.js` (`hz.*`, `keys.*`, `md.*`; key list fixed at wave start from the SPEC §12.5 rows) | Core (V2-W3-A) | V2-W3 |
 | N15, N18, N20, N21, N22, N23, N29, MD5, MD6 | Options controls and strings for those keys | UI (V2-W3-C) | V2-W3 |
 
 ## V2-W1: Correctness and security (exit: every B item green; release 0.2.0 unlisted)
@@ -85,10 +85,10 @@ Changes from the v1 end state:
 
 | WP | Owner | Owns | Depends | Content and acceptance |
 |---|---|---|---|---|
-| V2-W3-A Input and placement | Core | Core group | V2-W2-A | **N18**, the input side of **N20** (no drag start on caption text) and **N23** (long-press opt-out, frame step), the V2-W3 settings keys in `settings-schema.js` (cross-group table), and **N29** only if S4 says go (new `src/background/headers.mjs`, optional permission). Accept: those rows |
+| V2-W3-A Input and placement | Core | Core group | V2-W2-A | **N18**, the input side of **N20** (no drag start on caption text) and **N23** (long-press opt-out, frame step), the V2-W3 settings keys in `settings-schema.js` (cross-group table), and **N29** (S4: GO for marker-scoped XHR headers; `src/background/headers.mjs`, optional permissions, originator check or `hello` secret, `compat.js` wrapper; S4 §3). Accept: those rows |
 | V2-W3-B Popup and save features | Feat | Feat group | V2-W2-B | **N17** (popup side), **N19**, **N20** (caption and badge), **N21**, **N22**, **N23** (drag-to-save). Accept: those rows |
-| V2-W3-C Options features | UI | UI group | V2-W2-C | **N17** (configurator), **N27**, plus the controls for N15, N18, N20, N21, N22, N23, MD5, MD6 and N29 (only if S4 says go). Accept: those rows |
-| V2-W3-D Mass Download v2 | Lib | Lib group | V2-W2-E | **MD5**, **MD6**, **MD7**, **MD8**. Accept: those rows |
+| V2-W3-C Options features | UI | UI group | V2-W2-C | **N17** (configurator), **N27**, plus the controls for N15, N18, N20, N21, N22, N23, MD5 and MD6, and the N29 switch with its explanation (S4 §3.1). Accept: those rows |
+| V2-W3-D Mass Download v2 and header table | Lib | Lib group | V2-W2-E | **MD5**, **MD6**, **MD7**, **MD8**, and for **N29** `src/data/sieve-headers.json` (one entry per supported marker, each with its SMH source) plus the `build-sieve` marker coverage check (S4 §3.1 item 5). Accept: those rows |
 | V2-W3-P Player | Player | Player group plus `src/lib/**` | V2-W2-P | **R2** implementation: unmodified Video.js plus adapters, any other vendored file S3 found modified replaced by its release, and `src/lib/PROVENANCE.md` with URL and SHA-256 for every vendored file. Then **N16** and **N15**. Accept: R2, N15, N16 rows; K2, S1 §4 and N6 on 161 and 140 ESR |
 | V2-W3-E Tests | Test | Test group | V2-W2-F | E2E and unit rows for V2-W3 |
 
@@ -124,7 +124,7 @@ V2-W1-C ──> V2-W2-E ──> V2-W3-D ──> V2-W4-D
 V2-W1-D ──> V2-W2-C ──> V2-W3-C ──> V2-W4-A
 V2-W1-P ──> V2-W2-P (S3) ──> V2-W3-P
 V2-W1-E ──> V2-W2-F ──> V2-W3-E ──> V2-W4-C
-V2-W2-A (S4 probe, go/no-go) ──> N29 in V2-W3-A/C (optional permission per U6)
+V2-W2-A (S4 probe: GO, marker-scoped) ──> N29 in V2-W3-A/C/D (optional permission per U6)
 ```
 
 Packages in one wave have disjoint `owns` (the groups above). A wave closes when all its packages pass the gates and its
