@@ -24,7 +24,6 @@
             if (!PVI.MSG) return;
             const msg = doc.createElement("p");
             msg.classList.add("imagus-message");
-            msg.setAttribute("role", "status");
             msg.style.setProperty("--baim-toast-ms", `${duration}ms`);
             msg.textContent = text;
             PVI.MSG.appendChild(msg);
