@@ -110,7 +110,8 @@
             if (PVI.isVideo() && e.target?.closest(".vjs-control-bar")) return;
 
             if (PVI.fullZm) {
-                if (e.ctrlKey || PVI.CAP?.contains(e.target) || PVI.fullZm === 2) {
+                if (PVI.CAP?.contains(e.target)) return;
+                if (e.ctrlKey || PVI.fullZm === 2) {
                     runtime.state.mdownstart = true;
                     runtime.dom.pdsp(e);
                     PVI.fullZm = 3;

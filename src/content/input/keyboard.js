@@ -137,8 +137,9 @@
     }
 
     function videoFrame(delta) {
+        const step = PVI.isAudio ? 4 : runtime.cfg.current.hz.videoFrameStep;
         if (!PVI.isAudio) PVI.PLAYER.pause();
-        PVI.PLAYER.currentTime(Math.max(0, PVI.PLAYER.currentTime() + delta * (PVI.isAudio ? 4 : 1 / 30)));
+        PVI.PLAYER.currentTime(Math.max(0, PVI.PLAYER.currentTime() + delta * step));
     }
 
     let pauseTrigger;
