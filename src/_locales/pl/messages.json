@@ -1,6 +1,6 @@
 {
   "APP_NAME": {
-    "message": "BAIM — Born Again Imagus"
+    "message": "BAIM: Born Again Imagus"
   },
   "ACTION_TITLE": {
     "message": "BAIM — przełącz na tej stronie"
@@ -591,7 +591,7 @@
     "message": "Nigdy nie zapętlaj"
   },
   "HZ_TOOLBAR_BTNS_TIP": {
-    "message": "Możliwe przyciski:\n<b>X</b> - ukryj pasek narzędzi\n<b>S</b> - zapisz (pobierz)\n<b>O</b> - otwórz w nowej karcie/oknie\n<b>C</b> - kopiuj URL (lub album)\n<b>T</b> - kopiuj tekst podpisu\n<b>I</b> - kopiuj obraz lub klatkę wideo\n<b>G</b> - tryb galerii\n<b>#</b> - przejdź do / szukaj\n<b>R</b> - obróć\n<b>P</b> - otwórz preferencje\n\nDomyślnie: XSOCTIG#RP"
+    "message": "Możliwe przyciski:\n<b>X</b> - ukryj pasek narzędzi\n<b>+</b> - powiększ\n<b>-</b> - pomniejsz\n<b>F</b> - zmień dopasowanie\n<b>H</b> - odbij w poziomie\n<b>V</b> - odbij w pionie\n<b>L</b> - obróć w lewo\n<b>R</b> - obróć w prawo\n<b>?</b> - informacje o mediach\n<b>U</b> - przełącz zapętlanie wideo\n<b>K</b> - Obraz w obrazie\n<b>S</b> - zapisz (pobierz)\n<b>O</b> - otwórz w nowej karcie/oknie\n<b>C</b> - kopiuj URL (lub album)\n<b>T</b> - kopiuj tekst podpisu\n<b>I</b> - kopiuj obraz lub klatkę wideo\n<b>G</b> - tryb galerii\n<b>#</b> - przejdź do / szukaj\n<b>B</b> - wyślij obraz\n<b>P</b> - otwórz preferencje\n<b>Z</b> - zamknij podgląd\n\nDomyślnie: X+-FHVLR?UKSOCTIG#BPZ"
   },
   "IGNORE_ELEMENT": {
     "message": "Ignoruj element..."
@@ -657,7 +657,7 @@
     "message": "<b>-1</b> - zawsze ukryte\n<b>0</b> - zawsze widoczne\n<b>&gt;0</b> - ukryj po określonym czasie (ms)\n\nWidoczne również podczas wstrzymania odtwarzania oraz po przytrzymaniu klawisza Spacja. Można przełączać za pomocą Shift+Spacja."
   },
   "HZ_SC_CLEAR": {
-    "message": "wyczyść aktywny skrót klawiszowy na tej stronie"
+    "message": "Kliknij pole skrótu i naciśnij dowolną kombinację klawiszy (w tym Esc). Użyj ×, aby wyczyścić, lub ↺, aby przywrócić domyślny."
   },
   "HZ_SAVEDIR": {
     "message": "Podfolder zapisu w folderze Pobrane"
@@ -723,7 +723,7 @@
     "message": "Wymuś żądania asynchroniczne"
   },
   "INFO_SIEVE_COMMUNITY": {
-    "message": "Społecznościowe reguły i pomoc: <a data-sieve>r/Imagus</a>"
+    "message": "Repozytorium projektu, reguły i pomoc: <a data-sieve>BAIM na GitHubie</a>"
   },
   "IMPR_PLACEHOLDER": {
     "message": "{\n  Wklej tutaj dane JSON\n}"
@@ -1858,5 +1858,62 @@
   },
   "MD_PROG_STATUS_CANCELED": {
     "message": "Anulowane"
+  },
+  "MD_PROG_ARIA_SUMMARY": {
+    "message": "Podsumowanie pobierania"
+  },
+  "MD_PROG_ARIA_CONTROLS": {
+    "message": "Sterowanie sesją"
+  },
+  "MD_PROG_ARIA_FILTER": {
+    "message": "Filtruj elementy"
+  },
+  "MD_PROG_ARIA_TABLE": {
+    "message": "Pobrania"
+  },
+  "OPEN_FAILED": {
+    "message": "Nie można otworzyć mediów w oryginalnym kontekście przeglądania."
+  },
+  "SC_CLEAR_KEY": {
+    "message": "Wyczyść skrót: $LABEL$",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "SC_RESET_KEY": {
+    "message": "Przywróć domyślny skrót: $LABEL$",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "SC_RESET_ALL": {
+    "message": "Przywróć domyślne skróty"
+  },
+  "SC_RESET_ALL_DONE": {
+    "message": "Przywrócono domyślne skróty klawiszowe."
+  },
+  "OPTIONS_SEARCH_EMPTY": {
+    "message": "Nie znaleziono pasujących ustawień."
+  },
+  "GRNT_ERR_HEADING": {
+    "message": "Nieprawidłowe reguły filtrów — popraw przed zapisaniem:"
+  },
+  "GRNT_ERR_SYNTAX": {
+    "message": "Oczekiwano reguły zaczynającej się od !:, !!:, ~:, ~~: lub ; (komentarz)"
+  },
+  "GRNT_ERR_LINE": {
+    "message": "Wiersz $LINE$: $MSG$",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      },
+      "msg": {
+        "content": "$2"
+      }
+    }
   }
 }

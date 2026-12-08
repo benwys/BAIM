@@ -1,6 +1,6 @@
-# BAIM — Born Again Imagus
+# BAIM: Born Again Imagus
 
-**BAIM (Born Again Imagus)** is a hover-to-enlarge images, videos, and albums add-on built exclusively for **Firefox desktop (Firefox 140 ESR minimum, verified on Firefox 161)**. It combines the strongest capabilities of Imagus (0.9.8.74), Imagus mod (0.10.16), Imagus Reborn (2026.11.29), and Imagus Mass Download Mod (2026.12.02.1) into a clean, modular Manifest V2 codebase with zero telemetry, no `userScripts` permission prompt, and strict Mozilla Add-on Policy compliance.
+**BAIM: Born Again Imagus** is a hover-to-enlarge images, videos, and albums add-on built exclusively for **Firefox desktop (Firefox 140 ESR minimum, verified on Firefox 161)**. It combines the strongest capabilities of Imagus (0.9.8.74), Imagus mod (0.10.16), Imagus Reborn (2026.11.29), and Imagus Mass Download Mod (2026.12.02.1) into a clean, modular Manifest V2 codebase with zero telemetry, no `userScripts` permission prompt, and strict Mozilla Add-on Policy compliance.
 
 ## Contents
 
@@ -114,7 +114,7 @@ Design documentation, architecture spec, and manual test checklist live in `docs
 
 #### Name
 
-`BAIM — Born Again Imagus`
+`BAIM: Born Again Imagus`
 
 #### Summary *(198 / 250 chars)*
 
@@ -122,7 +122,7 @@ Design documentation, architecture spec, and manual test checklist live in `docs
 
 #### Description
 
-**BAIM — Born Again Imagus** brings fast, private, hover-to-enlarge media viewing to **Firefox desktop (Firefox 140 ESR and newer)**.
+**BAIM: Born Again Imagus** brings fast, private, hover-to-enlarge media viewing to **Firefox desktop (Firefox 140 ESR and newer)**.
 
 Move your cursor over any thumbnail, image, CSS background, iframe image, or media link to preview the full-size image, video, or multi-item album without leaving the page. BAIM unifies the best features of the Imagus ecosystem in a clean Firefox-native Manifest V2 add-on — no `userScripts` setup prompt, zero telemetry, and full respect for Private Windows and Multi-Account Containers.
 
@@ -159,7 +159,7 @@ Move your cursor over any thumbnail, image, CSS background, iframe image, or med
 
 #### Nazwa
 
-`BAIM — Born Again Imagus`
+`BAIM: Born Again Imagus`
 
 #### Podsumowanie *(195 / 250 znaków)*
 
@@ -167,7 +167,7 @@ Move your cursor over any thumbnail, image, CSS background, iframe image, or med
 
 #### Opis
 
-**BAIM — Born Again Imagus** to szybki i dbający o prywatność dodatek do **Firefoksa (od wersji 140 ESR)** do powiększania obrazów, filmów i albumów po najechaniu kursorem.
+**BAIM: Born Again Imagus** to szybki i dbający o prywatność dodatek do **Firefoksa (od wersji 140 ESR)** do powiększania obrazów, filmów i albumów po najechaniu kursorem.
 
 Najedź na miniaturę, obraz tła CSS, obraz w ramce iframe lub link do multimediów, aby natychmiast zobaczyć pełny rozmiar bez opuszczania strony. BAIM łączy najlepsze funkcje ekosystemu Imagus w czystym dodatku Manifest V2 stworzonym specjalnie dla Firefoksa — bez uprawnień `userScripts`, bez telemetrii i z pełnym poszanowaniem okien prywatnych oraz Kontenerów.
 
@@ -223,5 +223,6 @@ Target size: **1280×800** (or **2400×1600** HiDPI, 16:10, PNG). Use clean, non
 - **Imagus mod** (0.10.16) — community feature additions adapted and hardened in BAIM.
 - **Imagus Reborn** (2026.11.29) — MV2/Firefox modernization, Ace editor integration, and async-rule transformer foundation.
 - **Imagus Mass Download Mod** (2026.12.02.1) — inspiration for host-anchored grants, gallery saving, and bulk download filtering/circuit-breaker patterns.
-- **Bundled Sieve Rules:** Built reproducibly from a pinned snapshot of [`kuzn123/Imagus-Sieve-RuBoard`](https://github.com/kuzn123/Imagus-Sieve-RuBoard) (commit `aa7abe32`, 2026-12-01, SFW + mainstream allow-list profile, 681 rules) with all rule `note` attributions preserved. *(Upstream repository has no explicit LICENSE file; licence confirmation tracked under U3 before public AMO release.)*
+- **Bundled Sieve Rules:** Built reproducibly from a pinned snapshot of [`kuzn123/Imagus-Sieve-RuBoard`](https://github.com/kuzn123/Imagus-Sieve-RuBoard) (commit `aa7abe32`, 2026-12-01, SFW + mainstream allow-list profile, 681 rules) with all rule `note` attributions preserved.
 - **Translations:** Community translators listed in `src/data/locales.json`, with complete English (`en`) and Polish (`pl`) catalogs maintained in `src/_locales/`.
+- **License:** Released under the [MIT License](LICENSE) (also shipped in the XPI as `src/common/LICENSE.txt`), crediting the upstream Imagus projects and bundled sieve contributors.

@@ -475,7 +475,21 @@ var load = function () {
         }
     }
 
-    const keys = cfg.keys || {};
+    updateFzExtraKeys();
+    renderSaveRules(cfg.saveRules);
+    renderAdvancedNoUi();
+    refreshHistoryPermissionNote();
+    validateGrantsField($("grants_rules"));
+    validateGrantsField($("grantUrls_rules"));
+    BAIM.options.shortcutsUI?.refreshConflicts();
+    BAIM.options.shortcutsUI?.syncActionButtons();
+    BAIM.options.sieveUpdateUI?.refreshConflictBanner();
+    BAIM.options.sieveUpdateUI?.refreshUndoState();
+    BAIM.options.massDownload?.updateEnabledState();
+};
+
+function updateFzExtraKeys() {
+    const keys = cfg?.keys || {};
     const fzExtraKeys = [keys.mOrig, keys.mFit, keys.mFitBoth, keys.mFitW, keys.mFitH, keys.mZoomLock].filter(Boolean);
     const extraEl = document.querySelector("label[for='keys_hz-fullZm'] .extra");
     if (extraEl) {
@@ -488,14 +502,83 @@ var load = function () {
             buildNodes(extraEl, nodes);
         }
     }
-    renderSaveRules(cfg.saveRules);
-    renderAdvancedNoUi();
-    refreshHistoryPermissionNote();
-    BAIM.options.shortcutsUI?.refreshConflicts();
-    BAIM.options.sieveUpdateUI?.refreshConflictBanner();
-    BAIM.options.sieveUpdateUI?.refreshUndoState();
-    BAIM.options.massDownload?.updateEnabledState();
-};
+}
+
+function parseAndValidateGrantsText(rawText) {
+    const lines = String(rawText || "").split(/\r?\n/);
+    const rules = [];
+    const ruleLines = [];
+    const errors = [];
+    for (let idx = 0; idx < lines.length; idx++) {
+        const trimmed = lines[idx].trim();
+        if (!trimmed) continue;
+        const lineNo = idx + 1;
+        if (trimmed.startsWith(";")) {
+            rules.push({ op: ";", txt: trimmed.slice(1) });
+            ruleLines.push(lineNo);
+            continue;
+        }
+        const m = /^([!~]{1,2}):(.*)$/.exec(trimmed);
+        if (!m) {
+            errors.push({ line: lineNo, message: _("GRNT_ERR_SYNTAX") });
+            continue;
+        }
+        rules.push({ op: m[1], url: m[2].trim() });
+        ruleLines.push(lineNo);
+    }
+    if (BAIM.lib?.grants && typeof BAIM.lib.grants.compile === "function") {
+        const compiled = BAIM.lib.grants.compile(rules);
+        for (const err of compiled.errors || []) {
+            const lineNo = ruleLines[err.index] || (err.index + 1);
+            errors.push({ line: lineNo, message: err.message || String(err) });
+        }
+    }
+    errors.sort((a, b) => a.line - b.line);
+    return { ok: errors.length === 0, rules, errors };
+}
+
+function renderGrantsValidation(fld, result) {
+    if (!fld) return;
+    const errEl = $(fld.id + "_error");
+    if (!result || result.ok) {
+        fld.classList.remove("grant-invalid");
+        fld.removeAttribute("aria-invalid");
+        if (errEl) {
+            errEl.textContent = "";
+            errEl.style.display = "none";
+        }
+        return;
+    }
+    fld.classList.add("grant-invalid");
+    fld.setAttribute("aria-invalid", "true");
+    if (errEl) {
+        errEl.textContent = "";
+        buildNodes(errEl, [
+            { tag: "strong", text: _("GRNT_ERR_HEADING") },
+            {
+                tag: "ul",
+                attrs: { class: "grants_error_list" },
+                nodes: result.errors.map(err => ({
+                    tag: "li",
+                    text: _("GRNT_ERR_LINE", [String(err.line), err.message]),
+                })),
+            },
+        ]);
+        errEl.style.display = "block";
+    }
+}
+
+function validateGrantsField(fld) {
+    if (!fld) return { ok: true, rules: [], errors: [] };
+    const result = parseAndValidateGrantsText(fld.value);
+    renderGrantsValidation(fld, result);
+    return result;
+}
+
+function hasUnsavedChanges() {
+    const saveBtn = $("save_button");
+    return Boolean(Object.keys(input_changes).length > 0 || saveBtn?.classList.contains("alert"));
+}
 
 function createSaveRuleRow(host, dir) {
     const row = document.createElement("div");
@@ -632,6 +715,23 @@ var save = async function () {
         }
         prefs.sieve = preparedSieve;
     }
+
+    const grantResults = new Map();
+    for (const grantId of ["grants_rules", "grantUrls_rules"]) {
+        const fldGrant = $(grantId);
+        if (!fldGrant) continue;
+        const result = validateGrantsField(fldGrant);
+        grantResults.set(grantId, result);
+        if (!result.ok) {
+            const summary = _("GRNT_ERR_HEADING") + " " + result.errors
+                .map(err => _("GRNT_ERR_LINE", [String(err.line), err.message]))
+                .join("; ");
+            showOptionsError(summary);
+            console.error("[BAIM options] Save aborted:", summary);
+            if (fldGrant.offsetParent !== null) fldGrant.focus();
+            return false;
+        }
+    }
     for (i = 0; i < fields.length; ++i) {
         fld = fields[i];
         if (fld.readOnly) continue;
@@ -645,20 +745,8 @@ var save = async function () {
                 if (host.length === 2) prefs.tls[pref[1]].push(host);
             }
         } else if (pref[0] === "grants" || pref[0] === "grantUrls") {
-            let parsed = prefs[pref[0]] = [];
-            if (fld.value === "") continue;
-            var grant;
-            var grnts = fld.value.trim().split(rgxNewLine);
-            if (!grnts.length) continue;
-            for (shidx = 0; shidx < grnts.length; ++shidx) {
-                if ((grant = rgxGrant.exec(grnts[shidx].trim()))) {
-                    if (grant[1]) {
-                        grant[1] = grant[1].trim();
-                        host = { op: ";", txt: grant[1].substr(1) };
-                    } else host = { op: grant[2], url: grant[3].trim() };
-                    parsed.push(host);
-                }
-            }
+            const result = grantResults.get(fld.id) || parseAndValidateGrantsText(fld.value);
+            const parsed = prefs[pref[0]] = result.rules;
             fld.value = parsed
                 .map(function (el) {
                     return el.op === ";" ?
@@ -735,7 +823,9 @@ var save = async function () {
     renderSaveRules(cfg.saveRules);
     renderAdvancedNoUi();
     refreshHistoryPermissionNote();
+    updateFzExtraKeys();
     BAIM.options.shortcutsUI?.refreshConflicts();
+    BAIM.options.shortcutsUI?.syncActionButtons();
     BAIM.options.massDownload?.updateEnabledState();
     updateSavedValues();
     return true;
@@ -815,6 +905,38 @@ function updateSavedValues() {
     }
 }
 
+function buildSearchRegex(raw) {
+    try {
+        return new RegExp(raw, "i");
+    } catch {
+        return new RegExp(raw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
+    }
+}
+
+function updateSearchSectionHeadings(secEl) {
+    if (!secEl) return;
+    const directChildren = Array.from(secEl.children);
+    for (let i = 0; i < directChildren.length; i++) {
+        const el = directChildren[i];
+        if (el.tagName === "H4" || el.tagName === "H3") {
+            let hasVisible = false;
+            for (let j = i + 1; j < directChildren.length; j++) {
+                const next = directChildren[j];
+                if (next.tagName === "H4" || next.tagName === "H3") break;
+                if (next.matches(".prow:not(.hidden), #advanced_no_ui:not(.hidden)")) {
+                    hasVisible = true;
+                    break;
+                }
+                if (next.querySelector?.(".prow:not(.hidden), li:not(.hidden)")) {
+                    hasVisible = true;
+                    break;
+                }
+            }
+            el.classList.toggle("search_hidden", !hasVisible);
+        }
+    }
+}
+
 function optionsPageSearch() {
     var input = $("options_search");
     if (!input) return;
@@ -823,44 +945,102 @@ function optionsPageSearch() {
         clearOptionsSearch();
         return;
     }
-    try {
-        var regex = new RegExp(str.trim() || ".", "i");
-        input.style.color = "";
-        $("clear_options_search").style.visibility = "visible";
-        $("settings_sec").style.display =
-            $("tools_sec").style.display =
-            $("grants_sec").style.display =
-            $("mass-download_sec").style.display = "";
-        $("sieve_sec").style.display = $("info_sec").style.display = "none";
-        $("nav_menu").querySelectorAll("a.active").forEach(a => a.classList.remove("active"));
+    var regex = buildSearchRegex(str.trim());
+    input.style.color = "";
+    $("clear_options_search").style.visibility = "visible";
+    $("sieve_sec").style.display = $("info_sec").style.display = "none";
+    $("nav_menu").querySelectorAll("a.active").forEach(a => a.classList.remove("active"));
 
-        var rows = document.querySelectorAll("#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, #mass-download_sec .prow, .sub_shortcuts li");
-        for (var i = 0; i < rows.length; i++) {
-            var row = rows[i];
-            var text = (row.textContent || "") + " " +
-                [...row.querySelectorAll("input, textarea, select")].map(inp =>
-                    [
-                        inp.placeholder,
-                        inp.title,
-                        inp.type !== "checkbox" && inp.type !== "radio" && inp.value || ''
-                    ].filter(Boolean).join(" ")
-                ).join(" ");
-            var matched = regex.test(text);
-            row.classList[matched ? "remove" : "add"]("hidden");
+    document.querySelectorAll(".search_hidden").forEach(el => el.classList.remove("search_hidden"));
+
+    var rows = document.querySelectorAll("#settings_sec .prow, #tools_sec .prow, #grants_sec .prow, #mass-download_sec .prow, .sub_shortcuts li");
+    var matchCount = 0;
+    for (var i = 0; i < rows.length; i++) {
+        var row = rows[i];
+        var text = (row.textContent || "") + " " +
+            [...row.querySelectorAll("input, textarea, select")].map(inp =>
+                [
+                    inp.id,
+                    inp.name,
+                    inp.placeholder,
+                    inp.title,
+                    inp.getAttribute("aria-label"),
+                    inp.type !== "checkbox" && inp.type !== "radio" && inp.value || ""
+                ].filter(Boolean).join(" ")
+            ).join(" ");
+        var matched = regex.test(text);
+        row.classList.toggle("hidden", !matched);
+        row.classList.toggle("search_match", matched);
+        if (matched) matchCount++;
+    }
+
+    const advDetails = $("advanced_no_ui");
+    if (advDetails) {
+        if (advDetails.dataset.prevOpen === undefined) {
+            advDetails.dataset.prevOpen = advDetails.open ? "1" : "0";
         }
-    } catch (e) {
-        input.style.color = "red";
+        const advMatched = regex.test(advDetails.textContent || "");
+        advDetails.classList.toggle("hidden", !advMatched);
+        advDetails.classList.toggle("search_match", advMatched);
+        if (advMatched) {
+            advDetails.open = true;
+            matchCount++;
+        }
+    }
+
+    const subShortcuts = document.querySelector("#tools_sec .sub_shortcuts");
+    if (subShortcuts) {
+        subShortcuts.querySelectorAll(":scope > div").forEach(hdr => {
+            let hasVisible = false;
+            let sib = hdr.nextElementSibling;
+            while (sib && !sib.matches("div:has(h4)")) {
+                if (sib.matches("li:not(.hidden)") || sib.querySelector?.("li:not(.hidden)")) {
+                    hasVisible = true;
+                    break;
+                }
+                sib = sib.nextElementSibling;
+            }
+            hdr.classList.toggle("search_hidden", !hasVisible);
+        });
+        subShortcuts.querySelectorAll(":scope > ul, :scope > .shortcuts").forEach(group => {
+            const hasVisible = Boolean(group.querySelector("li:not(.hidden)"));
+            group.classList.toggle("search_hidden", !hasVisible);
+        });
+    }
+
+    document.querySelectorAll("#tools_sec .shortcuts_toolbar, #grants_sec .inpbutt, #grants_help, #mass-download_sec .md_banner, #mass-download_sec .md_hotkey_note")
+        .forEach(el => el.classList.add("search_hidden"));
+
+    for (const secId of ["settings_sec", "tools_sec", "grants_sec", "mass-download_sec"]) {
+        const secEl = $(secId);
+        if (!secEl) continue;
+        const secHasMatch = Boolean(secEl.querySelector(".prow:not(.hidden), li:not(.hidden), #advanced_no_ui:not(.hidden)"));
+        secEl.style.display = secHasMatch ? "" : "none";
+        if (secHasMatch) {
+            updateSearchSectionHeadings(secEl);
+            const mdDep = secEl.querySelector("#md_dependent_group");
+            if (mdDep) updateSearchSectionHeadings(mdDep);
+        }
+    }
+
+    const emptyEl = $("options_search_empty");
+    if (emptyEl) {
+        emptyEl.style.display = matchCount === 0 ? "block" : "none";
     }
 }
 
 function clearOptionsSearch() {
     var input = $("options_search");
     $("clear_options_search").style.visibility = "hidden";
+    const emptyEl = $("options_search_empty");
+    if (emptyEl) emptyEl.style.display = "none";
     if (!input) return;
 
     var hiddenRows =
-        document.querySelectorAll("#settings_sec .prow.hidden, #tools_sec .prow.hidden, #grants_sec .prow.hidden, #mass-download_sec .prow.hidden, .sub_shortcuts li.hidden");
-    var wasSearching = !!input.value || !!hiddenRows.length;
+        document.querySelectorAll("#settings_sec .prow.hidden, #tools_sec .prow.hidden, #grants_sec .prow.hidden, #mass-download_sec .prow.hidden, .sub_shortcuts li.hidden, #advanced_no_ui.hidden");
+    var matchedRows = document.querySelectorAll(".search_match");
+    var hiddenHelpers = document.querySelectorAll(".search_hidden");
+    var wasSearching = !!input.value || !!hiddenRows.length || !!matchedRows.length || !!hiddenHelpers.length;
     input.value = "";
     input.style.color = "";
     clearTimeout(input.timer);
@@ -868,13 +1048,23 @@ function clearOptionsSearch() {
     if (!wasSearching) return;
 
     hiddenRows.forEach(row => row.classList.remove("hidden"));
+    matchedRows.forEach(row => row.classList.remove("search_match"));
+    hiddenHelpers.forEach(el => el.classList.remove("search_hidden"));
+
+    const advDetails = $("advanced_no_ui");
+    if (advDetails && advDetails.dataset.prevOpen !== undefined) {
+        advDetails.open = advDetails.dataset.prevOpen === "1";
+        delete advDetails.dataset.prevOpen;
+    }
+
     var hash = (location.hash.slice(1) || "settings").split("/")[0];
+    if (!$(hash + "_sec")) hash = "settings";
 
     ["settings", "tools", "sieve", "grants", "mass-download", "info"]
         .forEach(sec => $(sec + "_sec").style.display = sec === hash ? "" : "none");
 
     $("nav_menu").querySelectorAll("a").forEach(a => a.classList.remove("active"));
-    $("nav_menu").querySelector("a[href='#" + hash + "']").classList.add("active");
+    $("nav_menu").querySelector("a[href='#" + hash + "']")?.classList.add("active");
 }
 
 window.onhashchange = function () {
@@ -1030,6 +1220,17 @@ window.addEventListener(
         });
         $("hz_history_grant_btn")?.addEventListener("click", function () {
             requestHistoryPermission();
+        });
+        for (const grantId of ["grants_rules", "grantUrls_rules"]) {
+            $(grantId)?.addEventListener("input", function () {
+                validateGrantsField(this);
+                onValueChange({ target: this });
+            });
+        }
+        window.addEventListener("beforeunload", function (e) {
+            if (!hasUnsavedChanges()) return;
+            e.preventDefault();
+            e.returnValue = "";
         });
         browser.permissions?.onAdded?.addListener(refreshHistoryPermissionNote);
         browser.permissions?.onRemoved?.addListener(refreshHistoryPermissionNote);

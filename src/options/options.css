@@ -1833,3 +1833,77 @@ details.advanced_no_ui > pre {
     font-size: 12px;
     word-break: break-all;
 }
+.shortcuts_toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 8px 0;
+    padding: 6px 10px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    background-color: var(--surface-elevated);
+}
+.shortcuts_hint {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+.shortcut_field {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    vertical-align: middle;
+}
+.shortcut_btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 22px;
+    padding: 0 4px;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background-image: linear-gradient(180deg, var(--grad-start), var(--grad-end));
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1;
+    cursor: pointer;
+}
+.shortcut_btn:hover:not(:disabled) {
+    border-color: var(--border-hover);
+}
+.shortcut_btn:focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 1px;
+}
+.shortcut_btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+.grants.grant-invalid {
+    border-color: var(--error-border);
+    box-shadow: 0 0 0 1px var(--error-border);
+}
+.grants_error {
+    margin-top: 6px;
+}
+.grants_error_list {
+    margin: 4px 0 0 18px;
+    padding: 0;
+}
+.options_search_empty {
+    margin: 24px 0;
+    padding: 16px;
+    text-align: center;
+    border: 1px dashed var(--border-strong);
+    border-radius: 6px;
+    background-color: var(--surface-elevated);
+    color: var(--text-muted);
+    font-size: 14px;
+}
+.search_hidden {
+    display: none !important;
+}
+.prow.search_match {
+    display: flex;
+}

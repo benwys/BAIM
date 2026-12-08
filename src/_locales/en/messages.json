@@ -1,6 +1,6 @@
 {
   "APP_NAME": {
-    "message": "BAIM — Born Again Imagus"
+    "message": "BAIM: Born Again Imagus"
   },
   "ACTION_TITLE": {
     "message": "BAIM — Toggle on this site"
@@ -366,7 +366,7 @@
     "message": "Show toolbar"
   },
   "HZ_TOOLBAR_BTNS_TIP": {
-    "message": "Possible buttons:\n<b>X</b> - hide toolbar\n<b>S</b> - save(download)\n<b>O</b> - open in new tab/window\n<b>C</b> - copy URL (or album)\n<b>T</b> - copy caption text\n<b>I</b> - copy image or video frame\n<b>G</b> - gallery mode\n<b>#</b> - goto/search\n<b>R</b> - rotate\n<b>P</b> - open preferences\n\nDefault: XSOCTIG#RP"
+    "message": "Possible buttons:\n<b>X</b> - hide toolbar\n<b>+</b> - zoom in\n<b>-</b> - zoom out\n<b>F</b> - cycle fit mode\n<b>H</b> - flip horizontally\n<b>V</b> - flip vertically\n<b>L</b> - rotate left\n<b>R</b> - rotate right\n<b>?</b> - media info\n<b>U</b> - toggle video loop\n<b>K</b> - Picture-in-Picture\n<b>S</b> - save (download)\n<b>O</b> - open in new tab/window\n<b>C</b> - copy URL (or album)\n<b>T</b> - copy caption text\n<b>I</b> - copy image or video frame\n<b>G</b> - gallery mode\n<b>#</b> - goto/search\n<b>B</b> - send image\n<b>P</b> - open preferences\n<b>Z</b> - close popup\n\nDefault: X+-FHVLR?UKSOCTIG#BPZ"
   },
   "HZ_FZTOOLBAR_BTNS": {
     "message": "Toolbar buttons"
@@ -708,7 +708,7 @@
     "message": "Backward/forward one frame"
   },
   "HZ_SC_CLEAR": {
-    "message": "to clear a focused hotkey on this page"
+    "message": "Click a shortcut field and press any key combination (including Esc). Use × to clear or ↺ to restore default."
   },
   "HZ_SAVEDIR": {
     "message": "Folder in Downloads to save to"
@@ -723,7 +723,7 @@
     "message": "Force asynchronous requests"
   },
   "INFO_SIEVE_COMMUNITY": {
-    "message": "Community sieve rules and help: <a data-sieve>r/Imagus</a>"
+    "message": "Project repository, sieve rules, and help: <a data-sieve>BAIM on GitHub</a>"
   },
   "IMPR_PLACEHOLDER": {
     "message": "{\n  Paste JSON data here\n}"
@@ -1858,5 +1858,62 @@
   },
   "MD_PROG_STATUS_CANCELED": {
     "message": "Canceled"
+  },
+  "MD_PROG_ARIA_SUMMARY": {
+    "message": "Download summary"
+  },
+  "MD_PROG_ARIA_CONTROLS": {
+    "message": "Session controls"
+  },
+  "MD_PROG_ARIA_FILTER": {
+    "message": "Filter items"
+  },
+  "MD_PROG_ARIA_TABLE": {
+    "message": "Downloads"
+  },
+  "OPEN_FAILED": {
+    "message": "Could not open media in the original browsing context."
+  },
+  "SC_CLEAR_KEY": {
+    "message": "Clear shortcut: $LABEL$",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "SC_RESET_KEY": {
+    "message": "Reset shortcut to default: $LABEL$",
+    "placeholders": {
+      "label": {
+        "content": "$1"
+      }
+    }
+  },
+  "SC_RESET_ALL": {
+    "message": "Reset shortcuts"
+  },
+  "SC_RESET_ALL_DONE": {
+    "message": "Shortcuts restored to defaults."
+  },
+  "OPTIONS_SEARCH_EMPTY": {
+    "message": "No matching settings found."
+  },
+  "GRNT_ERR_HEADING": {
+    "message": "Invalid grant rules — fix before saving:"
+  },
+  "GRNT_ERR_SYNTAX": {
+    "message": "Expected a rule starting with !:, !!:, ~:, ~~:, or ; (comment)"
+  },
+  "GRNT_ERR_LINE": {
+    "message": "Line $LINE$: $MSG$",
+    "placeholders": {
+      "line": {
+        "content": "$1"
+      },
+      "msg": {
+        "content": "$2"
+      }
+    }
   }
 }

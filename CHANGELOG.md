@@ -1,13 +1,13 @@
 # Changelog
 
-All notable changes to **BAIM — Born Again Imagus** are documented in this file.
+All notable changes to **BAIM: Born Again Imagus** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased] — 0.1.0
 
 ### Platform & Architecture (M1)
 
-- Rebranded add-on to **BAIM — Born Again Imagus** (`baim@born-again-imagus`) targeting **Firefox desktop 140 ESR minimum** on Manifest V2 with original 18/48/96/128 px icons and `data_collection_permissions: ["none"]`.
+- Rebranded add-on to **BAIM: Born Again Imagus** (`baim@born-again-imagus`) targeting **Firefox desktop 140 ESR minimum** on Manifest V2 with original 18/48/96/128 px icons and `data_collection_permissions: ["none"]`.
 - Removed `userScripts` permission, `userScriptPorts`, `configureWorld`, and all Chrome-only APIs; hover works immediately on fresh install without extra setup prompts.
 - Replaced monolithic background and content scripts with a persistent ES-module background page (`src/background/main.mjs`, serialized `store` mutex, `ready` gate) and modular content scripts (`src/content/**`) with static injection and explicit `BAIM.pvi` sieve compatibility (`compat.js`).
 - Added pure shared libraries (`src/shared/{ns,url,grants,filename,shortcuts,settings-schema,messages}.js`) with `schemaVersion: 1` structured storage and automatic migration from Imagus Reborn and Imagus mod version-0 dumps.

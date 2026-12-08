@@ -44,6 +44,7 @@
 	<form action="#" method="post" autocomplete="off">
 		<section id="options_error" class="warning error" role="alert" style="display: none;"></section>
 		<section id="options_notice" class="notice" role="status" style="display: none;"></section>
+		<section id="options_search_empty" class="options_search_empty" role="status" aria-live="polite" style="display: none;" data-lng="OPTIONS_SEARCH_EMPTY"></section>
 		<div id="right_panel">
 			<aside>
 				<a href="#info" class="logo" data-lng="APP_NAME" data-lngattr="title,aria-label"></a>
@@ -756,11 +757,15 @@
 				<label for="hz_numpadAsNav" data-lng="HZ_NUMPAD_AS_NAV"></label>
 			</div>
 
+			<div class="shortcuts_toolbar">
+				<span class="shortcuts_hint" data-lng="HZ_SC_CLEAR"></span>
+				<button type="button" id="shortcuts_reset_all" class="inline_btn" data-lng="SC_RESET_ALL"></button>
+			</div>
+
 			<div id="shortcuts_warning" class="warning error inline_banner" role="alert" style="display: none;"></div>
 			<div id="shortcuts_conflicts" class="warning inline_banner" role="status" style="display: none;"></div>
 
 			<ul class="sub_shortcuts">
-				<li><b>Esc</b> <label data-lng="HZ_SC_CLEAR"></label></li>
 				<li><input id="keys_hz-toggle" name="keys_hz-toggle" value="Alt+Shift+D" data-require-modifier="true"> <label for="keys_hz-toggle" data-lng="HZ_SC_TOGGLE"></label></li>
 				<li><input id="keys_hz-preload" name="keys_hz-preload" value="Alt+Shift+L" data-require-modifier="true"> <label for="keys_hz-preload" data-lng="HZ_SC_PRELOAD"></label></li>
 				<li><input id="keys_hz-grants" name="keys_hz-grants" value="" data-require-modifier="true"> <label for="keys_hz-grants" data-lng="HZ_SC_GRANTS"></label></li>
@@ -983,6 +988,7 @@
 				<div class="grants_field">
 					<label for="grants_rules" data-lng="GRNT_WEBSITE"></label>
 					<textarea id="grants_rules" class="grants" name="grants_" data-lng="GRNT_RULEPERLINE" data-lngattr="placeholder"></textarea>
+					<div id="grants_rules_error" class="warning error inline_banner grants_error" role="alert" style="display: none;"></div>
 				</div>
 			</div>
 
@@ -996,6 +1002,7 @@
 						<label id="grantUrls_label" for="hz_grantUrlsEnabled" data-lng="GRNT_ELEMENT"></label>
 					</div>
 					<textarea id="grantUrls_rules" class="grants" name="grantUrls_" aria-labelledby="grantUrls_label" data-lng="GRNT_RULEPERLINE" data-lngattr="placeholder"></textarea>
+					<div id="grantUrls_rules_error" class="warning error inline_banner grants_error" role="alert" style="display: none;"></div>
 				</div>
 			</div>
 
@@ -1014,7 +1021,7 @@
 			<p data-lng="APP_DESCRIPTION"></p>
 			<pre id="app_installed" data-lng="APP_INSTALLED"></pre>
 			<pre id="app_updated" data-lng="APP_UPDATED"></pre>
-			<div data-lng="INFO_SIEVE_COMMUNITY" data-lngargs="sieve:href,target,rel" data-sieve-href="https://www.reddit.com/r/imagus/" data-sieve-target="_blank" data-sieve-rel="noopener noreferrer"></div>
+			<div data-lng="INFO_SIEVE_COMMUNITY" data-lngargs="sieve:href,target,rel" data-sieve-href="https://github.com/benwys/BAIM" data-sieve-target="_blank" data-sieve-rel="noopener noreferrer"></div>
 
 			<div class="tiptop tipvis">
 				<h3 data-lng="TRANSLATIONS"></h3>
