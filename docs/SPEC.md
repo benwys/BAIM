@@ -174,8 +174,8 @@ src/
 - `store.mjs`: `get(keys) → object`, `patch(partial, {origin}) → Promise<void>` (serialized by one promise chain;
   A-01/A-07 from MD), `onChange(cb)`. Values are stored as structured objects, never JSON strings, after migration 1.
   Patches compare per key, and only `sieve` changes trigger a recompile (`D23`).
-- **Change fan-out:** after a `patch`, the background sends `{cmd:"prefs_changed", changed:[keys], runtimeOnly, replaced}`
-  to all tabs (`changed` uses dotted paths for `hz.*` and `ui.*`). `runtimeOnly` is true when every changed key is `ui.theme`
+- **Change fan-out:** after a `patch`, the background sends `{cmd:"prefs_changed", changed:[keys], runtimeOnly, replaced, sieveRev}`
+  to all tabs (`sieveRev` per B3, §4) (`changed` uses dotted paths for `hz.*` and `ui.*`). `runtimeOnly` is true when every changed key is `ui.theme`
   (popup chrome theme, N10) or a content-written view key (`hz.lockedZoom`, `hz.galleryGridSize`, `hz.resizeMode`,
   `hz.scaleUp`, `hz.fullspace`, `hz.capWrapByDef`). Content then applies the values without `reinit`. Any other key
   triggers `reinit`. `replaced` (import "replace" mode, factory reset) cancels pending debounced runtime saves. Content
@@ -255,9 +255,9 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 
 | cmd | Kind | From → to | Payload → response |
 |---|---|---|---|
-| `hello` | REQ | C→B | `{}` → `{ enabled, isTop, frameId, incognito, prefs:{hz,keys,tls,grantUrls,ui,sieve*}, app:{name,version}, messages }` (*rules without `res` code) |
-| `rule_code` | REQ | C→B | `{ ruleId, field:"res" }` → `{ code }` (cached per frame) |
-| `resolve` | REQ | C→B | `{ url, ruleId, params }` → `{ m, params, noloop? }` or `{ error }` (`D07`). Fetch policy in §6.4 |
+| `hello` | REQ | C→B | `{}` → `{ enabled, isTop, frameId, incognito, sieveRev, prefs:{hz,keys,tls,grantUrls,ui,sieve*}, app:{name,version}, messages }` (*rules without `res` code). `sieveRev` (B3) is a top-level integer that changes on every sieve compile |
+| `rule_code` | REQ | C→B | `{ ruleId, field:"res", sieveRev }` → `{ code }` (cached per frame) or `{ error:"stale_sieve" }` when `sieveRev` differs from the background's (B3) |
+| `resolve` | REQ | C→B | `{ url, ruleId, params, sieveRev }` → `{ m, params, noloop? }` or `{ error }` (`D07`). Fetch policy in §6.4. B3: `sieveRev` is required and checked on receipt and again after the fetch completes. A mismatch replies `{ error:"stale_sieve" }`, and content re-runs `hello` and retries the hover once, without needing another mouse move. Only the result of the new request is shown |
 | `resolve_in_page` | REQ | B→C | `{ url, postData? }` → `{ status, body, finalUrl, type }` or `{ error }`. Used for private and container tabs (§6.4) |
 | `transform_async` | REQ | C→B | `{ code }` → `{ code }` or `{ error }` |
 | `inject_videojs` | REQ | C→B | `{ frameToken }` → `{ ok }`. `frameToken` is a random id per content-script instance (`state.js`). The background runs `tabs.executeScript(sender.tab.id, {frameId, file})` once per `(frameId, frameToken)`, so a navigated frame is injected again |
@@ -273,7 +273,7 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 | `ignore_url` | REQ | C→B | `{ rule }` → `{ ok }` |
 | `prefs_get` | REQ | C/O→B | `{ keys[] }` → `{ …values }` |
 | `prefs_patch` | REQ | C/O→B | `{ patch, replace?: bool }` → `{ ok }` or `{ error, details }`. `replace` swaps the whole settings set (import "replace" mode, factory reset). Content debounces runtime keys for 500 ms (`D23`) |
-| `prefs_changed` | NOTIFY | B→C/O | `{ changed: [keys], runtimeOnly?, replaced? }` (§2.4; the options page gets `changed` only) |
+| `prefs_changed` | NOTIFY | B→C/O | `{ changed: [keys], runtimeOnly?, replaced?, sieveRev }` (§2.4; the options page gets `changed` only). Content ignores a `sieveRev` older than the one it already holds, so a late notification cannot undo a completed refresh (B3) |
 | `reinit` / `enable` / `disable` | NOTIFY | B→C | `{}` |
 | `ignore_element` | NOTIFY | B→C | `{}` to the menu's `frameId` only |
 | `from_frame` / `to_frame` | NOTIFY | C→B→C | unchanged Reborn relay (`D34` fixes on the receiving side) |
