@@ -1,0 +1,47 @@
+{
+  "LinkedIn": {
+    "link": "^(media\\.licdn\\.com/dms/image/(?:v\\d+/)?[A-Za-z0-9_-]+/[^?#]+(?:\\?[^#]*)?)$",
+    "img": "^(media\\.licdn\\.com/dms/image/(?:v\\d+/)?[A-Za-z0-9_-]+/[^?#]+(?:\\?[^#]*)?)$",
+    "to": "$1",
+    "ci": 3,
+    "note": "BAIM N30: LinkedIn DMS images (media.licdn.com/dms/image/)"
+  },
+  "Mastodon": {
+    "link": "^([^/?#]+/(?:[^?#]*/)?(?:(?:system/)?(?:cache/)?(?:media_attachments/files|accounts/(?:avatars|headers))/(?:\\d{3}/)+))(?:small|static|original)(/[^/?#]+\\.(?:jpe?g|png|gif|webp|avif|mp4|webm))(?:[?#].*)?$",
+    "img": "^([^/?#]+/(?:[^?#]*/)?(?:(?:system/)?(?:cache/)?(?:media_attachments/files|accounts/(?:avatars|headers))/(?:\\d{3}/)+))(?:small|static)(/[^/?#]+\\.(?:jpe?g|png|gif|webp|avif|mp4|webm))(?:[?#].*)?$",
+    "to": "$1original$2",
+    "ci": 3,
+    "note": "BAIM N30: Federated Mastodon media attachments, avatars, and headers"
+  },
+  "Misskey": {
+    "link": "^([^/?#]+/(?:files|io|misskey)/)(?:thumbnail|webpublic)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(?:webp|jpe?g|png)(?:[?#].*)?$",
+    "img": "^([^/?#]+/(?:files|io|misskey)/)(?:thumbnail|webpublic)-([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\.(?:webp|jpe?g|png)(?:[?#].*)?$",
+    "to": "$1$2.#webp png jpg gif#",
+    "ci": 3,
+    "note": "BAIM N30: Federated Misskey/Sharkey/Firefish drive thumbnails"
+  },
+  "Substack": {
+    "link": "^(?:substackcdn\\.com/image/fetch/[^/]+/(https?(?:%3A%2F%2F|://)[^?#]+(?:\\?[^#]*)?)|(substack-post-media\\.s3\\.amazonaws\\.com/public/images/[^?#]+))$",
+    "img": "^(?:substackcdn\\.com/image/fetch/[^/]+/(https?(?:%3A%2F%2F|://)[^?#]+(?:\\?[^#]*)?)|(substack-post-media\\.s3\\.amazonaws\\.com/public/images/[^?#]+))$",
+    "to": "$1$2",
+    "ci": 3,
+    "dc": 3,
+    "note": "BAIM N30: Substack CDN resize unwrapper and S3 original post media"
+  },
+  "Telegram": {
+    "link": "^(?:t\\.me/s/|telegram\\.(?:me|dog)/(?:s/)?)([A-Za-z0-9_]{3,}/[0-9]+)(?:[?#].*)?$",
+    "img": "^(cdn\\d*\\.(?:telesco\\.pe|cdn-telegram\\.org)/file/[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9]{2,5})?)(?:\\?.*)?$",
+    "url": "https://t.me/$1?embed=1",
+    "res": "(?:<video[^>]+src=\"|background-image:url\\('|<meta property=\"og:image\" content=\")(https://[^\"']+)",
+    "to": "$1",
+    "ci": 3,
+    "note": "BAIM N30: Telegram public channel /s/ posts and telesco.pe / cdn-telegram.org media"
+  },
+  "Catbox": {
+    "link": "^((?:files|litter)\\.catbox\\.moe/[A-Za-z0-9_-]+\\.(?:jpe?g|png|gif|webp|avif|bmp|svg|mp4|webm|m4v|mov|ogv|mp3|ogg|flac|wav|opus))(?:[?#].*)?$",
+    "img": "^((?:files|litter)\\.catbox\\.moe/[A-Za-z0-9_-]+\\.(?:jpe?g|png|gif|webp|avif|bmp|svg))(?:[?#].*)?$",
+    "to": "$1",
+    "ci": 3,
+    "note": "BAIM N30: Catbox (files.catbox.moe) and Litterbox (litter.catbox.moe) direct media"
+  }
+}

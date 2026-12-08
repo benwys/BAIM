@@ -83,5 +83,23 @@
     "find": "this.albumArray.length<imgNum",
     "replace": "this.albumArray.length<this.imgNum",
     "reason": "Fix ReferenceError typo: imgNum -> this.imgNum (SPEC §2.5 / F15)"
+  },
+  {
+    "id": "anchor-shutterstock-link",
+    "kind": "replace",
+    "rule": "ShutterStock",
+    "field": "link",
+    "find": "shutterstock.com/.*",
+    "replace": "^(?:www\\.)?shutterstock\\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:g/|editorial/image-editorial/|image-photo/|video/search/|search/).+",
+    "reason": "Anchor ShutterStock link pattern to shutterstock.com host and supported paths (SPEC §12.5 N30)"
+  },
+  {
+    "id": "anchor-shutterstock-img",
+    "kind": "replace",
+    "rule": "ShutterStock",
+    "field": "img",
+    "find": "shutterstock.com/.*",
+    "replace": "^(?:www\\.)?shutterstock\\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:g/|editorial/image-editorial/|image-photo/|video/search/|search/).+",
+    "reason": "Anchor ShutterStock img pattern to shutterstock.com host and supported paths (SPEC §12.5 N30)"
   }
 ]

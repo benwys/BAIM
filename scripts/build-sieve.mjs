@@ -203,12 +203,29 @@ function orderEntries(entries, dateSentinel) {
     return ordered;
 }
 
-export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun = false } = {}) {
+export function buildBundledSieve({
+    profile = "sfw",
+    outPath,
+    metaPath,
+    dryRun = false,
+    upstreamRaw: upstreamRawOverride = null,
+    upstreamMetaOverride = null,
+    allowValidationErrors = false,
+} = {}) {
     const sieveDir = path.join(REPO_ROOT, "sieve");
-    const upstreamMeta = loadJson(path.join(sieveDir, "upstream.json"));
+    const baseUpstreamMeta = loadJson(path.join(sieveDir, "upstream.json"));
+    const upstreamMeta = upstreamMetaOverride
+        ? { ...baseUpstreamMeta, ...upstreamMetaOverride }
+        : baseUpstreamMeta;
     const allowlist = new Set(loadJson(path.join(sieveDir, "allowlist.json")));
     const dropList = new Set(loadJson(path.join(sieveDir, "drop.json")));
     const patches = loadJson(path.join(sieveDir, "patches.json"));
+
+    const customRulesPath = path.join(sieveDir, "custom-rules.json");
+    const customRulesObj = fs.existsSync(customRulesPath) ? loadJson(customRulesPath) : {};
+    if (!customRulesObj || typeof customRulesObj !== "object" || Array.isArray(customRulesObj)) {
+        throw new Error("sieve/custom-rules.json must be a JSON object");
+    }
 
     const baselinePath = path.join(sieveDir, "redos-baseline.json");
     const baseline = fs.existsSync(baselinePath) ? loadJson(baselinePath) : [];
@@ -216,13 +233,18 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
         throw new Error("sieve/redos-baseline.json must be a JSON array");
     }
 
-    const upstreamFilePath = path.join(sieveDir, upstreamMeta.file);
-    const upstreamRaw = fs.readFileSync(upstreamFilePath, "utf8");
-    const actualInputSha = sha256Hex(upstreamRaw);
-    if (upstreamMeta.sha256 && actualInputSha !== upstreamMeta.sha256) {
-        throw new Error(
-            `Upstream snapshot SHA-256 mismatch: expected ${upstreamMeta.sha256}, got ${actualInputSha}`
-        );
+    let upstreamRaw;
+    if (typeof upstreamRawOverride === "string") {
+        upstreamRaw = upstreamRawOverride;
+    } else {
+        const upstreamFilePath = path.join(sieveDir, upstreamMeta.file);
+        upstreamRaw = fs.readFileSync(upstreamFilePath, "utf8");
+        const actualInputSha = sha256Hex(upstreamRaw);
+        if (upstreamMeta.sha256 && actualInputSha !== upstreamMeta.sha256) {
+            throw new Error(
+                `Upstream snapshot SHA-256 mismatch: expected ${upstreamMeta.sha256}, got ${actualInputSha}`
+            );
+        }
     }
 
     const upstreamObj = JSON.parse(upstreamRaw);
@@ -250,11 +272,27 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
     }
 
     const { entries: patchedEntries, patchesApplied, renames } = applyPatches(filtered, patches);
+
+    const existingNames = new Set(patchedEntries.map(([name]) => name));
+    const customRuleNames = [];
+    for (const [name, rule] of Object.entries(customRulesObj)) {
+        if (isDateSentinel(name, rule)) continue;
+        if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
+            throw new Error(`Invalid custom rule "${name}" in sieve/custom-rules.json`);
+        }
+        if (existingNames.has(name)) {
+            throw new Error(`Custom rule "${name}" in sieve/custom-rules.json collides with an active upstream rule`);
+        }
+        patchedEntries.push([name, { ...rule }]);
+        existingNames.add(name);
+        customRuleNames.push(name);
+    }
+
     const ordered = orderEntries(patchedEntries, dateSentinel);
 
     const { parse, transform, validate } = loadValidatorAndTransform();
     const validation = validate(ordered, { parse, transform, stages: [2, 3, 4, 5, 6, 7] });
-    if (!validation.ok || validation.errors.length > 0) {
+    if (!allowValidationErrors && (!validation.ok || validation.errors.length > 0)) {
         const summary = validation.errors.slice(0, 10)
             .map(e => `  [stage ${e.stage}] ${e.rule || "<root>"}${e.field ? "." + e.field : ""}: ${e.message}`)
             .join("\n");
@@ -267,7 +305,7 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
     const unbaselinedHigh = highRedos.filter(w => !baseline.some(
         b => b.rule === w.rule && b.field === w.field && (!b.pattern || b.pattern === w.pattern)
     ));
-    if (unbaselinedHigh.length > 0) {
+    if (!allowValidationErrors && unbaselinedHigh.length > 0) {
         const summary = unbaselinedHigh
             .map(w => `  ${w.rule}.${w.field}: ${w.message}`)
             .join("\n");
@@ -304,6 +342,7 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
         ruleCount,
         profile,
         patchesApplied,
+        customRules: customRuleNames,
         renames,
         patches: hygienePatches,
     };
@@ -322,8 +361,12 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
 
     return {
         meta,
+        ordered,
         serialized,
         metaSerialized,
+        validation,
+        highRedos,
+        unbaselinedHigh,
         highRedosCount: highRedos.length,
         warningCount: validation.warnings.length,
     };
