@@ -62,7 +62,9 @@ Video.js, so hover, keys and wheel keep working exactly as now.
 - `src/background/player.mjs` pairs and relays ports (§3.2).
 - `player.js` defines a same-realm identity adapter, `globalThis.cloneInto ??= value => value`, before Video.js starts
   playback. The frame and its typed arrays share one realm, so no cloning is needed. The vendored file stays untouched
-  (§2 finding 4).
+  (§2 finding 4). *Superseded by R2 (spike S3, 2026-12-08):* the unmodified `lib/video.js` does not call `cloneInto`,
+  so the frame needs no shim. The content-sandbox Xray handling moves to `content/media/videojs-worker-bridge.js`
+  ([S3-vendor-provenance.md](S3-vendor-provenance.md) §2 item 4).
 
 ### 3.2 Channel (page-proof)
 
