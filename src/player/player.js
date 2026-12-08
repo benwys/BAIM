@@ -1,6 +1,11 @@
 "use strict";
 
 (() => {
+    const lang = browser.i18n?.getUILanguage?.();
+    if (lang) document.documentElement.lang = lang;
+    const dir = browser.i18n?.getMessage?.("@@bidi_dir");
+    document.documentElement.dir = dir === "rtl" ? "rtl" : "ltr";
+
     const token = location.hash.slice(1);
     if (!/^[a-f0-9]{32}$/.test(token)) return;
 

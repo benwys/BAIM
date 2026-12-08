@@ -134,7 +134,10 @@
                 try {
                     style = view.getComputedStyle(this);
                 } catch (error) {
-                    if (error.name !== "SecurityError") throw error;
+                    if (
+                        error?.name !== "SecurityError" &&
+                        error?.name !== "NS_ERROR_XPC_SECURITY_MANAGER_VETO"
+                    ) throw error;
                     return;
                 }
                 if (!style) return;
