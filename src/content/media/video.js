@@ -510,6 +510,7 @@
                         // VideoJs will select an optimal quality for the given dimensions
                         bandwidth: 100 * 1024 * 1024, // 100 Mbps
                         useDevicePixelRatio: true,
+                        limitRenditionByPlayerDimensions: false,
                         overrideNative: true,
                         enableLowInitialPlaylist: false,
                         useNetworkInformationApi: false,
@@ -530,15 +531,7 @@
                 PVI.setPlayerSize(400, 300);
                 attachPipListeners(getVideoElement(), player);
                 const qLevels = player.qualityLevels();
-                const mqSelector = player.maxQualitySelector({
-                    autoLabel: "Auto ",
-                    disableAuto: true,
-                    displayMode: 1,
-                    defaultQuality: 0,
-                    filterDuplicateHeights: false,
-                    filterDuplicates: false,
-                    showBitrates: true
-                });
+                player.getChild("ControlBar").addChild("BaimQualitySelector");
 
                 const setSize = (width, height) => {
                     if (!player.isFullscreen() && width && height) {
@@ -552,7 +545,6 @@
                     flushPendingVolumeSave();
                     player._isAudio = false;
                     PVI.DIV?.classList.remove("audio");
-                    delete mqSelector.selectedIndexPrevious;
                     applyVolumeSilently(player, configuredVolume());
                     player.playbackRate(configuredRate());
                     const initialLoop = shouldLoop(NaN);
@@ -643,21 +635,6 @@
                     player.width(vWidth);
                     player.height(vHeight);
                     setSize(vWidth, vHeight);
-                });
-                player.on("fullscreenchange", () => {
-                    if (mqSelector.selectedIndexPrevious === undefined) {
-                        if (mqSelector.qualityLevels?.length && mqSelector.selectedIndex !== undefined) {
-                            mqSelector.selectedIndexPrevious = mqSelector.selectedIndex;
-                            mqSelector.options.disableAuto = false;
-                            mqSelector.changeLevel(-1); // auto
-                        }
-                    } else {
-                        const previous = mqSelector.selectedIndexPrevious;
-                        delete mqSelector.selectedIndexPrevious;
-                        if (mqSelector.qualityLevels?.length) {
-                            mqSelector.changeLevel(previous);
-                        }
-                    }
                 });
                 player.on("timeupdate", PVI.updateCaption);
 

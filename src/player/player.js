@@ -9,10 +9,6 @@
     const token = location.hash.slice(1);
     if (!/^[a-f0-9]{32}$/.test(token)) return;
 
-    // The vendored VHS calls cloneInto for a typed array it creates after a worker
-    // message. In this extension page the array is already in the player's realm.
-    globalThis.cloneInto ??= value => value;
-
     const MAX_CAPTURE_PIXELS = 100_000_000;
     const MAX_CAPTURE_BYTES = 50 * 1024 * 1024;
 
@@ -85,6 +81,7 @@
                 vhs: {
                     bandwidth: 100 * 1024 * 1024,
                     useDevicePixelRatio: true,
+                    limitRenditionByPlayerDimensions: false,
                     overrideNative: true,
                     enableLowInitialPlaylist: false,
                     useNetworkInformationApi: false,

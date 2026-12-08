@@ -25,11 +25,12 @@ export function injectVideojs(sender, frameToken) {
     const current = frames.get(frameId);
     if (current?.documentId === documentId) return current.injection;
 
-    const injection = browser.tabs.executeScript(tabId, {
-        frameId,
-        matchAboutBlank: true,
-        file: "/lib/videojs_mod.js",
-    }).then(() => ({ ok: true }), error => {
+    const injection = (async () => {
+        for (const file of ["/content/media/videojs-worker-bridge.js", "/lib/video.js", "/player/videojs-baim-adapter.js"]) {
+            await browser.tabs.executeScript(tabId, { frameId, matchAboutBlank: true, file });
+        }
+        return { ok: true };
+    })().catch(error => {
         if (frames.get(frameId)?.injection === injection) frames.delete(frameId);
         throw error;
     });

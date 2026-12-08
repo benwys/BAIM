@@ -66,13 +66,23 @@ describe('T-U13: web-ext lint warning allow-list (SPEC §9)', () => {
     let dangerousEvalCount = 0;
     let androidMinVersionCount = 0;
     let manifestCspCount = 0;
+    const vendorUnsafeAssignments = new Map([
+      ['lib/ace/ace.js', 2],
+      ['lib/ace/ext-inline_autocomplete.js', 1],
+      ['lib/ace/ext-language_tools.js', 1],
+      ['lib/ace/ext-prompt.js', 1],
+      ['lib/video.js', 2],
+    ]);
 
     for (const w of warnings) {
       const file = (w.file || '').replaceAll('\\', '/');
       const desc = `${w.code} ${file}:${w.line || ''} ${w.message}`;
 
-      if (w.code === 'UNSAFE_VAR_ASSIGNMENT' && file.startsWith('lib/')) {
-        continue; // Permanent: vendored ace / videojs_mod untouched.
+      if (w.code === 'UNSAFE_VAR_ASSIGNMENT' && vendorUnsafeAssignments.has(file)) {
+        const remaining = vendorUnsafeAssignments.get(file);
+        if (!remaining) disallowed.push(`${desc} (exceeds vendored-file allowance)`);
+        vendorUnsafeAssignments.set(file, Math.max(0, remaining - 1));
+        continue;
       }
       if (w.code === 'DANGEROUS_EVAL' &&
           (file === 'content/sieve/runtime.js' || (isLegacyMv3 && file === 'content/content.js'))) {

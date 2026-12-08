@@ -1990,5 +1990,11 @@
   },
   "TOOLBAR_CFG_RESET": {
     "message": "Reset default"
+  },
+  "VIDEO_QUALITY": {
+    "message": "Video quality"
+  },
+  "VIDEO_QUALITY_AUTO": {
+    "message": "Auto"
   }
 }

@@ -26,7 +26,7 @@ const messageKeys = [
 const messages = Object.fromEntries(messageKeys.map(key => [key, browser.i18n.getMessage(key) || key]));
 const assets = new Map([
     ["styles.css", "content/styles.css"],
-    ["videojs.css", "lib/videojs_mod.css"],
+    ["videojs.css", "lib/video-js.css"],
 ]);
 const assetTexts = new Map();
 let bundledSieve;
