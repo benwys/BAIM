@@ -1125,7 +1125,7 @@ export async function registerPopupSuite(t, ctx) {
     }
   });
 
-  await t.test('Q6: alterDownload enforces 512 MiB cap with DOWNLOAD_FAILED toast and creates 0 blob downloads', baimFeatureOptions, async () => {
+  await t.test('Q6: alterDownload retries HTML-returning download via content blob and enforces 512 MiB cap with DOWNLOAD_FAILED toast', baimFeatureOptions, async () => {
     const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
     const dlFailText = enMessages.DOWNLOAD_FAILED?.message || '';
     assert(dlFailText.length > 0, 'Q6: en locale must define DOWNLOAD_FAILED.');
@@ -1134,7 +1134,48 @@ export async function registerPopupSuite(t, ctx) {
     try {
       await openFixture(page, `${fixtures.origin}/q6-alter.html`);
 
-      // Over-cap (> 512 MiB Content-Length): background 403 -> alterDownload retry -> aborts pre-body, shows DOWNLOAD_FAILED toast, 0 blob downloads.
+      // 1. HTML fallback (F121): GET #1 preview -> PNG; GET #2 background download -> 200 text/html; GET #3 content alterDownload -> PNG blob.
+      await page.hover('#alter-html-thumb');
+      await waitForImage(page, fixtures.origin, { ...largeImage, path: '/q6-alter-html.png' },
+        'Q6: Hovering #alter-html-thumb should display /q6-alter-html.png preview');
+      const beforeHtmlIds = new Set(await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => d.id)));
+      await page.bringToFront();
+      await page.keyboard.down('Control');
+      await page.keyboard.press('s');
+      await page.keyboard.up('Control');
+
+      const blobDl = await waitFor(async () => {
+        const list = await opt.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => ({
+            id: d.id, url: d.url, filename: d.filename, state: d.state,
+          })));
+        return list.find(d => !beforeHtmlIds.has(d.id) && d.url.startsWith('blob:') && d.state === 'complete') ?? null;
+      }, {
+        description: 'Q6: HTML-returning background download must retry via content alterDownload and complete as a blob download',
+        limitMs: 10_000,
+        intervalMs: 80,
+      });
+      assert(fixtures.getQ6AlterStats().htmlGets >= 3,
+        `Q6: Expected >= 3 GETs to /q6-alter-html.png (preview + HTML reject + alterDownload retry), got ${JSON.stringify(fixtures.getQ6AlterStats())}`);
+      assert(existsSync(blobDl.filename), `Q6: alterDownload blob file must exist at ${blobDl.filename}`);
+      const savedBytes = await readFile(blobDl.filename);
+      assert.deepEqual(
+        [savedBytes[0], savedBytes[1], savedBytes[2], savedBytes[3]],
+        [0x89, 0x50, 0x4e, 0x47],
+        `Q6: alterDownload fallback must save real PNG bytes, not HTML (first 4 bytes: ${JSON.stringify([...savedBytes.subarray(0, 4)])})`,
+      );
+      const staleHtmlEntries = (await opt.evaluate(async () =>
+        (await window.browser.downloads.search({})).map(d => ({ id: d.id, url: d.url, state: d.state }))))
+        .filter(d => !beforeHtmlIds.has(d.id) && d.url === `${fixtures.origin}/q6-alter-html.png`);
+      assert.equal(staleHtmlEntries.length, 0,
+        `Q6/F121: Bogus HTML background download entry must be erased on retry, saw ${JSON.stringify(staleHtmlEntries)}`);
+
+      await page.bringToFront();
+      await page.hover('#outside');
+      await waitForPopup(page, 'Q6: Popup should hide after HTML fallback check', s => !s.visible);
+
+      // 2. Over-cap (> 512 MiB Content-Length): background 403 -> alterDownload retry -> aborts pre-body, shows DOWNLOAD_FAILED toast, 0 blob downloads.
       await page.hover('#alter-overcap-thumb');
       await waitForImage(page, fixtures.origin, { ...largeImage, path: '/q6-alter-overcap.png' },
         'Q6: Hovering #alter-overcap-thumb should display /q6-alter-overcap.png preview');
