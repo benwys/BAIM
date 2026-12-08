@@ -239,6 +239,37 @@
         return fallbackType || headType || "";
     }
 
+    const TYPE_LABELS = Object.freeze({
+        "image/jpeg": "JPEG",
+        "image/svg+xml": "SVG",
+        "image/x-icon": "ICO",
+        "image/vnd.microsoft.icon": "ICO",
+        "video/quicktime": "MOV",
+        "video/ogg": "OGV",
+        "audio/mpeg": "MP3",
+        "application/vnd.apple.mpegurl": "HLS",
+        "application/x-mpegurl": "HLS",
+        "application/dash+xml": "DASH",
+    });
+
+    function typeLabel(type) {
+        if (!type || type === "text/html" || type === "application/octet-stream") return "";
+        if (TYPE_LABELS[type]) return TYPE_LABELS[type];
+        const subtype = type.split("/")[1] || "";
+        return subtype.replace(/^x-/, "").split(/[+;.]/)[0].toUpperCase();
+    }
+
+    // N20: hover badge such as `640 × 360 · PNG`; the type comes from the
+    // data: URL, a cached info probe or the file extension (no new request).
+    function mediaBadge() {
+        const src = runtime.open.getSrc() || "";
+        const [w, h] = getDimensions();
+        const type = /^data:/i.test(src)
+            ? parseDataUrlMeta(src).type
+            : pickMime(infoCache.get(src)?.type || "", mimeFromUrl(src));
+        return [w > 0 && h > 0 ? `${w} × ${h}` : "", typeLabel(type)].filter(Boolean).join(" · ");
+    }
+
     function renderMeta({ type, dimensions, size, url }) {
         const unknown = runtime.i18n._("INFO_UNKNOWN");
         setField("type", type || unknown);
@@ -338,7 +369,7 @@
     }
 
     runtime.toolbar ||= {};
-    Object.assign(runtime.toolbar, { bindToolbar, registerButton, syncPipButton, hideInfo, refreshInfo, formatBytes });
+    Object.assign(runtime.toolbar, { bindToolbar, registerButton, syncPipButton, hideInfo, refreshInfo, formatBytes, mediaBadge });
 
     Object.assign(PVI, {
         hideToolbar: function () {

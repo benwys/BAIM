@@ -279,7 +279,8 @@
                     }
                 });
             }
-            if (runtime.cfg.current.hz.capText || runtime.cfg.current.hz.capWH) PVI.createCAP();
+            const { capText, capWH, capMediaBadge } = runtime.cfg.current.hz;
+            if (capText || capWH || capMediaBadge) PVI.createCAP();
             if (doc.querySelector("embed, object")) {
                 PVI.DIV.insertBefore(doc.createElement("iframe"), PVI.DIV.firstElementChild);
                 PVI.DIV.firstChild.style.cssText = "z-index: -1; width: 100%; height: 100%; position: absolute; left: 0; top: 0; border: 0";

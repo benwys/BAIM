@@ -71,6 +71,7 @@
                 doc.elementsFromPoint(e.clientX, e.clientY)?.[0];
             // const target = getElementsFromPoint(e.clientX, e.clientY)?.[0];
             if (!target) return;
+            if (PVI.CAP?.contains(target) && PVI.CAP.scrollHeight > PVI.CAP.clientHeight) return;
 
             const classes = frameControl?.split(/\s+/) ?? [];
             const progress = classes.includes("vjs-progress-control") || target.closest(".vjs-progress-control");

@@ -4,6 +4,82 @@
     const PVI = BAIM.pvi;
     const { win, doc } = runtime.state;
 
+    // N20: a caption taller than two lines leaves the image. It sits in a box
+    // of at most 30 % of the viewport height outside the image (above for the
+    // top position, below for the bottom one), scrolls, and the layout
+    // reserves its height through getCapHeight().
+    const CAPTION_LINE_PX = 18;
+    const LONG_CAPTION_PX = CAPTION_LINE_PX * 2 + 2;
+    const LONG_CAPTION_VIEWPORT_SHARE = 0.3;
+    let relayoutPending = false;
+
+    function captionSide() {
+        return runtime.cfg.current.hz.capPos ? "bottom" : "top";
+    }
+
+    function borderWidth(side) {
+        const box = PVI.DBOX || {};
+        return side === "top" ? (box.tbm || 0) - (box.mt || 0) : (box.bbm || 0) - (box.mb || 0);
+    }
+
+    function placeCaption(c, long) {
+        const side = captionSide();
+        const other = side === "top" ? "bottom" : "top";
+        if (long) {
+            c.style[side] = "auto";
+            c.style[other] = `calc(100% + ${borderWidth(side)}px)`;
+        } else {
+            c.style[other] = "";
+            c.style[side] = c.baseOffset + "px";
+        }
+    }
+
+    function relayout() {
+        if (relayoutPending) return;
+        relayoutPending = true;
+        runtime.lifecycle.animationFrame(() => {
+            relayoutPending = false;
+            if (PVI.state !== 4 || PVI.galleryState === 2 || !PVI.CAP) return;
+            if (PVI.fullZm) PVI.resize(PVI.resizeMode || false);
+            else PVI.show();
+        });
+    }
+
+    function fitLongCaption(c) {
+        if (c.style.display === "none") return;
+        const span = c.lastChild;
+        const text = span.style.display === "none" ? "" : span.textContent;
+        const key = [text, c.style.whiteSpace, runtime.state.winH, captionSide()].join("\n");
+        if (c.longKey === key) return;
+        c.longKey = key;
+        const previous = c.longReserve || 0;
+        c.classList.remove("long");
+        c.style.maxHeight = "";
+        placeCaption(c, false);
+        const natural = text && win.getComputedStyle(c).whiteSpace !== "nowrap" ? c.scrollHeight : 0;
+        c.longText = text;
+        c.longReserve = natural > LONG_CAPTION_PX
+            ? Math.min(natural, Math.floor(runtime.state.winH * LONG_CAPTION_VIEWPORT_SHARE))
+            : 0;
+        if (c.longReserve) {
+            c.classList.add("long");
+            c.style.maxHeight = c.longReserve + "px";
+            placeCaption(c, true);
+        }
+        if (c.longReserve !== previous) relayout();
+    }
+
+    function updateBadge(c) {
+        const badge = c.querySelector(".badge");
+        if (!badge) return false;
+        const text = runtime.cfg.current.hz.capMediaBadge && !PVI.fullZm && PVI.galleryState < 2
+            ? runtime.toolbar?.mediaBadge?.() || ""
+            : "";
+        badge.textContent = text;
+        badge.style.display = text ? "inline-block" : "none";
+        return !!text;
+    }
+
     Object.assign(PVI, {
         createCAP: function () {
             if (PVI.CAP) return;
@@ -13,6 +89,7 @@
                 { tag: "b", attrs: { style: "display: none;" } },
                 { tag: "b", attrs: { style: `display: ${runtime.cfg.current.hz.capWH ? "inline-block" : "none"}` } },
                 { tag: "b", attrs: { class: "time", style: "display: none;" } },
+                { tag: "b", attrs: { class: "badge", style: "display: none;" } },
                 { tag: "b", attrs: { class: "side" } },
                 { tag: "span", attrs: { style: "color: inherit; display: " + (runtime.cfg.current.hz.capText ? "inline-block" : "none") } },
             ]);
@@ -30,6 +107,7 @@
             e = runtime.cfg.current.hz.capPos ? "bottom" : "top";
             const capShift = runtime.cfg.current.hz.capOver ? 0 : -18;
             PVI.CAP.overhead = Math.max(capShift, Math.min(0, PVI.DBOX[e[0] + "p"] + capShift));
+            PVI.CAP.baseOffset = PVI.CAP.overhead;
             PVI.CAP.style[e] = PVI.CAP.overhead + "px";
             PVI.CAP.overhead = Math.max(0, -PVI.CAP.overhead - PVI.DBOX[e[0] + "bm"]);
 
@@ -53,12 +131,16 @@
         },
 
         getCapHeight() {
-            return PVI.CAP?.overhead &&
-                   !(PVI.DIV.curdeg % 360) &&
-                   PVI.CAP.state !== 0 &&
-                   (PVI.CAP.state === 2 || (PVI.TRG?.IMGS_caption && runtime.cfg.current.hz.capText) || PVI.TRG?.IMGS_album || runtime.cfg.current.hz.capWH)
-                       ? PVI.CAP.overhead
-                       : 0;
+            const c = PVI.CAP;
+            const hz = runtime.cfg.current.hz;
+            if (!c || PVI.DIV.curdeg % 360 || c.state === 0) return 0;
+            if (!(c.state === 2 || (PVI.TRG?.IMGS_caption && hz.capText) || PVI.TRG?.IMGS_album ||
+                hz.capWH || hz.capMediaBadge)) return 0;
+            if (c.longReserve > 0 && c.longText === (PVI.TRG?.IMGS_caption || "")) {
+                const margin = captionSide() === "top" ? PVI.DBOX.mt : PVI.DBOX.mb;
+                return Math.max(0, c.longReserve - (margin || 0));
+            }
+            return c.overhead || 0;
         },
 
         flash_caption: function () {
@@ -92,6 +174,7 @@
                         PVI.CAP_TIME.style.display = "inline-block";
                     }
                 }
+                if (e.type === "loadedmetadata" && updateBadge(c)) c.children[1].style.display = "none";
                 return;
             }
 
@@ -119,6 +202,8 @@
                     }
                 } else h.style.display = "none";
             }
+            // The badge already carries the dimensions, so it replaces them in hover mode.
+            if (updateBadge(c)) c.children[1].style.display = "none";
 
             h = c.lastChild;
             if (runtime.cfg.current.hz.capText || c.state === 2) {
@@ -126,6 +211,7 @@
                 h.style.display = "inline";
             } else h.style.display = "none";
             c.style.display = PVI.DIV.curdeg % 360 ? "none" : "block";
+            fitLongCaption(c);
         },
     });
 })();

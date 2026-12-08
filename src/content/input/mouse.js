@@ -613,11 +613,12 @@
                     }
                     const { winW, winH } = runtime.state;
                     const caption = PVI.getCapHeight();
+                    const above = runtime.cfg.current.hz.capPos === 0 ? caption : 0;
+                    const below = caption - above;
+                    const captionOffset = above - below;
                     let left = (winW - w) / 2;
-                    let top = (winH - h + caption) / 2;
+                    let top = (winH - h + captionOffset) / 2;
                     if (anchor) {
-                        const above = runtime.cfg.current.hz.capPos === 0 ? caption : 0;
-                        const below = caption - above;
                         const minTop = above ? above + box.mt : 0;
                         const maxTop = winH - h - (below ? below + box.mb : 0);
                         if (w <= winW) left = Math.max(0, Math.min(winW - w, anchor.x - w / 2));
@@ -629,7 +630,7 @@
                     const heightPadding = anchor && rot ? box.wpb : box.hpb;
                     x = (w - widthPadding > winW ? 40 - PVI.x * (w - winW + 80) / winW : left) + shift - box.ml;
                     y = (h - heightPadding > winH
-                        ? 40 - PVI.y * (h - winH + 80) / winH + caption / 2
+                        ? 40 - PVI.y * (h - winH + 80) / winH + captionOffset / 2
                         : top) - shift - box.mt;
                 }
                 if (e[2] !== undefined) {

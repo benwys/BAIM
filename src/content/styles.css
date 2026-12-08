@@ -327,10 +327,44 @@
     height: 100%;
 }
 
-#imagus-caption:has(.side:hover) {
+#imagus-caption:has(.side:hover),
+#imagus-popup.fz #imagus-caption:hover {
     white-space: pre-line !important;
     opacity: 1 !important;
     z-index: 20 !important;
+    overflow-y: auto;
+}
+
+/* N20: every caption box is bounded; long ones (caption.js) sit outside the image and scroll. */
+#imagus-caption {
+    max-height: 30vh;
+}
+#imagus-caption.long {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    text-overflow: clip;
+    border-radius: 3px 3px 0 0;
+}
+#imagus-popup #imagus-caption.long.bottom {
+    border-radius: 0 0 3px 3px;
+}
+#imagus-caption.long:hover {
+    opacity: 1;
+}
+#imagus-caption.long .side {
+    display: none;
+}
+/* N20: in full zoom the caption text is selectable: no fade and no half-width hover overlay. */
+#imagus-popup.fz #imagus-caption {
+    cursor: text;
+}
+#imagus-popup.fz #imagus-caption .side {
+    pointer-events: none;
+}
+#imagus-caption .badge {
+    margin-right: 4px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
 }
 
 #imagus-message-area {

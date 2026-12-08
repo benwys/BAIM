@@ -195,6 +195,7 @@ export async function download(message, sender, prefs) {
         if (item?.state && item.state !== "in_progress") {
             await onDownloadChange({
                 id, state: { current: item.state }, error: { current: item.error }, filename: { current: item.filename },
+                mime: { current: item.mime },
             });
         }
     } catch (error) {
@@ -203,22 +204,68 @@ export async function download(message, sender, prefs) {
     return { ok: true, id };
 }
 
+const HTML_MIME_RE = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i;
+
+// SPEC §4 / Q6: a server can answer a media URL with an HTML page. Firefox
+// keeps BAIM's requested name (e.g. `.png`) and reports the page only through
+// the item's MIME type, so the name and the MIME type are both checked.
+function isHtmlDownload(name, mime) {
+    return /\.html?$/i.test(name || "") || HTML_MIME_RE.test(mime || "");
+}
+
+async function readDownload(id) {
+    try {
+        const [found] = await browser.downloads.search({ id });
+        return found;
+    } catch (error) {
+        console.warn("[BAIM download] Could not read the download", id, error);
+        return undefined;
+    }
+}
+
+async function removeHtmlFile(id) {
+    try {
+        await browser.downloads.removeFile(id);
+    } catch (error) {
+        console.warn("[BAIM download] Could not remove the HTML page saved in place of media", id, error);
+    }
+}
+
+// Cancelling stops a running download and removes its partial file; a
+// finished HTML page has to be deleted from disk explicitly.
+async function discardDownload(id, html) {
+    if ((await readDownload(id))?.state === "complete") {
+        if (html) await removeHtmlFile(id);
+        return;
+    }
+    try {
+        await browser.downloads.cancel(id);
+    } catch {
+        // It may have finished in the meantime.
+        if (html && (await readDownload(id))?.state === "complete") await removeHtmlFile(id);
+    }
+}
+
 export async function onDownloadChange(delta) {
     const item = downloads.get(delta.id);
     if (!item) return;
     const state = delta.state?.current;
     const error = delta.error?.current;
-    const retry = !item.message.alterDownload && (
-        (error && !error.startsWith("USER_")) ||
-        /\.html?$/i.test(delta.filename?.current || "")
-    );
+    let html = isHtmlDownload(delta.filename?.current, delta.mime?.current);
+    if (!html && state === "complete" && !item.message.alterDownload) {
+        const found = await readDownload(delta.id);
+        // Another change event may have handled this download meanwhile.
+        if (downloads.get(delta.id) !== item) return;
+        html = isHtmlDownload(found?.filename, found?.mime);
+    }
+    const retry = !item.message.alterDownload && ((error && !error.startsWith("USER_")) || html);
     if (!retry && state !== "complete" && state !== "interrupted") return;
 
     downloads.delete(delta.id);
     if (item.objectUrl) URL.revokeObjectURL(item.objectUrl);
     const target = { frameId: item.frameId };
     if (retry) {
-        await browser.downloads.cancel(delta.id).catch(() => {});
+        await discardDownload(delta.id, html);
         await browser.downloads.erase({ id: delta.id }).catch(() => {});
         await sendTabMessage(item.tabId, { ...item.message, cmd: msg.DOWNLOAD, alterDownload: true }, target);
     } else {
