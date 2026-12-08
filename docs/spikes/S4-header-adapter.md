@@ -60,6 +60,7 @@ Step 1 is complete.
 | P1 | **Pass.** Sync XHR, async XHR, the `async_request.js` shim XHR and `fetch()` all keep the exact fragment in `details.url` and report type `xmlhttprequest` | `REDDIT_gallery` stays in scope |
 | P2 | **Insufficient.** Page requests carry `originUrl`/`documentUrl`, but content-script requests omit both rather than identify BAIM, and the other metadata differs between the two versions. An absent field is no proof of origin | The `hello` session secret is required (§3.1 item 3) |
 | P3 | **Pass** (#856). A random content-only fragment, appended at native `XMLHttpRequest.open` and `fetch` (including the real `async_request.js` shim), authenticated the request. Per build: 12 authenticated content requests and 10 bare page requests, and only the four authenticated test `POST`s got the header. The token never showed in the page's Resource Timing, `PerformanceObserver`, DOM or shadow roots, or in any HTTP request target | **N29 stays GO** with the session secret (§3.1 item 3), including the `fetch()` and `POST` paths |
+| P3b | **Pass** (#861). With a page service worker controlling the page, it saw the 10 page requests and none of the 12 authenticated rule requests | The token does not leak through a service worker either |
 | P4 | **Pass.** A marked `POST` delivers both the fixture body and the test `Referer` | `#instagram_header` keeps `POST` in its `methods` |
 
 ## 3. Decision
@@ -97,9 +98,11 @@ change requests the page makes to those sites, and `mp4upload`'s marker sits on 
    `{url}` of the request itself. `{url}` is substituted with the fragment removed, so the marker and the secret never
    leave the browser, and a `Referer` never carries a fragment (RFC 9110 §10.1.3). The adapter never sets `Cookie`,
    `Authorization`, `Host`, `Proxy-*` or any other header, and it never removes one.
-5. **The table.** `src/data/sieve-headers.json` (Lib) has one entry per marker:
-   `{marker, hosts[], methods?, headers{}, source}`, where `source` links the published SMH rule the values come
-   from. An entry without a checked source is not shipped. `build-sieve` checks the profile it builds: it fails if any
+5. **The table.** `src/data/sieve-headers.json` (Lib) is
+   `{ "entries": [{ marker, hosts[], methods?, headers{}, source }], "unsupported": [marker, …] }`. Markers are written
+   without `#` (`"reddit_post_header"`). `hosts` takes a bare hostname, `*.domain` for subdomains, or a scoped
+   WebExtension pattern `https://hostname/*`. `source` links the published SMH rule the values come from. Core's
+   runtime (#861) exports `compileHeaderTable(data)` and `rewriteHeaderRequest(compiled, token, details)` for unit tests. An entry without a checked source is not shipped. `build-sieve` checks the profile it builds: it fails if any
    output rule uses a marker that is neither in the table nor in its `unsupported` list. `unsupported` starts with
    `mp4upload_header` (media marker, §4) and `bunkr_header`, `kemono_header` and `sankaku_header`, which appear only
    in `--profile=full` (the U10 pack, `docs/RELEASE.md` §4.4). At run time, a marker outside the table, for example
