@@ -384,6 +384,13 @@
                 PVI.mover({ target: PVI.lastScrollTRG });
             }
 
+            const popupKey = runtime.gallery?.handleKeydown?.(event);
+            if (popupKey === "handled") {
+                runtime.dom.pdsp(event);
+                return;
+            }
+            if (popupKey === "allow") return;
+
             if (cfg.hz.scOffInInput && editableTarget(event)) return;
             const keyEvent = !event.key && !event.code && syntheticKeys[event.which]
                 ? { ...event, key: syntheticKeys[event.which] }
