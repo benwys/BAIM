@@ -7,6 +7,8 @@
     const LATEST_VERSION = 1;
     const DEFAULT_SIEVE_REPO = "https://raw.githubusercontent.com/kuzn123/Imagus-Sieve-RuBoard/master/update.txt";
     const DEFAULT_TOOLBAR_BUTTONS = "X+-FHVLR?UKSOCTIG#BPZ";
+    const BUNDLED_SHA256 = /^[0-9a-f]{64}$/;
+    const BACKUP_FIELDS = new Set(["sieve", "sieveBase", "sieveMeta", "sieveUpdate"]);
 
     const BAIM_V1_TOOLBAR_DEFAULTS = new Set([
         "XSOCTIG#RP",
@@ -448,6 +450,30 @@
         return out;
     }
 
+    function isBundledSieveRef(value) {
+        return isPlainObject(value) && Object.keys(value).length === 1 && hasOwn(value, "$bundledRef") &&
+            typeof value.$bundledRef === "string" && BUNDLED_SHA256.test(value.$bundledRef);
+    }
+
+    function sanitizeSieveBase(rawBase, rawSieve, notes, opts) {
+        if (isBundledSieveRef(rawBase)) return deepClone(rawBase);
+        const base = sanitizeSieveObject(rawBase, notes);
+        const bundled = opts?.bundledSieve;
+        if (!isPlainObject(bundled)) return base;
+        const missing = Object.keys(base).length === 0;
+        const hash = opts.bundledMeta?.sha256;
+        const sha256 = typeof hash === "string" ? hash.trim().toLowerCase() : "";
+        // A bundled reference needs a full companion for upgrades to a different bundle.
+        if (BUNDLED_SHA256.test(sha256)) {
+            const snapshot = JSON.stringify(bundled);
+            if ((missing || JSON.stringify(base) === snapshot) &&
+                (!isPlainObject(rawSieve) || JSON.stringify(rawSieve) === snapshot)) {
+                return { $bundledRef: sha256 };
+            }
+        }
+        return missing ? deepClone(bundled) : base;
+    }
+
     function sanitizeSendToHosts(rawHosts, fallback) {
         if (!Array.isArray(rawHosts)) return deepClone(fallback);
         const out = [];
@@ -484,7 +510,7 @@
             notes.push("Reset invalid sieveBackup value to null");
             return null;
         }
-        return sanitizeSieveObject(rawBackup, notes);
+        return isBundledSieveRef(rawBackup) ? deepClone(rawBackup) : sanitizeSieveObject(rawBackup, notes);
     }
 
     function sanitizeSieveMeta(rawMeta, defMeta) {
@@ -753,10 +779,7 @@
 
         // 5. Sieve, sieveBase, sieveBackup, sieveMeta, sieveUpdate
         const sieve = sanitizeSieveObject(raw.sieve, notes);
-        let sieveBase = sanitizeSieveObject(raw.sieveBase, notes);
-        if (Object.keys(sieveBase).length === 0 && opts && isPlainObject(opts.bundledSieve)) {
-            sieveBase = deepClone(opts.bundledSieve);
-        }
+        const sieveBase = sanitizeSieveBase(raw.sieveBase, raw.sieve, notes, opts);
         const sieveBackup = sanitizeSieveBackup(raw.sieveBackup, notes);
         const sieveMeta = sanitizeSieveMeta(raw.sieveMeta, def.sieveMeta);
 
@@ -856,10 +879,7 @@
         const grants = sanitizeGrantsList(input.grants, "grants", notes);
         const grantUrls = sanitizeGrantsList(input.grantUrls, "grantUrls", notes);
         const sieve = sanitizeSieveObject(input.sieve, notes);
-        let sieveBase = sanitizeSieveObject(input.sieveBase, notes);
-        if (Object.keys(sieveBase).length === 0 && opts && isPlainObject(opts.bundledSieve)) {
-            sieveBase = deepClone(opts.bundledSieve);
-        }
+        const sieveBase = sanitizeSieveBase(input.sieveBase, input.sieve, notes, opts);
         const sieveBackup = sanitizeSieveBackup(input.sieveBackup, notes);
         const sieveMeta = sanitizeSieveMeta(input.sieveMeta, def.sieveMeta);
         const sieveUpdate = mergeTypedObject(def.sieveUpdate, input.sieveUpdate);
@@ -971,6 +991,25 @@
             if (!isPlainObject(val[ruleName])) {
                 errors.push(`${name}["${ruleName}"] must be a plain object`);
             }
+        }
+    }
+
+    function validateSieveRefOrMap(value, name, errors) {
+        if (!isBundledSieveRef(value)) validateSieveMap(value, name, errors);
+    }
+
+    function validateSieveBackup(backup, errors) {
+        const meta = backup?.sieveMeta;
+        if (isPlainObject(backup) && hasOwn(backup, "sieve") && hasOwn(backup, "sieveBase") &&
+            isPlainObject(meta) && typeof meta.source === "string" && typeof meta.sha256 === "string" &&
+            typeof meta.appliedAt === "number" && Object.keys(backup).every(key => BACKUP_FIELDS.has(key))) {
+            validateSieveRefOrMap(backup.sieve, "sieveBackup.sieve", errors);
+            validateSieveRefOrMap(backup.sieveBase, "sieveBackup.sieveBase", errors);
+            if (hasOwn(backup, "sieveUpdate") && !isPlainObject(backup.sieveUpdate)) {
+                errors.push("sieveBackup.sieveUpdate must be a plain object");
+            }
+        } else {
+            validateSieveRefOrMap(backup, "sieveBackup", errors);
         }
     }
 
@@ -1137,10 +1176,10 @@
             validateSieveMap(data.sieve, "sieve", errors);
         }
         if (hasOwn(data, "sieveBase")) {
-            validateSieveMap(data.sieveBase, "sieveBase", errors);
+            validateSieveRefOrMap(data.sieveBase, "sieveBase", errors);
         }
         if (hasOwn(data, "sieveBackup") && data.sieveBackup !== null) {
-            validateSieveMap(data.sieveBackup, "sieveBackup", errors);
+            validateSieveBackup(data.sieveBackup, errors);
         }
         if (hasOwn(data, "sieveMeta")) {
             if (!isPlainObject(data.sieveMeta)) {

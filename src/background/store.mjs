@@ -56,7 +56,7 @@ export function patch(partial, { origin, replace = false } = {}) {
     const write = pending.then(async () => {
         const before = await readSnapshot();
         const isUpdater = typeof partial === "function";
-        const updates = isUpdater ? partial(before) : partial;
+        const updates = isUpdater ? await partial(before) : partial;
         const entries = [];
         for (const [key, value] of Object.entries(updates)) {
             const merge = !replace && !isUpdater && preferenceGroups.includes(key) && value &&

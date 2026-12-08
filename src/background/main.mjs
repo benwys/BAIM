@@ -1,6 +1,6 @@
 import { onChange, patch, preferenceGroups } from "./store.mjs";
 import {
-    compileSieve, loadBundledMeta, onAddonUpdate, onSieveAlarm,
+    compactSieveRef, compileSieve, isBundledRef, loadBundledMeta, makeBundledRef, onAddonUpdate, onSieveAlarm, resolveSieveRef,
     sieveApply, sieveCheck, sievePreview, sieveUndo, validateSieve,
 } from "./sieve.mjs";
 import { resolvePage } from "./resolve.mjs";
@@ -31,6 +31,7 @@ const assets = new Map([
 const assetTexts = new Map();
 let bundledSieve;
 let bundledMeta;
+let bundledRef;
 let prefs;
 let siteGrants;
 let sieve;
@@ -96,6 +97,46 @@ function bundledPrefsMeta() {
     return { source: "bundled", date, sha256, upstreamCommit, appliedAt: Date.now() };
 }
 
+const unresolvedSieveBase = Symbol("unresolved sieve base");
+
+function sameSieveSnapshot(a, b) {
+    return a === b || JSON.stringify(a) === JSON.stringify(b);
+}
+
+async function prepareSieveBaseForWrite(before, next) {
+    const live = next.sieve ?? before.sieve;
+    const base = next.sieveBase ?? before.sieveBase;
+    if (isBundledRef(base)) {
+        const resolved = await resolveSieveRef(base, {
+            bundledObj: bundledSieve, bundledSha: bundledMeta?.sha256, fallbackSieve: live,
+        }) ?? (live !== before.sieve && await resolveSieveRef(base, { fallbackSieve: before.sieve }));
+        if (!resolved) throw unresolvedSieveBase;
+        if (!sameSieveSnapshot(live, resolved)) next.sieveBase = resolved;
+    } else if (sameSieveSnapshot(live, bundledSieve)) {
+        next.sieveBase = compactSieveRef(base, bundledSieve, bundledMeta?.sha256);
+    }
+}
+
+async function materializeOldRef(value, primary, secondary) {
+    if (!isBundledRef(value) || value.$bundledRef === bundledRef?.$bundledRef) return value;
+    const resolved = await resolveSieveRef(value, { fallbackSieve: primary });
+    if (resolved) return resolved;
+    return (secondary !== primary && await resolveSieveRef(value, { fallbackSieve: secondary })) || value;
+}
+
+async function preserveBackupSieve(backup, before) {
+    if (isBundledRef(backup)) return materializeOldRef(backup, before.sieve, before.sieveBase);
+    if (!backup) return backup;
+    const restoredSieve = await materializeOldRef(backup.sieve, before.sieve, before.sieveBase);
+    const sharedRef = isBundledRef(backup.sieve) && isBundledRef(backup.sieveBase) &&
+        backup.sieve.$bundledRef === backup.sieveBase.$bundledRef;
+    const restoredBase = sharedRef
+        ? backup.sieveBase
+        : await materializeOldRef(backup.sieveBase, before.sieveBase, before.sieve);
+    if (restoredSieve === backup.sieve && restoredBase === backup.sieveBase) return backup;
+    return { ...backup, sieve: restoredSieve, sieveBase: restoredBase };
+}
+
 function canWriteRuntimePrefs(partial, replace) {
     if (replace !== false || !partial || typeof partial !== "object" || Array.isArray(partial)) return false;
     const hz = partial.hz;
@@ -123,23 +164,36 @@ async function applyPrefs(partial, sender, replace = false) {
         }
     }
     if (replace) {
-        partial = { sieve: bundledSieve, sieveBase: bundledSieve, ...partial };
+        partial = { sieve: bundledSieve, sieveBase: bundledRef ?? bundledSieve, ...partial };
         if (!suppliedSieve) partial.sieveMeta = bundledPrefsMeta();
     }
-    await patch(before => {
-        const next = mergeSettings(replace ? {} : before, partial, replace);
-        if (next.tls && next.tls.sieveRepository !== before.tls?.sieveRepository) {
-            next.tls.sieveConsent = false;
-            next.sieveUpdate = {
-                ...defaults.sieveUpdate, ...(replace ? {} : before.sieveUpdate), ...next.sieveUpdate,
-                etag: "", lastModified: "", available: false, lastCheck: 0,
-            };
-        }
-        return next;
-    }, {
-        origin: replace ? "replace" : sender?.tab ? "content" : "options",
-        replace,
-    });
+    try {
+        await patch(async before => {
+            const next = mergeSettings(replace ? {} : before, partial, replace);
+            if (Object.hasOwn(next, "sieve") || Object.hasOwn(next, "sieveBase")) {
+                await prepareSieveBaseForWrite(before, next);
+            }
+            if (!replace && !Object.hasOwn(next, "sieveBackup") &&
+                (Object.hasOwn(next, "sieve") || Object.hasOwn(next, "sieveBase"))) {
+                const backup = await preserveBackupSieve(before.sieveBackup, before);
+                if (backup !== before.sieveBackup) next.sieveBackup = backup;
+            }
+            if (next.tls && next.tls.sieveRepository !== before.tls?.sieveRepository) {
+                next.tls.sieveConsent = false;
+                next.sieveUpdate = {
+                    ...defaults.sieveUpdate, ...(replace ? {} : before.sieveUpdate), ...next.sieveUpdate,
+                    etag: "", lastModified: "", available: false, lastCheck: 0,
+                };
+            }
+            return next;
+        }, {
+            origin: replace ? "replace" : sender?.tab ? "content" : "options",
+            replace,
+        });
+    } catch (error) {
+        if (error === unresolvedSieveBase) return { error: "invalid_prefs", message: "Stored sieve base reference cannot be resolved" };
+        throw error;
+    }
     return { ok: true };
 }
 
@@ -400,8 +454,9 @@ async function initialize() {
     [bundledSieve, bundledMeta, transformAsync] = await Promise.all([
         asset("data/sieve.json"), loadBundledMeta(), loadTransform(),
     ]);
-    prefs = await patch(before => {
-        const migrated = schema.migrate(before, { bundledSieve }).data;
+    bundledRef = makeBundledRef(bundledMeta?.sha256);
+    prefs = await patch(async before => {
+        const migrated = schema.migrate(before, { bundledSieve, bundledMeta }).data;
         // An explicitly stored empty sieve is a valid user preference.
         let storedSieve = before.sieve;
         if (before.schemaVersion !== 1 && typeof storedSieve === "string") {
@@ -411,6 +466,8 @@ async function initialize() {
             migrated.sieve = bundledSieve;
             if (!migrated.sieveMeta.sha256) migrated.sieveMeta = bundledPrefsMeta();
         }
+        // C1 can replace the last full copy of the old bundle carried by the live sieve or base.
+        migrated.sieveBackup = await preserveBackupSieve(migrated.sieveBackup, { sieve: storedSieve, sieveBase: migrated.sieveBase });
         return migrated;
     }, { origin: "startup", replace: true });
     rebuildSieve();
