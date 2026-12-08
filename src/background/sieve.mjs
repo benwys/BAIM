@@ -8,7 +8,6 @@ const WEEKLY_CHECK_MS = 7 * 24 * 60 * 60 * 1000;
 
 const previewCache = new Map();
 let remoteModulePromise = null;
-let bundledMetaCache = undefined;
 
 const BACKUP_ENVELOPE_KEYS = new Set(["sieve", "sieveBase", "sieveMeta", "sieveUpdate"]);
 
@@ -80,6 +79,16 @@ function canonicalRuleForCompare(rule) {
         if (rule[k] !== undefined) out[k] = rule[k];
     }
     return out;
+}
+
+function canonicalBodyWithoutOff(rule) {
+    if (!isPlainObject(rule)) return JSON.stringify(rule);
+    const out = {};
+    for (const k of Object.keys(rule).sort()) {
+        if (k === "off") continue;
+        if (rule[k] !== undefined) out[k] = rule[k];
+    }
+    return JSON.stringify(out);
 }
 
 function sievesEqual(a, b) {
@@ -224,19 +233,15 @@ async function loadBundledSieveText() {
 }
 
 export async function loadBundledMeta() {
-    if (bundledMetaCache !== undefined) return bundledMetaCache;
     try {
         const response = await fetch(browser.runtime.getURL("data/sieve-meta.json"));
         if (!response.ok) {
-            bundledMetaCache = null;
             return null;
         }
         const meta = await response.json();
-        bundledMetaCache = isPlainObject(meta) ? meta : null;
-        return bundledMetaCache;
+        return isPlainObject(meta) ? meta : null;
     } catch (err) {
         console.debug("[BAIM sieve] Bundled sieve-meta.json not available:", err?.message || err);
-        bundledMetaCache = null;
         return null;
     }
 }
@@ -399,13 +404,14 @@ export function compileSieve(newSieve) {
                 }
             }
         } catch (ex) {
-            console.error("[BAIM sieve]", ruleName, rule, ex);
+            console.error(`[BAIM sieve ${ruleName}]`, rule, ex);
             continue;
         }
         if (rule.to && rule.to.indexOf("\n") > 0 && rule.to.indexOf(":\n") !== 0) {
             rule.to = rule.to.split("\n");
         }
         delete rule.note;
+        rule.name = ruleName;
         cachedSieve.push(rule);
     }
     return { rules: cachedSieve, resolvers: cachedSieveRes };
@@ -754,6 +760,206 @@ export async function sieveUndo() {
     return { ok: true };
 }
 
+function collectHygienePatches(bundledMeta) {
+    const hygieneRenames = {};
+    const hygieneReplaces = [];
+    const appliedFilter = Array.isArray(bundledMeta?.patchesApplied)
+        ? new Set(bundledMeta.patchesApplied.filter(id => typeof id === "string"))
+        : null;
+
+    if (isPlainObject(bundledMeta?.renames)) {
+        for (const [fromName, toName] of Object.entries(bundledMeta.renames)) {
+            if (typeof fromName === "string" && typeof toName === "string" && fromName && toName && fromName !== toName) {
+                hygieneRenames[fromName] = toName;
+            }
+        }
+    }
+
+    if (Array.isArray(bundledMeta?.patches)) {
+        for (const entry of bundledMeta.patches) {
+            if (!isPlainObject(entry) || typeof entry.kind !== "string") continue;
+            if (appliedFilter && typeof entry.id === "string" && !entry.optional && !appliedFilter.has(entry.id)) {
+                continue;
+            }
+            if (entry.kind === "rename") {
+                if (typeof entry.from === "string" && typeof entry.to === "string" && entry.from && entry.to && entry.from !== entry.to) {
+                    hygieneRenames[entry.from] = entry.to;
+                }
+            } else if (entry.kind === "replace" || entry.kind === "replaceAll") {
+                if (
+                    typeof entry.rule === "string" && entry.rule &&
+                    typeof entry.field === "string" && entry.field &&
+                    typeof entry.find === "string" && entry.find &&
+                    typeof entry.replace === "string"
+                ) {
+                    hygieneReplaces.push(entry);
+                }
+            }
+        }
+    }
+
+    return { hygieneRenames, hygieneReplaces };
+}
+
+async function applyBundledHygienePatches(prefs, bundledMeta) {
+    const { hygieneRenames, hygieneReplaces } = collectHygienePatches(bundledMeta);
+    if (Object.keys(hygieneRenames).length === 0 && hygieneReplaces.length === 0) {
+        return { skipped: true, reason: "older_date" };
+    }
+
+    const baseObj = isPlainObject(prefs.sieveBase) ? prefs.sieveBase : {};
+    const localObj = isPlainObject(prefs.sieve) ? prefs.sieve : {};
+
+    // Only apply hygiene renames to rules the user did not edit locally (SPEC §12.2 B11).
+    const applicableRenames = {};
+    const appliedRenameIds = [];
+    const renameIdByPair = new Map();
+    if (Array.isArray(bundledMeta?.patches)) {
+        for (const entry of bundledMeta.patches) {
+            if (isPlainObject(entry) && entry.kind === "rename" && typeof entry.id === "string") {
+                renameIdByPair.set(`${entry.from}\0${entry.to}`, entry.id);
+            }
+        }
+    }
+    for (const [fromName, toName] of Object.entries(hygieneRenames)) {
+        if (!Object.hasOwn(baseObj, fromName) || Object.hasOwn(baseObj, toName) || Object.hasOwn(localObj, toName)) {
+            continue;
+        }
+        if (Object.hasOwn(localObj, fromName) &&
+            canonicalBodyWithoutOff(localObj[fromName]) !== canonicalBodyWithoutOff(baseObj[fromName])) {
+            continue;
+        }
+        applicableRenames[fromName] = toName;
+        const renameId = renameIdByPair.get(`${fromName}\0${toName}`);
+        if (renameId) appliedRenameIds.push(renameId);
+    }
+
+    const renamedAny = Object.keys(applicableRenames).length > 0;
+    const renamedBase = renamedAny ? applyRenamesShallow(baseObj, applicableRenames) : baseObj;
+    const renamedLocal = renamedAny ? applyRenamesShallow(localObj, applicableRenames) : localObj;
+
+    const patchedRemote = { ...renamedBase };
+    const clonedRules = new Set();
+    const patchIdsByRule = new Map();
+    const patchedRuleNames = new Set();
+
+    for (const entry of hygieneReplaces) {
+        const currentRule = patchedRemote[entry.rule];
+        if (!isPlainObject(currentRule)) continue;
+        const currentVal = currentRule[entry.field];
+        if (typeof currentVal !== "string" || !currentVal.includes(entry.find)) continue;
+        const nextVal = entry.kind === "replaceAll"
+            ? currentVal.replaceAll(entry.find, entry.replace)
+            : currentVal.replace(entry.find, entry.replace);
+        if (nextVal === currentVal) continue;
+
+        let targetRule = currentRule;
+        if (!clonedRules.has(entry.rule)) {
+            targetRule = { ...currentRule };
+            patchedRemote[entry.rule] = targetRule;
+            clonedRules.add(entry.rule);
+        }
+        targetRule[entry.field] = nextVal;
+        if (typeof entry.id === "string" && entry.id) {
+            if (!patchIdsByRule.has(entry.rule)) patchIdsByRule.set(entry.rule, []);
+            patchIdsByRule.get(entry.rule).push(entry.id);
+        }
+        patchedRuleNames.add(entry.rule);
+    }
+
+    if (patchedRuleNames.size === 0 && !renamedAny) {
+        return { skipped: true, reason: "older_date" };
+    }
+
+    const patchedVal = validateSieve(patchedRemote);
+    const stage2Errors = patchedVal.errors.filter(e => e.stage === 2);
+    if (stage2Errors.length > 0) {
+        console.error("[BAIM sieve] Hygiene-patched sieve failed stage 2 validation:", stage2Errors[0].message);
+        return { error: "invalid_sieve", message: stage2Errors[0].message };
+    }
+    const quarantinedNames = new Set(patchedVal.quarantined.map(q => q.rule));
+    for (const name of [...patchedRuleNames]) {
+        if (quarantinedNames.has(name)) {
+            patchedRemote[name] = renamedBase[name];
+            patchedRuleNames.delete(name);
+            patchIdsByRule.delete(name);
+        }
+    }
+    if (patchedRuleNames.size === 0 && !renamedAny) {
+        return { skipped: true, reason: "older_date" };
+    }
+
+    const sieveMerge = getSieveMerge();
+    const mergeOutput = sieveMerge.merge({
+        base: renamedBase,
+        local: renamedLocal,
+        remote: patchedRemote,
+        renames: null,
+    });
+
+    const finalVal = validateSieve(mergeOutput.result);
+    if (!finalVal.ok) {
+        console.error("[BAIM sieve] Hygiene-merged sieve failed validation:", finalVal.errors[0]?.message);
+        return { error: "validation_failed", message: finalVal.errors[0]?.message };
+    }
+
+    const updatedNames = mergeOutput.changes.filter(ch => ch.kind === "updated").map(ch => ch.name);
+    const conflicts = mergeOutput.changes.filter(ch => ch.kind === "conflict");
+    const conflictNames = conflicts.map(ch => ch.name);
+    const appliedPatchIds = [...appliedRenameIds];
+    for (const name of updatedNames) {
+        for (const id of patchIdsByRule.get(name) || []) {
+            appliedPatchIds.push(id);
+        }
+    }
+
+    if (sievesEqual(localObj, mergeOutput.result)) {
+        return {
+            ok: true,
+            applied: false,
+            hygieneOnly: true,
+            changed: false,
+            updated: [],
+            patchesApplied: [],
+            conflicts: conflictNames,
+            quarantined: 0,
+        };
+    }
+
+    const nextSieveBase = { ...patchedRemote };
+    for (const ch of conflicts) {
+        if (ch.base !== null && ch.base !== undefined) {
+            nextSieveBase[ch.name] = ch.base;
+        } else {
+            delete nextSieveBase[ch.name];
+        }
+    }
+
+    let sieveChanged = false;
+    await patch(before => {
+        sieveChanged = !sievesEqual(before.sieve, mergeOutput.result);
+        const updates = {
+            sieve: mergeOutput.result,
+            sieveBase: nextSieveBase,
+        };
+        if (sieveChanged) {
+            updates.sieveBackup = makeBackupSnapshot(before);
+        }
+        return updates;
+    }, { origin: "addon_update" });
+
+    return {
+        ok: true,
+        applied: true,
+        hygieneOnly: true,
+        changed: sieveChanged,
+        updated: updatedNames,
+        patchesApplied: appliedPatchIds,
+        conflicts: conflictNames,
+        quarantined: 0,
+    };
+}
+
 export async function onAddonUpdate() {
     const [rawText, bundledMeta] = await Promise.all([loadBundledSieveText(), loadBundledMeta()]);
     const bundledSha = bundledMeta?.sha256 || await sha256Text(rawText);
@@ -775,7 +981,7 @@ export async function onAddonUpdate() {
         return { skipped: true, reason: "same_sha256" };
     }
     if (prevMeta.date && bundledDate && isOlderIsoDate(bundledDate, prevMeta.date)) {
-        return { skipped: true, reason: "older_date" };
+        return applyBundledHygienePatches(prefs, bundledMeta);
     }
 
     const quarantinedNames = new Set(validation.quarantined.map(q => q.rule));

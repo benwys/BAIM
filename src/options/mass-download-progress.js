@@ -67,7 +67,16 @@
 			const key = el.dataset.lng;
 			if (!key) continue;
 			const translated = _(key, "");
-			if (translated) {
+			if (!translated) continue;
+			const attrs = el.dataset.lngattr;
+			if (attrs) {
+				for (const name of attrs.split(",")) {
+					const trimmed = name.trim();
+					if (/^(title|placeholder|aria-label)$/i.test(trimmed)) {
+						el.setAttribute(trimmed, translated);
+					}
+				}
+			} else {
 				el.textContent = translated;
 			}
 		}

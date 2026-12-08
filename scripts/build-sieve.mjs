@@ -279,6 +279,24 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
     const date = dateSentinel?.key || upstreamMeta.date || "";
     const ruleCount = patchedEntries.length;
 
+    const hygienePatches = patches.map((p) => {
+        if (p.kind === "rename") {
+            const entry = { id: p.id, kind: p.kind, from: p.from, to: p.to };
+            if (p.optional) entry.optional = true;
+            return entry;
+        }
+        const entry = {
+            id: p.id,
+            kind: p.kind,
+            rule: p.rule,
+            field: p.field,
+            find: p.find,
+            replace: p.replace,
+        };
+        if (p.optional) entry.optional = true;
+        return entry;
+    });
+
     const meta = {
         upstreamCommit: upstreamMeta.commit,
         date,
@@ -287,6 +305,7 @@ export function buildBundledSieve({ profile = "sfw", outPath, metaPath, dryRun =
         profile,
         patchesApplied,
         renames,
+        patches: hygienePatches,
     };
     const metaSerialized = JSON.stringify(meta, null, 2) + "\n";
 

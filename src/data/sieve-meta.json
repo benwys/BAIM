@@ -19,5 +19,82 @@
     "TWITCH_Сlips": "TWITCH_Clips",
     "DomСlick.ru": "DomClick.ru",
     "Snapсhat": "Snapchat"
-  }
+  },
+  "patches": [
+    {
+      "id": "homograph-twitch-clips",
+      "kind": "rename",
+      "from": "TWITCH_Сlips",
+      "to": "TWITCH_Clips"
+    },
+    {
+      "id": "homograph-domclick",
+      "kind": "rename",
+      "from": "DomСlick.ru",
+      "to": "DomClick.ru"
+    },
+    {
+      "id": "homograph-snapchat",
+      "kind": "rename",
+      "from": "Snapсhat",
+      "to": "Snapchat"
+    },
+    {
+      "id": "redos-medium-link",
+      "kind": "replace",
+      "rule": "Medium",
+      "field": "link",
+      "find": "(?:[\\w-]+-)+",
+      "replace": "(?:[A-Za-z0-9_]+-+)+"
+    },
+    {
+      "id": "redos-vk-img-crop-blur",
+      "kind": "replaceAll",
+      "rule": "VK",
+      "field": "img",
+      "find": "(?:\\d+,?)+",
+      "replace": "\\d+(?:,\\d+)*"
+    },
+    {
+      "id": "redos-vk-img-as",
+      "kind": "replace",
+      "rule": "VK",
+      "field": "img",
+      "find": "(?:(\\d+x\\d+),?)+",
+      "replace": "(\\d+x\\d+)(?:,(\\d+x\\d+))*"
+    },
+    {
+      "id": "redos-cloudinary-img",
+      "kind": "replace",
+      "rule": "[Cloudinary]",
+      "field": "img",
+      "find": "(?:(?:[eghloqrtuwxyz]|\\$\\w+|ar?|bo?|c[os]?|d(?:l|n|pr)?|fl?|if|pg)_[^,/]+,?)+",
+      "replace": "(?:[eghloqrtuwxyz]|\\$[A-Za-z0-9]+|ar?|bo?|c[os]?|d(?:l|n|pr)?|fl?|if|pg)_[^,/]+(?:,(?:[eghloqrtuwxyz]|\\$[A-Za-z0-9]+|ar?|bo?|c[os]?|d(?:l|n|pr)?|fl?|if|pg)_[^,/]+)*"
+    },
+    {
+      "id": "redos-cloudinary-video",
+      "kind": "replace",
+      "rule": "[Cloudinary]",
+      "field": "img",
+      "find": "(?:(?:[ghloqwxyr]|a[cfr]?|b[or]?|co?|d[lu]|eo?|fl?|s[op]|v[cs])_[^,/]+,?)+",
+      "replace": "(?:[ghloqwxyr]|a[cfr]?|b[or]?|co?|d[lu]|eo?|fl?|s[op]|v[cs])_[^,/]+(?:,(?:[ghloqwxyr]|a[cfr]?|b[or]?|co?|d[lu]|eo?|fl?|s[op]|v[cs])_[^,/]+)*"
+    },
+    {
+      "id": "redos-eyecandy-img",
+      "kind": "replace",
+      "rule": "EyeCandy",
+      "field": "img",
+      "find": "([^/.]+)+",
+      "replace": "([^/.]+)",
+      "optional": true
+    },
+    {
+      "id": "bug-photo-sibnet-this-imgnum",
+      "kind": "replace",
+      "rule": "Photo.Sibnet.ru",
+      "field": "res",
+      "find": "this.albumArray.length<imgNum",
+      "replace": "this.albumArray.length<this.imgNum"
+    }
+  ]
 }
