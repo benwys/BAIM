@@ -2,20 +2,25 @@
 /**
  * BAIM sieve upstream bump, diff, and validation tool (SPEC §12.5 N30, §12.4 Q8).
  *
- * Defaults to offline --dry-run against the pinned sieve/upstream/update.txt (or --input <file>).
- * Never contacts the network unless --fetch is explicitly passed.
- * Never overwrites repo files unless --apply is explicitly passed.
+ * Security & offline defaults:
+ *   - Default mode is offline --dry-run against pinned sieve/upstream/update.txt (or --input <file>).
+ *   - Never contacts the network unless --fetch is explicitly passed.
+ *   - Never executes candidate JavaScript during default --dry-run (static validation + static Q8 checks only).
+ *   - Behavioral JS golden checks run ONLY with explicit --verify-golden, inside an isolated
+ *     `node --permission` child process (fs/net/child-process/worker denied, empty env, hard timeout).
+ *   - Never modifies repo files unless --apply is explicitly passed AND validation + Q8 + metadata guards pass.
  *
  * Usage:
  *   npm run sieve:bump [-- --dry-run] [-- --input <path>] [-- --profile=sfw|full] [-- --json]
- *   npm run sieve:bump -- --input /path/to/update.txt --commit <sha> --apply [--rebuild]
- *   npm run sieve:bump -- --fetch [--url <https-url>] [--dry-run | --apply]
+ *   npm run sieve:bump -- --fetch [--commit <40-hex> | --url <https-url>] [--dry-run]
+ *   npm run sieve:bump -- --input <path> --commit <40-hex> [--verify-golden] --apply [--rebuild]
  */
 
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { buildBundledSieve } from "./build-sieve.mjs";
 
@@ -25,7 +30,12 @@ const REPO_ROOT = path.resolve(__dirname, "..");
 
 const MAX_FETCH_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 15_000;
+const MAX_REDIRECTS = 5;
 const PF1_GENERAL_BUDGET = 150;
+const COMMIT_SHA_RE = /^[0-9a-f]{40}$/i;
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const GOLDEN_CHILD_TIMEOUT_MS = 5_000;
+const GOLDEN_VM_TIMEOUT_MS = 2_000;
 
 function sha256Hex(input) {
     return crypto.createHash("sha256").update(input, "utf8").digest("hex");
@@ -92,15 +102,19 @@ export function diffSieves(beforeObj, afterObj) {
     return { added, changed, removed, unchanged };
 }
 
-export function computeIndexStats(sieveObj) {
+function loadSieveIndex() {
     const ctx = vm.createContext({ globalThis: {} });
     ctx.globalThis = ctx;
     const nsPath = path.join(REPO_ROOT, "src/shared/ns.js");
     const idxPath = path.join(REPO_ROOT, "src/shared/sieve-index.js");
     vm.runInContext(fs.readFileSync(nsPath, "utf8"), ctx, { filename: nsPath });
     vm.runInContext(fs.readFileSync(idxPath, "utf8"), ctx, { filename: idxPath });
+    return ctx.BAIM.lib.sieveIndex;
+}
 
-    const index = ctx.BAIM.lib.sieveIndex.build(sieveObj);
+export function computeIndexStats(sieveObj) {
+    const sieveIndex = loadSieveIndex();
+    const index = sieveIndex.build(sieveObj);
     return {
         total: index.positions.size,
         general: index.general.length,
@@ -139,42 +153,206 @@ function extractFirstMediaUrl(resValue) {
     return "";
 }
 
-async function runGoldenRuleCode(codeBody, thisObj, matchArg, { isAsync = false, inline = false } = {}) {
-    const blockedNetwork = () => {
-        throw new Error("Offline golden fixture check must not access the network");
-    };
-    const sandbox = {
-        URL, URLSearchParams, Date, RegExp, JSON, Math, Number, String, Boolean,
-        Array, Object, Set, Map, Promise, Error, TypeError, SyntaxError,
-        decodeURIComponent, encodeURIComponent, parseInt, parseFloat, isNaN, isFinite,
-        cfg: { hz: { hiRes: true, capWH: false } },
-        app: { name: "BAIM", version: "0.2.0" },
-        platform: "firefox",
-        catchEvent: {},
-        fetch: blockedNetwork,
-        XMLHttpRequest: class BlockedXHR {
-            constructor() { blockedNetwork(); }
-        },
-        console: { log() {}, warn() {}, error() {} },
-    };
-    const ctx = vm.createContext(sandbox);
-    const body = inline ? `return ${codeBody}` : codeBody;
-    const wrapper = isAsync ? `(async function($) {\n${body}\n})` : `(function($) {\n${body}\n})`;
-    const fn = vm.runInContext(wrapper, ctx, { timeout: 2_000 });
-    return fn.call(thisObj, matchArg);
+function ruleUsesJsForCase(rule, caseSpec) {
+    if (caseSpec.fixtureFile) {
+        return Boolean(
+            (typeof rule.url === "string" && rule.url.startsWith(":")) ||
+            (typeof rule.res === "string" && rule.res.startsWith(":"))
+        );
+    }
+    return Boolean(typeof rule.to === "string" && rule.to.startsWith(":"));
 }
 
+// Isolated worker script executed ONLY under `node --permission` with zero --allow-* flags,
+// empty env, hard process kill timeout, and VM timeout wrapping both compile & call.
+const ISOLATED_GOLDEN_WORKER = `
+"use strict";
+const vm = require("node:vm");
+
+function extractFirstMediaUrl(resValue) {
+  if (typeof resValue === "string") {
+    return resValue.split("\\n").map(s => s.trim()).find(Boolean) || "";
+  }
+  if (Array.isArray(resValue) && resValue.length > 0) {
+    const first = resValue[0];
+    if (typeof first === "string") return first;
+    if (Array.isArray(first)) {
+      const mediaSlot = first[0];
+      return Array.isArray(mediaSlot) ? String(mediaSlot[0] || "") : String(mediaSlot || "");
+    }
+  }
+  return "";
+}
+
+function expandCaptureTemplate(template, match) {
+  return template.replace(/\\$(\\d+|&)/g, (_, token) => (token === "&" ? (match[0] ?? "") : (match[Number(token)] ?? "")));
+}
+
+function runIsolatedSnippet(codeBody, thisObj, matchArg, { isAsync = false, inline = false, timeoutMs = 2000 } = {}) {
+  const blocked = () => { throw new Error("Network disabled in isolated golden worker"); };
+  const sandbox = Object.assign(Object.create(null), {
+    URL, URLSearchParams, Date, RegExp, JSON, Math, Number, String, Boolean,
+    Array, Object, Set, Map, Promise, Error, TypeError, SyntaxError,
+    decodeURIComponent, encodeURIComponent, parseInt, parseFloat, isNaN, isFinite,
+    cfg: { hz: { hiRes: true, capWH: false } },
+    app: { name: "BAIM", version: "0.2.0" },
+    platform: "firefox",
+    catchEvent: {},
+    fetch: blocked,
+    XMLHttpRequest: class BlockedXHR { constructor() { blocked(); } },
+    console: { log() {}, warn() {}, error() {} },
+    __thisObj: thisObj,
+    __matchArg: matchArg,
+  });
+  const ctx = vm.createContext(sandbox, {
+    codeGeneration: { strings: false, wasm: false },
+  });
+  const body = inline ? ("return (" + codeBody + ");") : codeBody;
+  const script = isAsync
+    ? "(async function($){\\n" + body + "\\n}).call(__thisObj, __matchArg)"
+    : "(function($){\\n" + body + "\\n}).call(__thisObj, __matchArg)";
+  return vm.runInContext(script, ctx, { timeout: timeoutMs, microtaskMode: "afterEvaluate" });
+}
+
+let raw = "";
+process.stdin.setEncoding("utf8");
+process.stdin.on("data", chunk => { raw += chunk; });
+process.stdin.on("end", async () => {
+  try {
+    const payload = JSON.parse(raw);
+    const { rule, caseSpec, match, fixtureBody, timeoutMs } = payload;
+    const thisObj = { CNT: {}, TRG: {}, node: null };
+    let mediaUrl = "";
+
+    if (caseSpec.fixtureFile) {
+      if (rule.url && caseSpec.expectedFetchUrl) {
+        const fetchUrl = rule.url.startsWith(":")
+          ? await runIsolatedSnippet(rule.url.slice(1), thisObj, [...match], { inline: true, timeoutMs })
+          : expandCaptureTemplate(rule.url, match);
+        if (fetchUrl !== caseSpec.expectedFetchUrl) {
+          throw new Error("Fetch URL mismatch: expected " + caseSpec.expectedFetchUrl + ", got " + fetchUrl);
+        }
+      }
+      if (typeof rule.res === "string" && rule.res.startsWith(":")) {
+        const resArg = Object.assign([...match], {
+          _: fixtureBody,
+          base: caseSpec.inputUrl,
+          url: [caseSpec.expectedFetchUrl || caseSpec.inputUrl],
+        });
+        const resOut = await runIsolatedSnippet(rule.res.slice(1), thisObj, resArg, { isAsync: true, timeoutMs });
+        mediaUrl = extractFirstMediaUrl(resOut);
+      } else if (typeof rule.res === "string") {
+        const mediaReStr = rule.res.split("\\n")[0];
+        const mMedia = new RegExp(mediaReStr).exec(fixtureBody);
+        mediaUrl = mMedia?.[1] || "";
+      } else {
+        throw new Error("Rule missing res handler for fixture");
+      }
+    } else {
+      if (typeof rule.to !== "string") throw new Error("Rule missing to handler");
+      const rawTo = rule.to.startsWith(":")
+        ? await runIsolatedSnippet(rule.to.slice(1), thisObj, [...match], { timeoutMs })
+        : expandCaptureTemplate(rule.to, match);
+      mediaUrl = extractFirstMediaUrl(String(rawTo || ""));
+    }
+
+    process.stdout.write(JSON.stringify({ ok: true, mediaUrl }));
+  } catch (err) {
+    process.stdout.write(JSON.stringify({ ok: false, error: err && err.message ? err.message : String(err) }));
+    process.exitCode = 1;
+  }
+});
+`;
+
+function resolvePermissionFlag() {
+    if (process.allowedNodeEnvironmentFlags?.has("--permission")) return "--permission";
+    if (process.allowedNodeEnvironmentFlags?.has("--experimental-permission")) return "--experimental-permission";
+    return null;
+}
+
+function runGoldenCaseInIsolatedProcess({ rule, caseSpec, match, fixtureBody }) {
+    const permFlag = resolvePermissionFlag();
+    if (!permFlag) {
+        throw new Error("Node --permission model unavailable; refusing to execute candidate JS");
+    }
+    const payload = JSON.stringify({
+        rule,
+        caseSpec,
+        match: [...match],
+        fixtureBody,
+        timeoutMs: GOLDEN_VM_TIMEOUT_MS,
+    });
+    const proc = spawnSync(
+        process.execPath,
+        [permFlag, "-e", ISOLATED_GOLDEN_WORKER],
+        {
+            input: payload,
+            encoding: "utf8",
+            env: {},
+            timeout: GOLDEN_CHILD_TIMEOUT_MS,
+            killSignal: "SIGKILL",
+            maxBuffer: 4 * 1024 * 1024,
+        }
+    );
+    if (proc.error) {
+        if (proc.error.code === "ETIMEDOUT") {
+            throw new Error(`Isolated golden check timed out after ${GOLDEN_CHILD_TIMEOUT_MS} ms`);
+        }
+        throw new Error(`Isolated golden worker failed: ${proc.error.message}`);
+    }
+    if (proc.signal) {
+        throw new Error(`Isolated golden worker terminated by signal ${proc.signal}`);
+    }
+    const stdout = (proc.stdout || "").trim();
+    let parsed;
+    try {
+        parsed = JSON.parse(stdout);
+    } catch {
+        throw new Error(`Isolated golden worker returned invalid output (status ${proc.status}): ${(proc.stderr || stdout).slice(0, 300)}`);
+    }
+    if (!parsed.ok) {
+        throw new Error(parsed.error || "Isolated golden execution failed");
+    }
+    return parsed.mediaUrl;
+}
+
+/**
+ * Verifies Q8 golden fixtures against `candidateSieve`.
+ *
+ * By default (`executeJs: false`), performs ONLY static checks (rule presence, enabled state,
+ * sieveIndex pre-filter hit, link/img regex match, pure-regex url/res/to output verification,
+ * and comparison of JS golden rules against already-committed `committedSieve`). Never executes
+ * untrusted candidate JavaScript unless `executeJs: true` is explicitly opted in, in which case
+ * JS execution runs in an isolated `node --permission` child process with fs/net/child-process denied.
+ */
 export async function verifyGoldenFixtures(
     candidateSieve,
-    fixturesDir = path.join(REPO_ROOT, "tests", "fixtures", "sieve-golden")
+    {
+        fixturesDir = path.join(REPO_ROOT, "tests", "fixtures", "sieve-golden"),
+        committedSieve = null,
+        executeJs = false,
+    } = {}
 ) {
     const manifestPath = path.join(fixturesDir, "manifest.json");
     if (!fs.existsSync(manifestPath)) {
-        return { total: 0, passed: 0, failed: [], present: false };
+        return {
+            present: false,
+            mode: executeJs ? "isolated-exec" : "static",
+            ok: true,
+            total: 0,
+            passed: 0,
+            failed: [],
+            unverifiedJsChanges: [],
+        };
     }
+
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     const cases = Array.isArray(manifest?.cases) ? manifest.cases : [];
+    const sieveIndex = loadSieveIndex();
+    const index = sieveIndex.build(candidateSieve || {});
+
     const failed = [];
+    const unverifiedJsChanges = [];
     let passed = 0;
 
     for (const c of cases) {
@@ -183,6 +361,13 @@ export async function verifyGoldenFixtures(
             if (!rule || typeof rule !== "object" || rule.off) {
                 throw new Error(`Rule "${c.rule}" missing or disabled`);
             }
+
+            const host = new URL(c.inputUrl).hostname.toLowerCase();
+            const candidates = new Set(sieveIndex.candidates(index, { url: c.inputUrl, host }));
+            if (!candidates.has(c.rule)) {
+                throw new Error(`sieveIndex.candidates() missed rule "${c.rule}" for ${c.inputUrl}`);
+            }
+
             const pattern = rule[c.matchType];
             if (typeof pattern !== "string") {
                 throw new Error(`Rule "${c.rule}" missing "${c.matchType}" pattern`);
@@ -194,43 +379,62 @@ export async function verifyGoldenFixtures(
                 throw new Error(`Pattern did not match ${c.inputUrl}`);
             }
 
-            const thisObj = { CNT: {}, TRG: {}, node: null };
-            let mediaUrl = "";
-            if (c.fixtureFile) {
-                if (rule.url && c.expectedFetchUrl) {
-                    const fetchUrl = rule.url.startsWith(":")
-                        ? await runGoldenRuleCode(rule.url.slice(1), thisObj, match, { inline: true })
-                        : expandCaptureTemplate(rule.url, match);
-                    if (fetchUrl !== c.expectedFetchUrl) {
-                        throw new Error(`Fetch URL mismatch: expected ${c.expectedFetchUrl}, got ${fetchUrl}`);
+            const usesJs = ruleUsesJsForCase(rule, c);
+            const fixtureBody = c.fixtureFile
+                ? fs.readFileSync(path.join(fixturesDir, c.fixtureFile), "utf8")
+                : "";
+
+            if (!usesJs) {
+                // Pure regex/template path: 100% static, zero JS execution.
+                let mediaUrl = "";
+                if (c.fixtureFile) {
+                    if (rule.url && c.expectedFetchUrl) {
+                        const fetchUrl = expandCaptureTemplate(rule.url, match);
+                        if (fetchUrl !== c.expectedFetchUrl) {
+                            throw new Error(`Fetch URL mismatch: expected ${c.expectedFetchUrl}, got ${fetchUrl}`);
+                        }
                     }
-                }
-                const body = fs.readFileSync(path.join(fixturesDir, c.fixtureFile), "utf8");
-                if (typeof rule.res === "string" && rule.res.startsWith(":")) {
-                    const resArg = Object.assign([...match], {
-                        _: body,
-                        base: c.inputUrl,
-                        url: [c.expectedFetchUrl || c.inputUrl],
-                    });
-                    const resOut = await runGoldenRuleCode(rule.res.slice(1), thisObj, resArg, { isAsync: true });
-                    mediaUrl = extractFirstMediaUrl(resOut);
-                } else if (typeof rule.res === "string") {
+                    if (typeof rule.res !== "string") {
+                        throw new Error("Rule missing res handler for fixture");
+                    }
                     const [mediaReStr] = rule.res.split("\n");
-                    const mMedia = new RegExp(mediaReStr).exec(body);
+                    const mMedia = new RegExp(mediaReStr).exec(fixtureBody);
                     mediaUrl = mMedia?.[1] || "";
                 } else {
-                    throw new Error("Rule missing res handler for fixture");
+                    if (typeof rule.to !== "string") {
+                        throw new Error("Rule missing to handler");
+                    }
+                    mediaUrl = extractFirstMediaUrl(expandCaptureTemplate(rule.to, match));
                 }
-            } else {
-                if (typeof rule.to !== "string") {
-                    throw new Error("Rule missing to handler");
+                if (mediaUrl !== c.expectedMediaUrl) {
+                    throw new Error(`Media URL mismatch: expected ${c.expectedMediaUrl}, got ${mediaUrl}`);
                 }
-                const rawTo = rule.to.startsWith(":")
-                    ? await runGoldenRuleCode(rule.to.slice(1), thisObj, match)
-                    : expandCaptureTemplate(rule.to, match);
-                mediaUrl = extractFirstMediaUrl(String(rawTo || ""));
+                passed++;
+                continue;
             }
 
+            if (!executeJs) {
+                // Static dry-run boundary: never execute unreviewed candidate JS.
+                const committedRule = committedSieve?.[c.rule];
+                if (committedRule && canonicalRuleJson(committedRule) === canonicalRuleJson(rule)) {
+                    passed++;
+                } else {
+                    unverifiedJsChanges.push({
+                        id: c.id,
+                        rule: c.rule,
+                        reason: "JS golden rule changed vs committed src/data/sieve.json; review diff and run with --verify-golden",
+                    });
+                }
+                continue;
+            }
+
+            // Explicit --verify-golden: execute inside isolated `node --permission` child process.
+            const mediaUrl = runGoldenCaseInIsolatedProcess({
+                rule,
+                caseSpec: c,
+                match,
+                fixtureBody,
+            });
             if (mediaUrl !== c.expectedMediaUrl) {
                 throw new Error(`Media URL mismatch: expected ${c.expectedMediaUrl}, got ${mediaUrl}`);
             }
@@ -244,42 +448,143 @@ export async function verifyGoldenFixtures(
         }
     }
 
-    return { total: cases.length, passed, failed, present: true };
+    return {
+        present: true,
+        mode: executeJs ? "isolated-exec" : "static",
+        ok: failed.length === 0 && unverifiedJsChanges.length === 0,
+        total: cases.length,
+        passed,
+        failed,
+        unverifiedJsChanges,
+    };
 }
 
-async function fetchUpstreamText(urlString) {
+export function deriveUpstreamRawUrl(upstreamMeta, ref) {
+    if (typeof upstreamMeta?.source === "string") {
+        const gh = /^https:\/\/github\.com\/([^/]+)\/([^/]+?)(?:\.git)?\/?$/i.exec(upstreamMeta.source.trim());
+        if (gh) {
+            return `https://raw.githubusercontent.com/${gh[1]}/${gh[2]}/${ref}/update.txt`;
+        }
+    }
+    if (typeof upstreamMeta?.rawUrl === "string" && upstreamMeta?.commit && upstreamMeta.rawUrl.includes(upstreamMeta.commit)) {
+        return upstreamMeta.rawUrl.replace(upstreamMeta.commit, ref);
+    }
+    return null;
+}
+
+function validateHttpsUrl(urlString, context = "Upstream URL") {
     let parsed;
     try {
         parsed = new URL(urlString);
     } catch {
-        throw new Error(`Invalid upstream URL: ${urlString}`);
+        throw new Error(`Invalid ${context}: ${urlString}`);
     }
     if (parsed.protocol !== "https:") {
-        throw new Error(`Upstream fetch requires HTTPS URL (got ${parsed.protocol})`);
+        throw new Error(`${context} requires HTTPS (got ${parsed.protocol})`);
     }
+    if (parsed.username || parsed.password) {
+        throw new Error(`${context} must not contain embedded credentials`);
+    }
+    return parsed;
+}
+
+/**
+ * Fetches an upstream snapshot over HTTPS with pre-request redirect validation
+ * (`redirect: "manual"`) and streaming 8 MiB byte cap with immediate `reader.cancel()`.
+ */
+export async function fetchUpstreamText(
+    urlString,
+    {
+        fetchImpl = globalThis.fetch,
+        maxBytes = MAX_FETCH_BYTES,
+        timeoutMs = FETCH_TIMEOUT_MS,
+        maxRedirects = MAX_REDIRECTS,
+    } = {}
+) {
+    if (typeof fetchImpl !== "function") {
+        throw new Error("Fetch API is unavailable");
+    }
+
+    let currentUrl = validateHttpsUrl(urlString, "Upstream fetch URL").href;
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+
     try {
-        const resp = await fetch(parsed.href, {
-            method: "GET",
-            redirect: "follow",
-            signal: controller.signal,
-        });
+        let resp = null;
+        for (let hops = 0; hops <= maxRedirects; hops++) {
+            resp = await fetchImpl(currentUrl, {
+                method: "GET",
+                redirect: "manual",
+                signal: controller.signal,
+            });
+
+            if (REDIRECT_STATUSES.has(resp.status)) {
+                await resp.body?.cancel?.().catch(() => {});
+                if (hops === maxRedirects) {
+                    throw new Error(`Upstream fetch exceeded maximum of ${maxRedirects} redirects`);
+                }
+                const location = resp.headers?.get?.("location");
+                if (!location) {
+                    throw new Error(`Upstream redirect (HTTP ${resp.status}) missing Location header`);
+                }
+                let nextUrl;
+                try {
+                    nextUrl = new URL(location, currentUrl);
+                } catch {
+                    throw new Error(`Upstream redirect target is not a valid URL: ${location}`);
+                }
+                validateHttpsUrl(nextUrl.href, "Upstream redirect URL");
+                currentUrl = nextUrl.href;
+                continue;
+            }
+            break;
+        }
+
         if (!resp.ok) {
+            await resp.body?.cancel?.().catch(() => {});
             throw new Error(`Upstream fetch failed with HTTP ${resp.status}`);
         }
-        if (resp.url && new URL(resp.url).protocol !== "https:") {
-            throw new Error(`Upstream fetch redirected to non-HTTPS URL: ${resp.url}`);
+        if (resp.url) {
+            validateHttpsUrl(resp.url, "Upstream final response URL");
         }
-        const cl = Number(resp.headers.get("content-length") || 0);
-        if (cl > MAX_FETCH_BYTES) {
-            throw new Error(`Upstream response exceeds ${MAX_FETCH_BYTES} byte cap`);
+
+        const clHeader = resp.headers?.get?.("content-length");
+        const cl = clHeader ? Number(clHeader) : 0;
+        if (Number.isFinite(cl) && cl > maxBytes) {
+            await resp.body?.cancel?.().catch(() => {});
+            throw new Error(`Upstream response Content-Length (${cl}) exceeds ${maxBytes} byte cap`);
         }
-        const buf = Buffer.from(await resp.arrayBuffer());
-        if (buf.byteLength > MAX_FETCH_BYTES) {
-            throw new Error(`Upstream body exceeds ${MAX_FETCH_BYTES} byte cap`);
+
+        if (resp.body && typeof resp.body.getReader === "function") {
+            const reader = resp.body.getReader();
+            const chunks = [];
+            let totalBytes = 0;
+            try {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+                    totalBytes += chunk.byteLength;
+                    if (totalBytes > maxBytes) {
+                        await reader.cancel().catch(() => {});
+                        throw new Error(`Upstream streamed body exceeds ${maxBytes} byte cap`);
+                    }
+                    chunks.push(chunk);
+                }
+            } finally {
+                try { reader.releaseLock(); } catch {}
+            }
+            return {
+                text: Buffer.concat(chunks, totalBytes).toString("utf8"),
+                finalUrl: currentUrl,
+            };
         }
-        return buf.toString("utf8");
+
+        const text = await resp.text();
+        if (Buffer.byteLength(text, "utf8") > maxBytes) {
+            throw new Error(`Upstream body exceeds ${maxBytes} byte cap`);
+        }
+        return { text, finalUrl: currentUrl };
     } finally {
         clearTimeout(timer);
     }
@@ -291,6 +596,7 @@ export function parseArgs(argv) {
         apply: false,
         rebuild: false,
         fetch: false,
+        verifyGolden: false,
         input: null,
         url: null,
         commit: null,
@@ -314,6 +620,8 @@ export function parseArgs(argv) {
             opts.rebuild = true;
         } else if (arg === "--fetch") {
             opts.fetch = true;
+        } else if (arg === "--verify-golden") {
+            opts.verifyGolden = true;
         } else if (arg === "--json") {
             opts.json = true;
         } else if (arg.startsWith("--input=")) {
@@ -347,7 +655,51 @@ export function parseArgs(argv) {
     if (opts.fetch && opts.input) {
         throw new Error("Cannot combine --fetch with --input");
     }
+    if (opts.commit !== null && !COMMIT_SHA_RE.test(opts.commit)) {
+        throw new Error(`--commit must be a 40-character hexadecimal git SHA (got "${opts.commit}")`);
+    }
+    if (opts.url !== null) {
+        validateHttpsUrl(opts.url, "--url");
+    }
     return opts;
+}
+
+function resolveCandidateMetadata({ opts, upstreamMeta, upstreamChanged, fetchedUrl }) {
+    const normalizedCommit = opts.commit ? opts.commit.toLowerCase() : null;
+    const pinnedCommit = typeof upstreamMeta.commit === "string" ? upstreamMeta.commit.toLowerCase() : "";
+
+    if (!upstreamChanged) {
+        const commit = normalizedCommit || pinnedCommit;
+        const rawUrl = opts.url || (normalizedCommit ? deriveUpstreamRawUrl(upstreamMeta, normalizedCommit) : upstreamMeta.rawUrl);
+        return { commit, rawUrl, metadataReadyForApply: true, metadataIssue: null };
+    }
+
+    // Snapshot bytes changed relative to pinned sieve/upstream/update.txt:
+    // never silently inherit the previous commit or pinned rawUrl.
+    const commit = normalizedCommit;
+    const rawUrl = opts.url || (commit ? deriveUpstreamRawUrl(upstreamMeta, commit) : fetchedUrl || null);
+
+    let metadataIssue = null;
+    if (!commit) {
+        metadataIssue = `Changed upstream snapshot requires an explicit --commit <40-hex-sha> before --apply (previous commit was ${pinnedCommit})`;
+    } else if (commit === pinnedCommit) {
+        metadataIssue = `Changed upstream snapshot cannot reuse previous commit ${pinnedCommit}; supply the new --commit <40-hex-sha>`;
+    } else if (!rawUrl) {
+        metadataIssue = "Changed upstream snapshot requires a resolvable HTTPS --url or GitHub source in sieve/upstream.json";
+    } else {
+        // If --url points at raw.githubusercontent.com, make sure it pins the exact same --commit (not HEAD or another commit).
+        const rawGh = /^https:\/\/raw\.githubusercontent\.com\/[^/]+\/[^/]+\/([^/]+)\//i.exec(rawUrl);
+        if (rawGh && rawGh[1].toLowerCase() !== commit) {
+            metadataIssue = `--url ref "${rawGh[1]}" does not match --commit "${commit}"`;
+        }
+    }
+
+    return {
+        commit,
+        rawUrl,
+        metadataReadyForApply: metadataIssue === null,
+        metadataIssue,
+    };
 }
 
 export async function runSieveBump(opts = {}) {
@@ -356,6 +708,7 @@ export async function runSieveBump(opts = {}) {
     const upstreamMeta = JSON.parse(fs.readFileSync(upstreamMetaPath, "utf8"));
     const pinnedUpstreamPath = path.join(sieveDir, upstreamMeta.file);
     const currentUpstreamRaw = fs.readFileSync(pinnedUpstreamPath, "utf8");
+    const currentUpstreamSha = sha256Hex(currentUpstreamRaw);
     const currentBuiltPath = path.join(REPO_ROOT, "src/data/sieve.json");
     const currentBuiltObj = fs.existsSync(currentBuiltPath)
         ? JSON.parse(fs.readFileSync(currentBuiltPath, "utf8"))
@@ -363,13 +716,20 @@ export async function runSieveBump(opts = {}) {
 
     let candidateRaw;
     let sourceDesc;
+    let fetchedUrl = null;
     if (opts.input) {
         candidateRaw = fs.readFileSync(opts.input, "utf8");
         sourceDesc = opts.input;
     } else if (opts.fetch) {
-        const url = opts.url || upstreamMeta.rawUrl;
-        candidateRaw = await fetchUpstreamText(url);
-        sourceDesc = url;
+        const fetchTarget = opts.url ||
+            deriveUpstreamRawUrl(upstreamMeta, opts.commit ? opts.commit.toLowerCase() : "HEAD");
+        if (!fetchTarget) {
+            throw new Error("Could not derive upstream fetch URL; pass --url <https-url>");
+        }
+        const fetched = await fetchUpstreamText(fetchTarget, { fetchImpl: opts.fetchImpl });
+        candidateRaw = fetched.text;
+        fetchedUrl = fetched.finalUrl;
+        sourceDesc = fetched.finalUrl;
     } else {
         candidateRaw = currentUpstreamRaw;
         sourceDesc = path.relative(REPO_ROOT, pinnedUpstreamPath);
@@ -387,24 +747,26 @@ export async function runSieveBump(opts = {}) {
 
     const candidateUpstreamSha = sha256Hex(candidateRaw);
     const candidateUpstreamBytes = Buffer.byteLength(candidateRaw, "utf8");
-    const candidateDate = opts.date || extractDate(candidateUpstreamObj) || upstreamMeta.date;
-    const candidateCommit = opts.commit || upstreamMeta.commit;
-    const candidateRawUrl = opts.url || (
-        opts.commit && upstreamMeta.commit && upstreamMeta.rawUrl
-            ? upstreamMeta.rawUrl.replace(upstreamMeta.commit, opts.commit)
-            : upstreamMeta.rawUrl
-    );
+    const upstreamChanged = candidateUpstreamSha !== currentUpstreamSha;
+    const candidateDate = opts.date || extractDate(candidateUpstreamObj) || (upstreamChanged ? "" : upstreamMeta.date);
+
+    const metaResolution = resolveCandidateMetadata({
+        opts,
+        upstreamMeta,
+        upstreamChanged,
+        fetchedUrl,
+    });
 
     const buildResult = buildBundledSieve({
         profile: opts.profile || "sfw",
         dryRun: true,
         upstreamRaw: candidateRaw,
         upstreamMetaOverride: {
-            commit: candidateCommit,
+            commit: metaResolution.commit || upstreamMeta.commit,
             date: candidateDate,
             sha256: candidateUpstreamSha,
             byteLength: candidateUpstreamBytes,
-            rawUrl: candidateRawUrl,
+            rawUrl: metaResolution.rawUrl || upstreamMeta.rawUrl,
         },
         allowValidationErrors: true,
     });
@@ -412,12 +774,19 @@ export async function runSieveBump(opts = {}) {
     const builtDiff = diffSieves(currentBuiltObj, buildResult.ordered);
     const upstreamDiff = diffSieves(JSON.parse(currentUpstreamRaw), candidateUpstreamObj);
     const indexStats = computeIndexStats(buildResult.ordered);
-    const golden = await verifyGoldenFixtures(buildResult.ordered);
+    const golden = await verifyGoldenFixtures(buildResult.ordered, {
+        committedSieve: currentBuiltObj,
+        executeJs: Boolean(opts.verifyGolden),
+    });
 
+    const staticValidationOk = Boolean(buildResult.validation.ok) &&
+        buildResult.validation.errors.length === 0 &&
+        buildResult.unbaselinedHigh.length === 0;
     const validationSummary = {
-        ok: Boolean(buildResult.validation.ok) &&
-            buildResult.validation.errors.length === 0 &&
-            buildResult.unbaselinedHigh.length === 0,
+        ok: staticValidationOk && golden.ok && indexStats.withinBudget,
+        staticOk: staticValidationOk,
+        goldenOk: golden.ok,
+        indexOk: indexStats.withinBudget,
         errors: buildResult.validation.errors,
         warningsCount: buildResult.validation.warnings.length,
         quarantined: buildResult.validation.quarantined,
@@ -428,17 +797,39 @@ export async function runSieveBump(opts = {}) {
     let applied = false;
     let rebuilt = false;
     if (opts.apply) {
-        if (!validationSummary.ok) {
+        if (!metaResolution.metadataReadyForApply) {
+            throw new Error(`Refusing to --apply: ${metaResolution.metadataIssue}`);
+        }
+        if (upstreamChanged && !candidateDate) {
+            throw new Error("Refusing to --apply: changed upstream snapshot has no date sentinel; pass --date YYYY-MM-DD");
+        }
+        if (!staticValidationOk) {
             throw new Error(
-                `Refusing to --apply: candidate failed validation (${validationSummary.errors.length} error(s), ` +
+                `Refusing to --apply: candidate failed static validation (${validationSummary.errors.length} error(s), ` +
                 `${validationSummary.unbaselinedHighRedos.length} unbaselined high ReDoS finding(s))`
             );
         }
+        if (!indexStats.withinBudget) {
+            throw new Error(
+                `Refusing to --apply: PF1 catch-all index bucket (${indexStats.general}) exceeds budget (${indexStats.budget})`
+            );
+        }
+        if (!golden.ok) {
+            const reasons = [];
+            if (golden.failed.length > 0) {
+                reasons.push(`${golden.failed.length} Q8 golden fixture(s) failed (${golden.failed.map(f => f.rule).join(", ")}); update tests/fixtures/sieve-golden/ before applying`);
+            }
+            if (golden.unverifiedJsChanges.length > 0) {
+                reasons.push(`${golden.unverifiedJsChanges.length} modified JS golden rule(s) unverified (${golden.unverifiedJsChanges.map(u => u.rule).join(", ")}); review diff and re-run with --verify-golden`);
+            }
+            throw new Error(`Refusing to --apply: ${reasons.join("; ")}`);
+        }
+
         fs.writeFileSync(pinnedUpstreamPath, candidateRaw, "utf8");
         const nextUpstreamMeta = {
             ...upstreamMeta,
-            rawUrl: candidateRawUrl,
-            commit: candidateCommit,
+            rawUrl: metaResolution.rawUrl,
+            commit: metaResolution.commit,
             date: candidateDate,
             sha256: candidateUpstreamSha,
             byteLength: candidateUpstreamBytes,
@@ -464,7 +855,11 @@ export async function runSieveBump(opts = {}) {
         profile: opts.profile || "sfw",
         source: sourceDesc,
         upstream: {
-            commit: candidateCommit,
+            changed: upstreamChanged,
+            commit: metaResolution.commit,
+            rawUrl: metaResolution.rawUrl,
+            metadataReadyForApply: metaResolution.metadataReadyForApply,
+            metadataIssue: metaResolution.metadataIssue,
             date: candidateDate,
             sha256: candidateUpstreamSha,
             byteLength: candidateUpstreamBytes,
@@ -495,7 +890,14 @@ function printHumanReport(report) {
     console.log(`BAIM sieve:bump [${mode}]`);
     console.log(`  Source:   ${report.source}`);
     console.log(`  Profile:  ${report.profile}`);
-    console.log(`  Upstream: date=${report.upstream.date} sha256=${report.upstream.sha256.slice(0, 12)}... (${report.upstream.byteLength} bytes)`);
+    console.log(
+        `  Upstream: commit=${report.upstream.commit || "(unspecified)"} ` +
+        `date=${report.upstream.date || "(missing)"} ` +
+        `sha256=${report.upstream.sha256.slice(0, 12)}... (${report.upstream.byteLength} bytes)`
+    );
+    if (report.upstream.metadataIssue) {
+        console.log(`  Metadata: ${report.upstream.metadataIssue}`);
+    }
     console.log(`  Built:    date=${report.built.date} rules=${report.built.ruleCount} sha256=${report.built.sha256.slice(0, 12)}...`);
     console.log("");
     console.log("Diff vs committed src/data/sieve.json:");
@@ -518,6 +920,9 @@ function printHumanReport(report) {
     console.log("Validator (stages 2-7):");
     console.log(
         `  status=${report.validation.ok ? "OK" : "FAILED"} ` +
+        `static=${report.validation.staticOk ? "OK" : "FAILED"} ` +
+        `golden=${report.validation.goldenOk ? "OK" : "FAILED"} ` +
+        `index=${report.validation.indexOk ? "OK" : "FAILED"} ` +
         `errors=${report.validation.errors.length} ` +
         `warnings=${report.validation.warningsCount} ` +
         `highReDoS=${report.validation.highRedosCount} ` +
@@ -536,9 +941,15 @@ function printHumanReport(report) {
         `(budget <= ${report.index.budget}: ${report.index.withinBudget ? "OK" : "OVER"})`
     );
     if (report.golden.present) {
-        console.log(`Golden fixtures (Q8): ${report.golden.passed}/${report.golden.total} passed`);
+        console.log(
+            `Golden fixtures (Q8, ${report.golden.mode}): ${report.golden.passed}/${report.golden.total} passed` +
+            (report.golden.unverifiedJsChanges.length ? `, ${report.golden.unverifiedJsChanges.length} JS change(s) pending review` : "")
+        );
         for (const f of report.golden.failed) {
             console.log(`  [Q8 FAIL] ${f.id} (${f.rule}): ${f.reason}`);
+        }
+        for (const u of report.golden.unverifiedJsChanges) {
+            console.log(`  [Q8 REVIEW] ${u.id} (${u.rule}): ${u.reason}`);
         }
     }
     if (report.applied && !report.rebuilt) {
@@ -552,14 +963,16 @@ function printUsage() {
         "Usage: node scripts/sieve-bump.mjs [options]",
         "",
         "Options:",
-        "  --dry-run           Diff and validate without modifying files (default)",
+        "  --dry-run           Diff and statically validate without executing candidate JS or modifying files (default)",
         "  --input <path>      Candidate upstream update.txt JSON file",
-        "  --fetch             Fetch latest upstream snapshot over HTTPS (opt-in)",
-        "  --url <https-url>   Override upstream URL when used with --fetch",
-        "  --commit <sha>      Record upstream commit SHA when applying",
-        "  --date <YYYY-MM-DD> Override upstream date when applying",
+        "  --fetch             Fetch upstream update.txt over HTTPS (defaults to HEAD from sieve/upstream.json source;",
+        "                      pass --commit <40-hex> or --url <https-url> to target a pinned revision)",
+        "  --url <https-url>   Explicit HTTPS URL when used with --fetch (or recorded source URL with --apply)",
+        "  --commit <40-hex>   Required 40-char git commit SHA when applying a changed upstream snapshot",
+        "  --date <YYYY-MM-DD> Override upstream date when snapshot lacks a date sentinel",
         "  --profile=sfw|full  Build profile (default: sfw)",
-        "  --apply             Write updated sieve/upstream/update.txt and sieve/upstream.json",
+        "  --verify-golden     Run behavioral Q8 JS golden checks inside an isolated `node --permission` child process",
+        "  --apply             Write updated sieve/upstream/update.txt and sieve/upstream.json (requires passing checks + new --commit)",
         "  --rebuild           With --apply, also regenerate src/data/sieve.json and sieve-meta.json",
         "  --json              Print JSON report",
         "  -h, --help          Show this help",
