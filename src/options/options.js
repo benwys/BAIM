@@ -231,7 +231,7 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
             if (result === false) color_trans(button, "red");
             else {
                 importer.visible(false);
-                if (result !== "saved" && result !== "preview") $("save_button").classList.add("alert");
+                if (result !== "saved" && result !== "preview") markDirty("sieve");
             }
         } catch (err) {
             console.error("[BAIM options] Import failed:", err);
@@ -504,6 +504,16 @@ function updateFzExtraKeys() {
     }
 }
 
+function localizeGrantCompileError(rawMessage) {
+    const msg = String(rawMessage || "");
+    if (/^Invalid regex:/i.test(msg)) return _("GRNT_ERR_INVALID_REGEX");
+    if (/^Empty (?:regex |grant )?pattern/i.test(msg)) return _("GRNT_ERR_EMPTY_PATTERN");
+    if (/^Invalid URL grant pattern/i.test(msg)) return _("GRNT_ERR_INVALID_URL");
+    if (/^(?:Missing host|Grant pattern must start with a host|Invalid host)/i.test(msg)) return _("GRNT_ERR_INVALID_HOST");
+    if (/^Invalid grant operator/i.test(msg)) return _("GRNT_ERR_SYNTAX");
+    return _("GRNT_ERR_INVALID");
+}
+
 function parseAndValidateGrantsText(rawText) {
     const lines = String(rawText || "").split(/\r?\n/);
     const rules = [];
@@ -520,7 +530,7 @@ function parseAndValidateGrantsText(rawText) {
         }
         const m = /^([!~]{1,2}):(.*)$/.exec(trimmed);
         if (!m) {
-            errors.push({ line: lineNo, message: _("GRNT_ERR_SYNTAX") });
+            errors.push({ line: lineNo, message: _("GRNT_ERR_SYNTAX"), rawMessage: "Invalid syntax" });
             continue;
         }
         rules.push({ op: m[1], url: m[2].trim() });
@@ -530,7 +540,8 @@ function parseAndValidateGrantsText(rawText) {
         const compiled = BAIM.lib.grants.compile(rules);
         for (const err of compiled.errors || []) {
             const lineNo = ruleLines[err.index] || (err.index + 1);
-            errors.push({ line: lineNo, message: err.message || String(err) });
+            const rawMessage = err.message || String(err);
+            errors.push({ line: lineNo, message: localizeGrantCompileError(rawMessage), rawMessage });
         }
     }
     errors.sort((a, b) => a.line - b.line);
@@ -575,9 +586,53 @@ function validateGrantsField(fld) {
     return result;
 }
 
+function isTrackedFormField(el) {
+    if (!el) return false;
+    if (
+        el.id === "sieve_search" ||
+        el.id === "options_search" ||
+        el.id === "sieve_test_url" ||
+        el.id === "sieve_test_include_disabled"
+    ) return false;
+    return Boolean(el.id || el.name || el.dataset?.id);
+}
+
+function isElementDirty(el) {
+    if (!isTrackedFormField(el)) return false;
+    if (el.type === "checkbox" || el.type === "radio") {
+        return el.defChecked !== undefined && el.defChecked !== el.checked;
+    }
+    if (el.classList.contains("ace_text-input")) {
+        const val = el.parentElement?.env?.editor?.getValue();
+        return val !== undefined && el.defValue !== undefined && el.defValue != val;
+    }
+    if (el.defValue === undefined) return false;
+    const val = typeof el.value === "string" ? el.value.trim() : el.value;
+    const def = typeof el.defValue === "string" ? el.defValue.trim() : el.defValue;
+    return val !== undefined && def != val;
+}
+
+function hasDirtyFormField() {
+    const form = document.forms[0];
+    if (!form) return false;
+    const elements = form.querySelectorAll("input, textarea, select");
+    for (let i = 0; i < elements.length; i++) {
+        if (isElementDirty(elements[i])) return true;
+    }
+    return false;
+}
+
 function hasUnsavedChanges() {
-    const saveBtn = $("save_button");
-    return Boolean(Object.keys(input_changes).length > 0 || saveBtn?.classList.contains("alert"));
+    return Boolean(Object.keys(input_changes).length > 0 || hasDirtyFormField());
+}
+
+function syncDirtyIndicator() {
+    $("save_button")?.classList.toggle("alert", hasUnsavedChanges());
+}
+
+function markDirty(key) {
+    if (key) input_changes[key] = true;
+    syncDirtyIndicator();
 }
 
 function createSaveRuleRow(host, dir) {
@@ -704,7 +759,6 @@ var save = async function () {
     var fields = document.querySelectorAll("input[name*=_], select[name*=_], textarea[name*=_]");
     var prefs = {};
     var rgxNewLine = /[\r\n]+/;
-    var rgxGrant = /^(?:(;.+)|([!~]{1,2}):(.+))/;
     if (SieveUI.loaded) {
         const preparedSieve = SieveUI.prepareRules();
         if (!preparedSieve || typeof preparedSieve !== "object") {
@@ -726,8 +780,11 @@ var save = async function () {
             const summary = _("GRNT_ERR_HEADING") + " " + result.errors
                 .map(err => _("GRNT_ERR_LINE", [String(err.line), err.message]))
                 .join("; ");
+            const rawDiag = result.errors
+                .map(err => `line ${err.line}: ${err.rawMessage || err.message}`)
+                .join("; ");
             showOptionsError(summary);
-            console.error("[BAIM options] Save aborted:", summary);
+            console.error("[BAIM options] Save aborted (grants):", rawDiag);
             if (fldGrant.offsetParent !== null) fldGrant.focus();
             return false;
         }
@@ -850,31 +907,17 @@ var download = function (data, filename, exportAsText) {
 function onValueChange (e) {
     if (e.stopPropagation) e.stopPropagation();
     var t = e.target;
-    if (
-        t.id === 'sieve_search' ||
-        t.id === 'options_search' ||
-        t.id === 'sieve_test_url' ||
-        t.id === 'sieve_test_include_disabled'
-    ) return;
+    if (!isTrackedFormField(t)) return;
 
     const id = t.id || t.name || t.dataset.id;
     if (!id) return;
 
-    let value;
-    if (t.classList.contains('ace_text-input')) {
-        value = t.parentElement?.env?.editor?.getValue();
-    } else if (t.type !== 'checkbox') {
-        value = typeof t.value === "string" ? t.value.trim() : t.value;
-    }
-
-    if (value !== undefined && t.defValue !== undefined && t.defValue != value ||
-        t.defChecked !== undefined && t.defChecked !== t.checked
-    ) {
+    if (isElementDirty(t)) {
         input_changes[id] = true;
     } else {
         delete input_changes[id];
     }
-    $("save_button").classList.toggle("alert", !!Object.keys(input_changes).length);
+    syncDirtyIndicator();
 }
 
 function applyCustomCssOptions() {
@@ -1196,19 +1239,16 @@ window.addEventListener(
             const row = createSaveRuleRow("", "");
             list.appendChild(row);
             row.querySelector(".save_rule_host")?.focus();
-            input_changes["saveRules"] = true;
-            $("save_button")?.classList.add("alert");
+            markDirty("saveRules");
         });
         $("save_rules_list")?.addEventListener("click", function (e) {
             const btn = e.target.closest(".save_rule_remove");
             if (!btn) return;
             btn.closest(".save_rule_row")?.remove();
-            input_changes["saveRules"] = true;
-            $("save_button")?.classList.add("alert");
+            markDirty("saveRules");
         });
         $("save_rules_list")?.addEventListener("input", function () {
-            input_changes["saveRules"] = true;
-            $("save_button")?.classList.add("alert");
+            markDirty("saveRules");
         });
 
         $("hz_history")?.addEventListener("change", function () {
@@ -1315,6 +1355,7 @@ window.addEventListener(
             false
         );
         document.forms[0].onchange = onValueChange;
+        document.forms[0].addEventListener("input", onValueChange, false);
         $("save_button").addEventListener(
             "click",
             async function (e) {
@@ -1392,6 +1433,7 @@ window.addEventListener(
         await readPrefs();
         BAIM.options.theme.apply(cfg.ui?.theme);
         load();
+        updateSavedValues();
         applyCustomCssOptions();
         BAIM.options.sieveUpdateUI.checkRemoteStatus();
 

@@ -76,7 +76,8 @@ var sieve_sec,
                                 SieveUI.sieve[rname] = SieveUI.sieve[t.parentNode.rule];
                                 delete SieveUI.sieve[t.parentNode.rule];
                             }
-                            $("save_button").classList.add("alert");
+                            if (typeof markDirty === "function") markDirty("sieve");
+                            else $("save_button").classList.add("alert");
                         }
                         t.textContent = t.parentNode.rule = rname;
                         t.removeAttribute("aria-label");
@@ -661,7 +662,7 @@ var sieve_sec,
                 } else if (el.dataset.name) {
                     if (el.type === "checkbox") {
                         el.defChecked = el.checked = !!sd[el.dataset.name];
-                    } else if (sd[el.dataset.name]) {
+                    } else {
                         el.defValue = el.value = sd[el.dataset.name] || "";
                     }
                 }
@@ -693,7 +694,8 @@ var sieve_sec,
             rd_fc.click();
             rd.querySelector('[data-action="rename"]').click();
             this.countRules();
-            $("save_button").classList.add("alert");
+            if (typeof markDirty === "function") markDirty("sieve");
+            else $("save_button").classList.add("alert");
         },
         select: function (type, i, until) {
             var cl;
@@ -804,7 +806,8 @@ var sieve_sec,
                         dcfr.appendChild(list[i]);
                     }
                     sieve_container.insertBefore(dcfr, target.nextElementSibling);
-                    $("save_button").classList.add("alert");
+                    if (typeof markDirty === "function") markDirty("sieve");
+                    else $("save_button").classList.add("alert");
                 }
                 sieve_container.classList.remove("moving");
                 placeholder.remove();
@@ -858,7 +861,8 @@ var sieve_sec,
                 list[i].classList.toggle("disabled");
                 list[i].classList.remove("selected");
             }
-            $("save_button").classList.add("alert");
+            if (typeof markDirty === "function") markDirty("sieve");
+            else $("save_button").classList.add("alert");
         },
         remove: function (rules) {
             var list = rules || sieve_container.querySelectorAll("div.selected");
@@ -883,7 +887,8 @@ var sieve_sec,
                 sieve_container.textContent = "";
                 SieveUI.sieve = {};
             }
-            $("save_button").classList.add("alert");
+            if (typeof markDirty === "function") markDirty("sieve");
+            else $("save_button").classList.add("alert");
             this.countRules();
         },
         rightClick: function (e) {

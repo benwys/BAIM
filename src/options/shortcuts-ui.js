@@ -267,7 +267,11 @@
             delete input_changes[inp.name];
         }
         if (typeof updateFzExtraKeys === "function") updateFzExtraKeys();
-        $("save_button")?.classList.toggle("alert", !!Object.keys(input_changes).length);
+        if (typeof syncDirtyIndicator === "function") {
+            syncDirtyIndicator();
+        } else {
+            $("save_button")?.classList.toggle("alert", !!Object.keys(input_changes).length);
+        }
         setWarning("");
         refreshConflicts();
         syncActionButtons();

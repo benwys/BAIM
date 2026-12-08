@@ -1905,6 +1905,21 @@
   "GRNT_ERR_SYNTAX": {
     "message": "Oczekiwano reguły zaczynającej się od !:, !!:, ~:, ~~: lub ; (komentarz)"
   },
+  "GRNT_ERR_INVALID_REGEX": {
+    "message": "Nieprawidłowe wyrażenie regularne"
+  },
+  "GRNT_ERR_EMPTY_PATTERN": {
+    "message": "Pusty wzorzec reguły"
+  },
+  "GRNT_ERR_INVALID_URL": {
+    "message": "Nieprawidłowy wzorzec adresu URL"
+  },
+  "GRNT_ERR_INVALID_HOST": {
+    "message": "Nieprawidłowy lub brakujący host"
+  },
+  "GRNT_ERR_INVALID": {
+    "message": "Nieprawidłowa reguła filtru"
+  },
   "GRNT_ERR_LINE": {
     "message": "Wiersz $LINE$: $MSG$",
     "placeholders": {

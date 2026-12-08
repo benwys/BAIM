@@ -1905,6 +1905,21 @@
   "GRNT_ERR_SYNTAX": {
     "message": "Expected a rule starting with !:, !!:, ~:, ~~:, or ; (comment)"
   },
+  "GRNT_ERR_INVALID_REGEX": {
+    "message": "Invalid regular expression"
+  },
+  "GRNT_ERR_EMPTY_PATTERN": {
+    "message": "Empty rule pattern"
+  },
+  "GRNT_ERR_INVALID_URL": {
+    "message": "Invalid URL pattern"
+  },
+  "GRNT_ERR_INVALID_HOST": {
+    "message": "Invalid or missing host"
+  },
+  "GRNT_ERR_INVALID": {
+    "message": "Invalid grant rule"
+  },
   "GRNT_ERR_LINE": {
     "message": "Line $LINE$: $MSG$",
     "placeholders": {
