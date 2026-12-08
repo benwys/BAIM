@@ -72,6 +72,25 @@
         root.appendChild(style);
     }
 
+    const TOOLBAR_CORNERS = Object.freeze({
+        tl: "top-left",
+        tr: "top-right",
+        bl: "bottom-left",
+        br: "bottom-right",
+    });
+    const TOOLBAR_CORNER_RE = /^@(tl|tr|bl|br):/i;
+
+    // N17: `hz.toolbarButtons` may start with an optional corner prefix
+    // (`@tl:`, `@tr:`, `@bl:`, `@br:`); top-right stays prefixless.
+    function parseToolbarButtons(raw, fallback) {
+        const text = typeof raw === "string" ? raw.trim() : fallback;
+        const match = TOOLBAR_CORNER_RE.exec(text);
+        return {
+            corner: match ? TOOLBAR_CORNERS[match[1].toLowerCase()] : TOOLBAR_CORNERS.tr,
+            buttons: match ? text.slice(match[0].length) : text,
+        };
+    }
+
     async function prepareStyles() {
         popupCss ??= await loadCss("styles.css");
     }
@@ -81,7 +100,7 @@
         if (root === PVI.ROOT) appendCss(root.shadowRoot, css);
     }
 
-    Object.assign(runtime.create, { prepareStyles, injectVideoStyle, applyTheme, updateBackdrop });
+    Object.assign(runtime.create, { prepareStyles, injectVideoStyle, applyTheme, updateBackdrop, parseToolbarButtons });
 
     Object.assign(PVI, {
         create: function () {
@@ -334,9 +353,7 @@
                 "P": makeBtn("prefs", runtime.i18n._("PREFERENCES"), "P"),
                 "Z": makeBtn("hz_reset", runtime.i18n._("TOOLBAR_CLOSE"), "✕"),
             };
-            const rawBtns = typeof runtime.cfg.current.hz.toolbarButtons === "string"
-                ? runtime.cfg.current.hz.toolbarButtons
-                : DEFAULT_TOOLBAR;
+            const { corner, buttons: rawBtns } = parseToolbarButtons(runtime.cfg.current.hz.toolbarButtons, DEFAULT_TOOLBAR);
             const upperBtns = rawBtns.toUpperCase();
             const effectiveBtns = upperBtns === LEGACY_DEFAULT_TOOLBAR
                 ? DEFAULT_TOOLBAR
@@ -353,7 +370,7 @@
             }
             runtime.dom.buildNodes(PVI.DIV, [{
                 tag: "div",
-                attrs: { id: "imagus-toolbar", "data-mode": runtime.cfg.current.hz.toolbar },
+                attrs: { id: "imagus-toolbar", "data-mode": runtime.cfg.current.hz.toolbar, "data-corner": corner },
                 nodes: btns,
             }]);
             PVI.TBAR = PVI.DIV.querySelector("#imagus-toolbar");

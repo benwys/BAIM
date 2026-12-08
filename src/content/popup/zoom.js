@@ -7,6 +7,35 @@
     let hoverWidth;
     let hoverFitMode;
 
+    // N19: Shift+Tab flips hz.hiRes for this page only and never writes it.
+    // A settings reload rebuilds cfg.current, so the override is applied again
+    // until the page reloads or the stored value itself changes.
+    let hiResOverride;
+    let hiResStored;
+    let hiResSubscribed = false;
+
+    function syncHiResOverride() {
+        const hz = runtime.cfg.current?.hz;
+        if (!hz || hiResOverride === undefined || !!hz.hiRes === hiResOverride) return;
+        if (!!hz.hiRes !== hiResStored) {
+            hiResOverride = undefined;
+            return;
+        }
+        hz.hiRes = hiResOverride;
+    }
+
+    function toggleSessionHiRes() {
+        const hz = runtime.cfg.current.hz;
+        if (hiResOverride === undefined) hiResStored = !!hz.hiRes;
+        hz.hiRes = !hz.hiRes;
+        hiResOverride = hz.hiRes === hiResStored ? undefined : hz.hiRes;
+        if (!hiResSubscribed && BAIM.bridge?.onPrefsChanged) {
+            hiResSubscribed = true;
+            BAIM.bridge.onPrefsChanged(syncHiResOverride);
+        }
+        PVI.showMsg(runtime.i18n._(hz.hiRes ? "TOAST_HIRES_ON" : "TOAST_HIRES_OFF"));
+    }
+
     function hoverSize(width, height) {
         if (!(width > 0) || !(height > 0)) return null;
         if (hoverFitMode !== undefined) return hoverFitSize(width, height);
@@ -136,7 +165,7 @@
                 changed = true;
             }
             if (e?.shiftKey) {
-                runtime.cfg.current.hz.hiRes = !runtime.cfg.current.hz.hiRes;
+                toggleSessionHiRes();
                 changed = true;
             }
             return changed;

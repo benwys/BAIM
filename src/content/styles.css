@@ -376,8 +376,8 @@
 #imagus-toolbar {
     box-sizing: border-box;
     position: absolute;
-    right: 8px;
-    top: 8px;
+    inset: 8px 8px auto auto;
+    transform-origin: top right;
     border-radius: 8px;
     overflow: hidden;
     padding: 4px;
@@ -477,27 +477,69 @@ div:hover > #imagus-toolbar:hover,
 #imagus-toolbar button:active {
     scale: 0.95;
 }
-[data-rotate="90"] #imagus-toolbar {
-    left: unset;
-    bottom: unset;
-    right: calc(100% - 8px);
+/*
+ * N17 corners. The toolbar stays upright at its visual corner while the popup
+ * rotates: it counter-rotates around its own corner (transform-origin), which
+ * sits on the inset point of the popup corner that the rotation moves there.
+ */
+#imagus-toolbar[data-corner="top-left"] {
+    inset: 8px auto auto 8px;
+    transform-origin: top left;
+    flex-direction: row;
+}
+#imagus-toolbar[data-corner="bottom-left"] {
+    inset: auto auto 8px 8px;
+    transform-origin: bottom left;
+    flex-direction: row;
+    flex-wrap: wrap-reverse;
+}
+#imagus-toolbar[data-corner="bottom-right"] {
+    inset: auto 8px 8px auto;
+    transform-origin: bottom right;
+    flex-wrap: wrap-reverse;
+}
+#imagus-toolbar[data-corner^="bottom"] ~ #imagus-info {
+    top: 8px;
+    bottom: auto;
+}
+[data-rotate="90"] > #imagus-toolbar {
+    inset: 8px calc(100% - 8px) auto auto;
     rotate: -90deg;
-    transform-origin: top right;
 }
-[data-rotate="180"] #imagus-toolbar {
-    left: 8px;
-    top: unset;
-    bottom: 8px;
-    right: unset;
+[data-rotate="90"] > #imagus-toolbar[data-corner="top-left"] {
+    inset: calc(100% - 8px) auto auto 8px;
+}
+[data-rotate="90"] > #imagus-toolbar[data-corner="bottom-left"] {
+    inset: auto auto 8px calc(100% - 8px);
+}
+[data-rotate="90"] > #imagus-toolbar[data-corner="bottom-right"] {
+    inset: auto 8px calc(100% - 8px) auto;
+}
+[data-rotate="180"] > #imagus-toolbar {
+    inset: calc(100% - 8px) calc(100% - 8px) auto auto;
     rotate: 180deg;
-    transform-origin: center;
 }
-[data-rotate="270"] #imagus-toolbar {
-    top: calc(100% - 8px);
-    bottom: unset;
-    right: 8px;
+[data-rotate="180"] > #imagus-toolbar[data-corner="top-left"] {
+    inset: calc(100% - 8px) auto auto calc(100% - 8px);
+}
+[data-rotate="180"] > #imagus-toolbar[data-corner="bottom-left"] {
+    inset: auto auto calc(100% - 8px) calc(100% - 8px);
+}
+[data-rotate="180"] > #imagus-toolbar[data-corner="bottom-right"] {
+    inset: auto calc(100% - 8px) calc(100% - 8px) auto;
+}
+[data-rotate="270"] > #imagus-toolbar {
+    inset: calc(100% - 8px) 8px auto auto;
     rotate: 90deg;
-    transform-origin: top right;
+}
+[data-rotate="270"] > #imagus-toolbar[data-corner="top-left"] {
+    inset: 8px auto auto calc(100% - 8px);
+}
+[data-rotate="270"] > #imagus-toolbar[data-corner="bottom-left"] {
+    inset: auto auto calc(100% - 8px) 8px;
+}
+[data-rotate="270"] > #imagus-toolbar[data-corner="bottom-right"] {
+    inset: auto calc(100% - 8px) 8px auto;
 }
 
 #imagus-info {
