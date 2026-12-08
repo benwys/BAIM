@@ -867,6 +867,7 @@ var sieve_sec,
                     });
                     editor.renderer.setScrollMargin(4, 4, 0, 0);
                     editor.setKeyboardHandler("ace/keyboard/vscode");
+                    editor.commands.bindKey({ win: "Ctrl-\\", mac: "Command-\\" }, "jumptomatching");
 
                     const textArea = el.querySelector(":scope > textarea");
                     textArea.defValue = value || "";
