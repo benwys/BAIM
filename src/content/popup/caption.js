@@ -49,6 +49,22 @@
         });
     }
 
+    // Zoom steps animate the popup width, so the current layout can still be
+    // mid-transition. Measure the wrap at the target width instead (F123).
+    function naturalHeight(c, width) {
+        const { width: savedWidth, maxWidth: savedMaxWidth } = c.style;
+        if (width > 0) {
+            const box = win.getComputedStyle(PVI.DIV);
+            const padding = (parseFloat(box.paddingLeft) || 0) + (parseFloat(box.paddingRight) || 0);
+            c.style.maxWidth = "none";
+            c.style.width = width + padding + "px";
+        }
+        const height = c.scrollHeight;
+        c.style.width = savedWidth;
+        c.style.maxWidth = savedMaxWidth;
+        return height;
+    }
+
     function fitLongCaption(c) {
         if (c.style.display === "none") return;
         const span = c.lastChild;
@@ -65,7 +81,7 @@
         c.classList.remove("long");
         c.style.maxHeight = "";
         placeCaption(c, false);
-        const natural = text && win.getComputedStyle(c).whiteSpace !== "nowrap" ? c.scrollHeight : 0;
+        const natural = text && win.getComputedStyle(c).whiteSpace !== "nowrap" ? naturalHeight(c, width) : 0;
         c.longText = text;
         c.longReserve = natural > LONG_CAPTION_PX
             ? Math.min(natural, Math.floor(runtime.state.winH * LONG_CAPTION_VIEWPORT_SHARE))

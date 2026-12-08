@@ -9,6 +9,61 @@ import {
   waitForImage, waitForMenuItem, waitForPopup, withOptions,
 } from '../helpers.mjs';
 
+const GALLERY_CHECKBOX = '#imagus-gallery input[type="checkbox"]';
+const GALLERY_SAVE_SELECTED = '#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected';
+
+// F130: on Firefox 140 ESR a trusted click sent right after scrollIntoView can
+// be hit-tested before the scroll reaches the compositor, so it misses the
+// control. Wait until the control's rect is stable, record where the trusted
+// pointerdown lands, and click again only when it provably missed the control.
+// A click that reaches the control but has no effect still fails the caller.
+async function clickGalleryControl(page, selector, index, label) {
+  for (let attempt = 1; ; attempt++) {
+    const center = await page.evaluate(async (sel, i) => {
+      const root = document.querySelector('div.imagus')?.shadowRoot;
+      const el = root?.querySelectorAll(sel)[i];
+      if (!el) return null;
+      el.scrollIntoView({ block: 'nearest' });
+      const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+      let previous = '';
+      for (let n = 0; n < 30; n++) {
+        await frame();
+        const r = el.getBoundingClientRect();
+        const key = `${r.left},${r.top},${r.width},${r.height}`;
+        if (key === previous) break;
+        previous = key;
+      }
+      await frame();
+      window.__baimMdHit = null;
+      window.addEventListener('pointerdown', e => {
+        const hit = e.composedPath()[0];
+        const labels = Array.from(el.labels || []);
+        window.__baimMdHit = {
+          onControl: hit === el || el.contains(hit) || labels.some(l => l.contains(hit)),
+          node: `${hit?.nodeName || '?'}${hit?.id ? `#${hit.id}` : ''}${typeof hit?.className === 'string' && hit.className ? `.${hit.className}` : ''}`,
+          x: e.clientX,
+          y: e.clientY,
+        };
+      }, { capture: true, once: true });
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+    }, selector, index);
+    assert(center && center.x > 0 && center.y > 0,
+      `${label} must have a clickable rect, got ${JSON.stringify(center)}`);
+    await page.mouse.click(center.x, center.y);
+    const hit = await page.evaluate(async () => {
+      for (let n = 0; n < 60 && !window.__baimMdHit; n++) {
+        await new Promise(resolve => requestAnimationFrame(resolve));
+      }
+      return window.__baimMdHit;
+    });
+    if (hit?.onControl) return attempt;
+    assert(attempt < 3,
+      `${label}: three trusted clicks at ${JSON.stringify(center)} missed the control; last pointerdown ${JSON.stringify(hit)}`);
+    console.log(`[F130] ${label}: pointerdown at ${JSON.stringify(center)} landed on ${JSON.stringify(hit)}; clicking again`);
+  }
+}
+
 export async function registerMdSuite(t, ctx) {
   const { browser, directory, fixtures, page, baimFeatureOptions } = ctx;
   const { extensionOrigin, optionsUrl } = ctx;
@@ -297,17 +352,7 @@ export async function registerMdSuite(t, ctx) {
 
       // Dispatch real trusted pointer clicks on checkboxes 1 & 3 and verify native .checked (F44) before Save selected (#414).
       for (const idx of [0, 2]) {
-        const boxCenter = await page.evaluate(i => {
-          const root = document.querySelector('div.imagus')?.shadowRoot;
-          const el = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[i];
-          if (!el) return null;
-          el.scrollIntoView({ block: 'nearest' });
-          const r = el.getBoundingClientRect();
-          return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-        }, idx);
-        assert(boxCenter && boxCenter.x > 0 && boxCenter.y > 0,
-          `MD2: Checkbox ${idx} must have a clickable rect, got ${JSON.stringify(boxCenter)}`);
-        await page.mouse.click(boxCenter.x, boxCenter.y);
+        await clickGalleryControl(page, GALLERY_CHECKBOX, idx, `MD2: Checkbox ${idx}`);
         await waitForCondition(page, i => {
           const root = document.querySelector('div.imagus')?.shadowRoot;
           return Boolean(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[i]?.checked);
@@ -321,17 +366,7 @@ export async function registerMdSuite(t, ctx) {
       assert.deepEqual(nativeChecked, [true, false, true],
         `F44: Trusted clicks on checkboxes 1 & 3 must leave native .checked=[true,false,true], got ${JSON.stringify(nativeChecked)}`);
 
-      const saveCenter = await page.evaluate(() => {
-        const root = document.querySelector('div.imagus')?.shadowRoot;
-        const btn = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
-        if (!btn) return null;
-        btn.scrollIntoView({ block: 'nearest' });
-        const r = btn.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      });
-      assert(saveCenter && saveCenter.x > 0 && saveCenter.y > 0,
-        `MD2: Save selected button must have a clickable rect, got ${JSON.stringify(saveCenter)}`);
-      await page.mouse.click(saveCenter.x, saveCenter.y);
+      await clickGalleryControl(page, GALLERY_SAVE_SELECTED, 0, 'MD2: Save selected button');
 
       const done = await waitForDownloads(browser, optionsUrl,
         'MD2: Selecting 2 of 3 items should create 2 completed downloads',
@@ -399,16 +434,7 @@ export async function registerMdSuite(t, ctx) {
       await waitForAnimationFrames(page, 2);
 
       // Select item 2 (/album-two.png?n7=2) and force GET 404 so the save fails.
-      const boxCenter = await page.evaluate(() => {
-        const root = document.querySelector('div.imagus')?.shadowRoot;
-        const el = root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[1];
-        if (!el) return null;
-        el.scrollIntoView({ block: 'nearest' });
-        const r = el.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      });
-      assert(boxCenter && boxCenter.x > 0 && boxCenter.y > 0, 'MD-16: Checkbox 1 must have a clickable rect.');
-      await page.mouse.click(boxCenter.x, boxCenter.y);
+      await clickGalleryControl(page, GALLERY_CHECKBOX, 1, 'MD-16: Checkbox 1');
       await waitForCondition(page, () => {
         const root = document.querySelector('div.imagus')?.shadowRoot;
         const boxes = Array.from(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]') || []);
@@ -421,16 +447,7 @@ export async function registerMdSuite(t, ctx) {
       fixtures.setMdFailUrl('/album-two.png?n7=2');
 
       await page.bringToFront();
-      const saveCenter = await page.evaluate(() => {
-        const root = document.querySelector('div.imagus')?.shadowRoot;
-        const btn = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
-        if (!btn) return null;
-        btn.scrollIntoView({ block: 'nearest' });
-        const r = btn.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      });
-      assert(saveCenter && saveCenter.x > 0 && saveCenter.y > 0, 'MD-16: Save selected button must be clickable.');
-      await page.mouse.click(saveCenter.x, saveCenter.y);
+      await clickGalleryControl(page, GALLERY_SAVE_SELECTED, 0, 'MD-16: Save selected button');
 
       // Wait for the failed download attempt to finish as interrupted.
       const failedDl = await waitForDownload(browser, optionsUrl,
@@ -454,22 +471,18 @@ export async function registerMdSuite(t, ctx) {
         return Boolean(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[1]?.checked);
       });
       if (!stillChecked) {
-        await page.mouse.click(boxCenter.x, boxCenter.y);
+        await clickGalleryControl(page, GALLERY_CHECKBOX, 1, 'MD-16: Checkbox 1 (reselect)');
         await waitForCondition(page, () => {
           const root = document.querySelector('div.imagus')?.shadowRoot;
           return Boolean(root?.querySelectorAll('#imagus-gallery input[type="checkbox"]')[1]?.checked);
         });
       }
-      const retryCenter = await page.evaluate(() => {
-        const root = document.querySelector('div.imagus')?.shadowRoot;
-        const btn = root?.querySelector('#imagus-gallery [data-md-action="save-selected"], #imagus-gallery button.md-save-selected');
-        if (!btn || btn.disabled) return null;
-        btn.scrollIntoView({ block: 'nearest' });
-        const r = btn.getBoundingClientRect();
-        return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
-      });
-      assert(retryCenter && retryCenter.x > 0, 'MD-16: Save selected button must be enabled and clickable after failure.');
-      await page.mouse.click(retryCenter.x, retryCenter.y);
+      const retryEnabled = await page.evaluate(sel => {
+        const btn = document.querySelector('div.imagus')?.shadowRoot?.querySelector(sel);
+        return Boolean(btn && !btn.disabled);
+      }, GALLERY_SAVE_SELECTED);
+      assert(retryEnabled, 'MD-16: Save selected button must be enabled after failure.');
+      await clickGalleryControl(page, GALLERY_SAVE_SELECTED, 0, 'MD-16: Save selected button (retry)');
 
       const recovered = await waitForDownload(browser, optionsUrl,
         'MD-16: Second Save selected click after failure should complete /album-two.png?n7=2 in md-gal-fail/',
