@@ -2,6 +2,184 @@
 (() => {
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
+    const { doc } = runtime.state;
+
+    let returnFocusEl = null;
+    let galleryReturnEl = null;
+    let focusInsidePopup = false;
+
+    function activeElementInDoc() {
+        const active = doc?.activeElement;
+        if (!active || active === doc.body || active === doc.documentElement) return null;
+        return active;
+    }
+
+    function isFocusInPopup() {
+        return Boolean(PVI.ROOT && (doc?.activeElement === PVI.ROOT || PVI.ROOT.shadowRoot?.activeElement));
+    }
+
+    function captureReturnFocus() {
+        if (returnFocusEl?.isConnected) return;
+        const active = activeElementInDoc();
+        if (active && active !== PVI.ROOT && !PVI.ROOT?.contains?.(active)) {
+            returnFocusEl = active;
+        }
+    }
+
+    function shouldRestoreFocus() {
+        return focusInsidePopup || isFocusInPopup();
+    }
+
+    function clearReturnFocus() {
+        returnFocusEl = null;
+        galleryReturnEl = null;
+        focusInsidePopup = false;
+    }
+
+    function restoreReturnFocus(force = false) {
+        const restore = force || shouldRestoreFocus();
+        const target = returnFocusEl;
+        clearReturnFocus();
+        if (!restore || !target || !target.isConnected || typeof target.focus !== "function") return false;
+        try {
+            target.focus({ preventScroll: true });
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function stripHtml(text) {
+        if (typeof text !== "string" || !text) return "";
+        return text.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+    }
+
+    function tileLabel(item, index, total) {
+        const galleryName = runtime.i18n._("GALLERY");
+        const base = `${galleryName} ${index} / ${total}`;
+        const caption = stripHtml(item?.[1]);
+        return caption ? `${base}: ${caption.slice(0, 120)}` : base;
+    }
+
+    function galleryTiles() {
+        if (!PVI.GLR) return [];
+        return Array.from(PVI.GLR.querySelectorAll("[data-idx]"));
+    }
+
+    function focusTileElement(tile) {
+        if (!tile || typeof tile.focus !== "function") return false;
+        try {
+            tile.focus({ preventScroll: true });
+            tile.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+            focusInsidePopup = true;
+            return true;
+        } catch {
+            return false;
+        }
+    }
+
+    function focusGalleryTile(preferredIdx) {
+        if (PVI.galleryState !== 2 || !PVI.GLR) return false;
+        const tile = (preferredIdx != null && PVI.GLR.querySelector(`[data-idx="${preferredIdx}"]`)) ||
+            PVI.GLR.querySelector("[data-idx]");
+        if (!tile) return false;
+        focusTileElement(tile);
+        if (PVI.ROOT?.shadowRoot?.activeElement !== tile && typeof runtime.lifecycle?.animationFrame === "function") {
+            runtime.lifecycle.animationFrame(() => {
+                if (PVI.galleryState !== 2 || !tile.isConnected) return;
+                focusTileElement(tile);
+            });
+        }
+        return true;
+    }
+
+    function gridColumns(tiles) {
+        if (tiles.length < 2) return 1;
+        const firstTop = tiles[0].getBoundingClientRect().top;
+        let cols = 0;
+        for (const tile of tiles) {
+            if (Math.abs(tile.getBoundingClientRect().top - firstTop) <= 4) cols++;
+            else break;
+        }
+        return Math.max(1, cols);
+    }
+
+    function moveTileFocus(tiles, currentIdx, key) {
+        const count = tiles.length;
+        if (!count) return false;
+        let next = currentIdx;
+        if (currentIdx < 0) {
+            next = key === "End" ? count - 1 : 0;
+        } else if (key === "ArrowRight") {
+            next = (currentIdx + 1) % count;
+        } else if (key === "ArrowLeft") {
+            next = (currentIdx - 1 + count) % count;
+        } else if (key === "ArrowDown") {
+            next = Math.min(count - 1, currentIdx + gridColumns(tiles));
+        } else if (key === "ArrowUp") {
+            next = Math.max(0, currentIdx - gridColumns(tiles));
+        } else if (key === "Home") {
+            next = 0;
+        } else if (key === "End") {
+            next = count - 1;
+        } else {
+            return false;
+        }
+        return focusTileElement(tiles[next]);
+    }
+
+    function handleKeydown(event) {
+        if (!event || event.isTrusted !== true || event.defaultPrevented || event.isComposing) return null;
+        const target = event.composedPath?.()[0] ?? event.target;
+        const key = event.key;
+        const hasMod = event.ctrlKey || event.altKey || event.metaKey;
+
+        const inPopup = Boolean(target && (PVI.TBAR?.contains?.(target) || PVI.GLR?.contains?.(target) || PVI.DIV?.contains?.(target)));
+        if (!inPopup && (target?.isContentEditable ||
+            target?.localName === "input" || target?.localName === "textarea" || target?.localName === "select")) {
+            return null;
+        }
+
+        // Preserve native keyboard activation and Tab traversal on focused popup controls.
+        if (target && (PVI.TBAR?.contains?.(target) || PVI.GLR?.contains?.(target))) {
+            const tag = target.localName;
+            if (tag === "button" || tag === "input") {
+                if (!hasMod && (key === "Enter" || key === " " || key === "Spacebar" || key === "Tab")) {
+                    focusInsidePopup = true;
+                    return "allow";
+                }
+            }
+        }
+
+        if (PVI.galleryState !== 2 || !PVI.GLR) return null;
+
+        if (!hasMod && key === "Tab") {
+            focusInsidePopup = true;
+            return "allow";
+        }
+
+        const isTile = Boolean(target && PVI.GLR.contains(target) && target.matches?.("[data-idx]"));
+        if (!hasMod && !event.shiftKey && isTile && (key === "Enter" || key === " " || key === "Spacebar")) {
+            const idx = target.dataset?.idx;
+            if (idx) {
+                PVI.album(String(idx), true);
+                return "handled";
+            }
+        }
+
+        if (!hasMod && !event.shiftKey &&
+            (key === "ArrowRight" || key === "ArrowLeft" || key === "ArrowDown" || key === "ArrowUp" || key === "Home" || key === "End")) {
+            const tiles = galleryTiles();
+            if (!tiles.length) return null;
+            const active = isTile ? target : PVI.ROOT?.shadowRoot?.activeElement;
+            const currentIdx = tiles.indexOf(active);
+            if (moveTileFocus(tiles, currentIdx, key)) {
+                return "handled";
+            }
+        }
+
+        return null;
+    }
 
     function stopSlideshow() {
         if (PVI.timers.slideshow == null) return false;
@@ -34,7 +212,14 @@
         return true;
     }
 
-    runtime.gallery = { stopSlideshow };
+    runtime.gallery = {
+        stopSlideshow,
+        captureReturnFocus,
+        shouldRestoreFocus,
+        restoreReturnFocus,
+        clearReturnFocus,
+        handleKeydown,
+    };
     BAIM.actions.register("slideshow", toggleSlideshow);
 
     Object.assign(PVI, {
@@ -102,19 +287,36 @@
             let album = PVI.stack[PVI.TRG?.IMGS_album] || [];
             if (album.length < 2) return;
 
+            const prevGalleryState = PVI.galleryState;
             PVI.galleryState = state ?? (PVI.galleryState === 2 ? 1 : 2);
             PVI.GLR.style.display = PVI.galleryState === 2 ? "" : "none";
 
             if (PVI.galleryState === 0) {
                 PVI.GLR.scrollTop = 0;
                 PVI.GLR.textContent = "";
+                galleryReturnEl = null;
 
             } else if (PVI.galleryState === 1) {
+                const returnToToolbar = state === undefined && galleryReturnEl?.isConnected && PVI.TBAR?.contains?.(galleryReturnEl);
+                const toolbarTarget = returnToToolbar ? galleryReturnEl : null;
+                galleryReturnEl = null;
                 if (state === undefined) {
                     PVI.album(0);
                 }
+                if (prevGalleryState === 2 && PVI.fullZm) {
+                    if (toolbarTarget && typeof toolbarTarget.focus === "function") {
+                        try { toolbarTarget.focus({ preventScroll: true }); } catch { /* ignore */ }
+                    } else if (PVI.DIV && typeof PVI.DIV.focus === "function") {
+                        try { PVI.DIV.focus({ preventScroll: true }); } catch { /* ignore */ }
+                    }
+                }
 
             } else {
+                captureReturnFocus();
+                const shadowActive = PVI.ROOT?.shadowRoot?.activeElement;
+                if (shadowActive && PVI.TBAR?.contains?.(shadowActive)) {
+                    galleryReturnEl = shadowActive;
+                }
                 PVI.fzEnable();
                 PVI.PLAYER?.pause();
                 // Opening the grid supersedes any pending hover resolve for this target.
@@ -123,6 +325,7 @@
 
                 if (!PVI.GLR.childElementCount) {
                     let nodes = [];
+                    const total = album.length - 1;
                     for (let i = 0; i < album.length; i++) {
                         if (!album[i][0]) continue;
                         let src = album[i][0];
@@ -131,19 +334,23 @@
                         if (!src) continue;
                         if (src[0] === "#") src = PVI.httpPrepend(src.slice(1));
                         let video = runtime.video.isVideoUrl(src) || album[i][1]?.includes(` type="videojs"`);
+                        const tag = video && !preview ? "video" : "img";
+                        const label = tileLabel(album[i], i, total);
+                        const attrs = {
+                            loading: "lazy",
+                            preload: "metadata",
+                            "data-idx": i,
+                            tabindex: "0",
+                            role: "button",
+                            "aria-label": label,
+                            src: preview || src,
+                        };
+                        if (tag === "img") attrs.alt = label;
 
                         nodes.push({
                             tag: "div",
                             attrs: { class: video ? 'vid' : '' },
-                            nodes: [{
-                                tag: video && !preview ? "video" : "img",
-                                attrs: {
-                                    loading: "lazy",
-                                    preload: "metadata",
-                                    "data-idx": i,
-                                    src: preview || src
-                                }
-                            }]
+                            nodes: [{ tag, attrs }]
                         });
                     }
                     runtime.dom.buildNodes(PVI.GLR, nodes);
@@ -179,6 +386,7 @@
                 PVI.updateCaption(null, PVI.GLR._width, PVI.GLR._height);
                 // PVI.GLR._width = Math.floor(PVI.GLR._width / GRID_SIZE) * GRID_SIZE + 30;
                 PVI.set(`data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`);
+                focusGalleryTile(album[0]);
             }
             runtime.bridge.galleryChanged();
         },
@@ -188,6 +396,11 @@
             if (ev.target.localName !== "img" && ev.target.localName !== "video") return;
             ev.preventDefault();
             PVI.album(String(ev.target.dataset.idx), true);
+        },
+
+        galleryKeydown: function (ev) {
+            const action = handleKeydown(ev);
+            if (action === "handled") runtime.dom.pdsp(ev);
         },
     });
 })();

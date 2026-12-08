@@ -120,6 +120,7 @@
             PVI.MSG = doc.createElement("div");
 
             PVI.DIV.id = "imagus-popup";
+            PVI.DIV.tabIndex = -1;
             PVI.DIV.IMGS_ = PVI.DIV.IMGS_c = PVI.LDR.IMGS_ = PVI.LDR.IMGS_c = PVI.VID.IMGS_ = PVI.VID.IMGS_c = PVI.IMG.IMGS_ = PVI.IMG.IMGS_c = true;
             PVI.DIV.curdeg = 0;
             PVI.DIV.dataset.rotate = "0";
@@ -270,10 +271,13 @@
             // gallery container
             PVI.GLR.id = 'imagus-gallery';
             PVI.GLR.classList.add("content");
+            PVI.GLR.setAttribute("role", "region");
+            PVI.GLR.setAttribute("aria-label", runtime.i18n._("GALLERY"));
             PVI.GLR.style.display = 'none';
             PVI.DIV.appendChild(PVI.GLR);
             runtime.lifecycle.listen(PVI.GLR, 'mousedown', runtime.dom.pdsp, true);
             runtime.lifecycle.listen(PVI.GLR, 'click', PVI.galleryClick, true);
+            runtime.lifecycle.listen(PVI.GLR, 'keydown', PVI.galleryKeydown, true);
 
             // create popup toolbar
             const LEGACY_DEFAULT_TOOLBAR = "XSOCTIG#RP";
@@ -386,6 +390,9 @@
 
             // append message container
             PVI.MSG.id = "imagus-message-area";
+            PVI.MSG.setAttribute("role", "status");
+            PVI.MSG.setAttribute("aria-live", "polite");
+            PVI.MSG.setAttribute("aria-atomic", "false");
             docEl.appendChild(PVI.MSG);
 
             PVI.reset();

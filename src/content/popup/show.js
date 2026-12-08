@@ -619,6 +619,7 @@
         reset: function (preventImmediateHover, target, buble = true) {
             runtime.zoom.clearHoverSize?.();
             if (!PVI.DIV) return;
+            const shouldRestoreFocus = runtime.gallery?.shouldRestoreFocus?.();
             applyReduceMotion();
             if (PVI.iFrame && buble) runtime.messaging.send({ cmd: "from_frame", reset: true });
             if (PVI.state > 0) runtime.lifecycle.unlisten(win, "mousemove", PVI.m_move, true);
@@ -684,6 +685,8 @@
             PVI.showHVR(false, target);
             PVI.setCursor();
             PVI.gallery(0);
+            if (shouldRestoreFocus) runtime.gallery?.restoreReturnFocus?.(true);
+            else runtime.gallery?.clearReturnFocus?.();
             PVI.setState(1);
 
             // send reset event to the latest iframe we communicated with

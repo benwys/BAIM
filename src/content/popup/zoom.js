@@ -79,17 +79,22 @@
 
     Object.assign(PVI, {
         hiResToggle: function(e) {
-            if (PVI.TRG.IMGS_HD_stack) {
+            if (PVI.galleryState === 2) return false;
+            let changed = false;
+            if (PVI.TRG?.IMGS_HD_stack) {
                 if (PVI.CAP) PVI.CAP.style.display = "none";
                 PVI.TRG.IMGS_HD = !PVI.TRG.IMGS_HD;
                 const stack = PVI.TRG.IMGS_c || PVI.TRG.IMGS_c_resolved;
                 delete PVI.TRG.IMGS_c;
                 PVI.set(PVI.TRG.IMGS_HD_stack);
                 PVI.TRG.IMGS_HD_stack = stack;
+                changed = true;
             }
             if (e?.shiftKey) {
                 runtime.cfg.current.hz.hiRes = !runtime.cfg.current.hz.hiRes;
+                changed = true;
             }
+            return changed;
         },
 
         switchToHiResInFZ: function () {
@@ -105,6 +110,7 @@
 
         fzEnable: function (e, mode) {
             if (!e && PVI.fullZm) return;
+            runtime.gallery?.captureReturnFocus?.();
             runtime.lifecycle.unlisten(win, "mouseover", PVI.m_over, true);
             runtime.lifecycle.unlisten(doc, "wheel", PVI.onPageScroll, true);
             runtime.lifecycle.unlisten(doc.documentElement, "mouseleave", PVI.m_leave, false);
@@ -139,6 +145,7 @@
 
         exitFullZoom() {
             if (!PVI.fullZm) return false;
+            const shouldRestore = runtime.gallery?.shouldRestoreFocus?.();
             const { listen, unlisten, fullZoomClick } = runtime.lifecycle;
             PVI.fullZm = false;
             runtime.state.mdownstart = null;
@@ -158,6 +165,8 @@
                 if (PVI.galleryState === 2) PVI.gallery();
                 else PVI.show();
             }
+            if (shouldRestore) runtime.gallery?.restoreReturnFocus?.(true);
+            else runtime.gallery?.clearReturnFocus?.();
             return true;
         },
 

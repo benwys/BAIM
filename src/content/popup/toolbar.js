@@ -249,11 +249,19 @@
 
     function hideInfo() {
         cancelInfoProbe();
+        const restoreInfoBtn = Boolean(
+            PVI.INFO && !PVI.INFO.hidden &&
+            PVI.INFO.contains(PVI.ROOT?.shadowRoot?.activeElement)
+        );
         if (PVI.INFO) {
             PVI.INFO.hidden = true;
             PVI.INFO.dataset.loading = "false";
         }
         setInfoExpanded(false);
+        if (restoreInfoBtn && PVI.DIV?.classList.contains("show")) {
+            const btn = PVI.TBAR?.querySelector('[data-action="infoToggle"]');
+            try { btn?.focus({ preventScroll: true }); } catch { /* ignore */ }
+        }
     }
 
     function refreshInfo() {
