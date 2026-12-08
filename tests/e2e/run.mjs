@@ -3410,22 +3410,26 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('B2: synthetic (isTrusted=false) keys trigger no save, open, copy, history, or grant mutation while trusted input still works', {
-      ...baimFeatureOptions,
-      todo: 'B2: awaiting synced V2-W1-A + Feat gallery/fzClickAct trusted-input guards',
-    }, async () => {
-      const prev = await getPrefs(browser, optionsUrl, ['grants']);
+    await t.test('B2 (F80/F81): synthetic (isTrusted=false) keys and clicks trigger no side effects while trusted keys and clicks still work', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys', 'grants']);
+      await patchPrefs(browser, optionsUrl, {
+        keys: { ...prev.keys, hz_grants: 'Alt+Shift+G' },
+        grants: [],
+      });
+      const opt = await openOptions(browser, optionsUrl);
       try {
-        await openFixture(page, `${fixtures.origin}/v2-w1.html`);
         await clearClipboard(browser, optionsUrl);
-        const beforeDownloads = new Set(await withOptions(browser, optionsUrl, opt =>
-          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id))));
-        const beforePages = (await browser.pages()).length;
+        await openFixture(page, `${fixtures.origin}/v2-w1.html`);
+        const beforeDownloads = new Set(await opt.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => d.id)));
+        const beforeTabIds = new Set(await opt.evaluate(async () =>
+          (await window.browser.tabs.query({})).map(tb => tb.id)));
 
         await page.bringToFront();
         await page.hover('#thumbnail');
         await waitForImage(page, fixtures.origin, largeImage, 'B2: Popup should open before synthetic input');
 
+        // Dispatch synthetic (isTrusted=false) keys for save, open, copy, copyImg, history, quick-grant, and pref writes.
         await page.evaluate(() => {
           const dispatches = [
             new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }),
@@ -3433,47 +3437,111 @@ if (!freshProfile) {
             new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true }),
             new KeyboardEvent('keydown', { key: 'i', bubbles: true, cancelable: true }),
             new KeyboardEvent('keydown', { key: 'h', bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'G', altKey: true, shiftKey: true, bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'f', bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: '`', bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
           ];
           for (const ev of dispatches) window.dispatchEvent(ev);
         });
-        await delay(400);
+        await delay(350);
 
-        const afterDownloads = await withOptions(browser, optionsUrl, opt =>
-          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id)));
-        const newDownloads = afterDownloads.filter(id => !beforeDownloads.has(id));
-        const afterPages = (await browser.pages()).length;
-        const clip = await readClipboard(browser, optionsUrl);
-        const afterGrants = (await getPrefs(browser, optionsUrl, ['grants'])).grants || [];
+        const afterKeyDownloads = (await opt.evaluate(async () =>
+          (await window.browser.downloads.search({})).map(d => d.id)))
+          .filter(id => !beforeDownloads.has(id));
+        const afterKeyTabs = (await opt.evaluate(async () =>
+          (await window.browser.tabs.query({})).map(tb => ({ id: tb.id, url: tb.url || tb.pendingUrl || '' }))))
+          .filter(tb => !beforeTabIds.has(tb.id));
+        const afterKeyPrefs = await opt.evaluate(() =>
+          window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz', 'grants'] }));
+        const popupAfterSynthKeys = await page.evaluate(inspectPopup);
 
-        assert.equal(newDownloads.length, 0, 'B2: Synthetic Ctrl+S must trigger 0 downloads.');
-        assert.equal(afterPages, beforePages, 'B2: Synthetic O must open 0 new tabs.');
-        assert.equal(clip.text, '', 'B2: Synthetic Ctrl+C must not write URL to clipboard.');
-        assert.equal(clip.pngMagic, false, 'B2: Synthetic I must not write PNG to clipboard.');
-        assert.deepEqual(afterGrants, prev.grants ?? [], 'B2: Synthetic keys must not mutate grants.');
+        assert.equal(afterKeyDownloads.length, 0, 'B2: Synthetic Ctrl+S must trigger 0 downloads.');
+        assert.equal(afterKeyTabs.length, 0, `B2: Synthetic O must open 0 new tabs, saw ${JSON.stringify(afterKeyTabs)}`);
+        assert.deepEqual(afterKeyPrefs.grants || [], [], 'B2: Synthetic Alt+Shift+G must not mutate grants.');
+        assert.equal(afterKeyPrefs.hz.fullspace, prev.hz.fullspace, 'B2: Synthetic F must not write hz.fullspace.');
+        assert.equal(afterKeyPrefs.hz.scaleUp, prev.hz.scaleUp, 'B2: Synthetic ` must not write hz.scaleUp.');
+        assert.equal(popupAfterSynthKeys.visible, true, 'B2: Synthetic Escape must not dismiss the popup.');
+        assert.equal(popupAfterSynthKeys.toast, '', `B2: Synthetic H/I/Ctrl+C must not show action toasts, got ${JSON.stringify(popupAfterSynthKeys.toast)}`);
 
-        // Trusted Ctrl+C still works.
+        const clipAfterSynth = await readClipboard(browser, optionsUrl);
+        assert.equal(clipAfterSynth.text, '', 'B2: Synthetic Ctrl+C must not write URL to clipboard.');
+        assert.equal(clipAfterSynth.pngMagic, false, 'B2: Synthetic I must not write PNG to clipboard.');
+
+        // Enter FZ via trusted Enter, then verify synthetic clicks on popup (fzClickAct) and toolbar are ignored.
+        await page.bringToFront();
+        await page.keyboard.press('Enter');
+        await delay(200);
+        await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const popup = root?.querySelector('#imagus-popup');
+          const img = popup?.querySelector(':scope > img.content');
+          const tbarBtns = root?.querySelectorAll('#imagus-toolbar button, #imagus-toolbar [data-action]') || [];
+          img?.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+          popup?.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true, cancelable: true }));
+          for (const btn of tbarBtns) btn.click();
+        });
+        await delay(250);
+        const afterSynthFz = await page.evaluate(inspectPopup);
+        const prefsAfterSynthFz = await opt.evaluate(() =>
+          window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] }));
+        assert.equal(afterSynthFz.visible, true, 'B2: Synthetic click on FZ popup/image must not close Full Zoom.');
+        assert.equal(afterSynthFz.infoVisible, false, 'B2: Synthetic toolbar clicks must not toggle info panel.');
+        assert.equal(prefsAfterSynthFz.hz.scaleUp, prev.hz.scaleUp, 'B2: Synthetic toolbar clicks must not mutate hz.scaleUp.');
+
+        // Trusted Ctrl+C still copies URL.
         await page.bringToFront();
         await page.keyboard.down('Control');
         await page.keyboard.press('c');
         await page.keyboard.up('Control');
         await waitForClipboard(browser, 'B2: Trusted Ctrl+C must still copy image URL',
           c => c.text === `${fixtures.origin}/large.png`, timeout, optionsUrl);
+
+        await page.bringToFront();
+        await page.keyboard.press('Escape');
+        await waitForPopup(page, 'B2: Trusted Escape must close FZ popup', s => !s.visible);
+
+        // Synthetic galleryClick on album thumbnail must be ignored; real trusted click selects image 2.
+        await openFixture(page, fixtures.origin);
+        await page.hover('#album');
+        await waitForImage(page, fixtures.origin, firstImage, 'B2: Hovering album should open slide 1');
+        await page.keyboard.press('a');
+        await waitForPopup(page, 'B2: Gallery grid should open for click-guard check',
+          s => s.galleryVisible && s.gallerySize === 2);
+        await page.evaluate(() => {
+          const thumb2 = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-gallery img[data-idx="2"]');
+          thumb2?.click();
+        });
+        await delay(250);
+        const afterSynthGallery = await page.evaluate(inspectPopup);
+        assert.equal(afterSynthGallery.galleryVisible, true, 'B2: Synthetic gallery thumbnail click must not select/close gallery.');
+        assert.equal(afterSynthGallery.albumCount, '1 / 2', 'B2: Synthetic gallery click must not change active album index.');
+
+        const thumb2Loc = 'div.imagus >>> #imagus-gallery img[data-idx="2"]';
+        await page.hover(thumb2Loc);
+        await page.locator(thumb2Loc).click();
+        const afterTrustedGallery = await waitForImage(page, fixtures.origin, secondImage,
+          'B2: Trusted gallery thumbnail click must still select image 2');
+        assert.equal(afterTrustedGallery.galleryVisible, false);
+        assert.equal(afterTrustedGallery.albumCount, '2 / 2');
       } finally {
+        await opt.close().catch(() => {});
         await page.bringToFront().catch(() => {});
+        await page.keyboard.press('Escape').catch(() => {});
         await page.hover('#outside').catch(() => {});
         await waitForPopup(page, 'Popup should hide after B2 check', s => !s.visible).catch(() => {});
-        await patchPrefs(browser, optionsUrl, { grants: prev.grants ?? [] });
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz, keys: prev.keys, grants: prev.grants ?? [] });
       }
     });
 
-    await t.test('B3: sieve reorder during an in-flight resolve never resolves through another rule', {
-      ...baimFeatureOptions,
-      todo: 'B3: awaiting V2-W1-A sieveRev/stale_sieve handling',
-    }, async () => {
-      const prev = await getPrefs(browser, optionsUrl, ['sieve']);
+    await t.test('B3 (F81): sieve reorder during an in-flight resolve retries with fresh sieveRev and never resolves through another rule', baimFeatureOptions, async () => {
+      // Open Options BEFORE hovering so background prefs_patch does not hide/blur the fixture page (F81).
+      const opt = await openOptions(browser, optionsUrl);
+      const prev = await opt.evaluate(() => window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['sieve'] }));
       let release = null;
       try {
         await openFixture(page, `${fixtures.origin}/v2-w1.html`);
+        fixtures.clearRequests();
         let reqSeenResolve;
         const reqSeen = new Promise(r => { reqSeenResolve = r; });
         release = fixtures.deferB3Resolve(() => reqSeenResolve());
@@ -3484,36 +3552,44 @@ if (!freshProfile) {
           delay(5_000).then(() => assert.fail('B3: Timed out waiting for in-flight /b3-slow request')),
         ]);
 
-        // Swap order of _BAIM_E2E_B3_A and _BAIM_E2E_B3_B while resolve is in flight.
+        // Swap order of _BAIM_E2E_B3_A and _BAIM_E2E_B3_B via background Options tab while resolve is in flight.
         const entries = Object.entries(prev.sieve);
         const idxA = entries.findIndex(([k]) => k === '_BAIM_E2E_B3_A');
         const idxB = entries.findIndex(([k]) => k === '_BAIM_E2E_B3_B');
         assert(idxA >= 0 && idxB >= 0, 'B3: Fixture sieve rules _BAIM_E2E_B3_A/B must exist.');
         [entries[idxA], entries[idxB]] = [entries[idxB], entries[idxA]];
-        await patchPrefs(browser, optionsUrl, { sieve: Object.fromEntries(entries) });
+        const patchRes = await opt.evaluate(
+          sieve => window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch: { sieve } }),
+          Object.fromEntries(entries),
+        );
+        assert.equal(patchRes?.ok, true, `B3: Background sieve reorder failed: ${JSON.stringify(patchRes)}`);
+        await delay(100);
 
         release();
         release = null;
-        await page.bringToFront();
         const shown = await waitForPopup(page,
-          'B3: Reordering sieve during in-flight resolve must still resolve through _BAIM_E2E_B3_A (never B)',
+          'B3: Reordering sieve during in-flight resolve must retry and resolve through _BAIM_E2E_B3_A (never B)',
           s => s.visible && s.image?.visible && s.image.url.includes('/album-one.png?rule=A'),
           8_000);
         assert(!shown.image.url.includes('rule=B'),
           `B3: Stale rule index must never execute _BAIM_E2E_B3_B, got ${shown.image.url}`);
+        const b3Requests = fixtures.requests.filter(r => r.pathname === '/b3-slow');
+        assert(b3Requests.length >= 2,
+          `B3: Stale in-flight resolve must trigger a fresh retry request without a second mouse move, saw ${b3Requests.length} /b3-slow request(s)`);
       } finally {
         release?.();
+        await opt.evaluate(
+          sieve => window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch: { sieve } }),
+          prev.sieve,
+        ).catch(() => {});
+        await opt.close().catch(() => {});
         await page.bringToFront().catch(() => {});
         await page.hover('#outside').catch(() => {});
         await waitForPopup(page, 'Popup should hide after B3 check', s => !s.visible).catch(() => {});
-        await patchPrefs(browser, optionsUrl, { sieve: prev.sieve });
       }
     });
 
-    await t.test('B6: preload-all queue stays <= 500 unique nodes with visible first under 3x2000 DOM churn', {
-      ...baimFeatureOptions,
-      todo: 'B6: awaiting V2-W1-A bounded preload-all queue',
-    }, async () => {
+    await t.test('B6: preload-all queue stays <= 500 unique nodes with visible first and detached nodes dropped under 3x2000 DOM churn', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, preload: 3 } });
       try {
@@ -3543,6 +3619,8 @@ if (!freshProfile) {
           `B6: Expected structured { visible, deferred, total } preload queue, got ${probeRaw}`);
         assert(probe.total <= 500, `B6: Preload queue must be bounded to <= 500 nodes, got ${probeRaw}`);
         assert(probe.visible > 0, `B6: Visible candidates must be prioritized first, got ${probeRaw}`);
+        assert.equal(probe.visibleConnected, true, `B6: Detached nodes must not remain in visible preload queue, got ${probeRaw}`);
+        assert.equal(probe.deferredConnected, true, `B6: Detached nodes must not remain in deferred preload queue, got ${probeRaw}`);
       } finally {
         await page.hover('#outside').catch(() => {});
         await waitForPopup(page, 'Popup should hide after B6 check', s => !s.visible).catch(() => {});

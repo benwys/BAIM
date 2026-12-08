@@ -109,9 +109,7 @@ describe('T-U12: every i18n key referenced in src/** exists in en and pl (SPEC Â
     assert.deepEqual(missing, [], `Missing i18n keys:\n${missing.join('\n')}`);
   });
 
-  test('B13 (F74): options/mass-download-progress.html localizes all four landmark aria-labels in en and pl with no hard-coded English aria-labels', {
-    todo: 'B13: awaiting V2-W1-C HTML wiring of mass-download-progress.html aria-labels',
-  }, () => {
+  test('B13 (F74): options/mass-download-progress.html localizes all four landmark aria-labels in en and pl with no hard-coded English aria-labels', () => {
     const htmlPath = join(SRC_DIR, 'options/mass-download-progress.html');
     const html = readFileSync(htmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
     const en = JSON.parse(readFileSync(join(SRC_DIR, '_locales/en/messages.json'), 'utf8'));

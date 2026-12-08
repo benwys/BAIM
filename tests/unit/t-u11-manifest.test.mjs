@@ -56,6 +56,11 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
     assert.equal(manifest.manifest_version, 2);
     assert.equal(manifest.browser_specific_settings?.gecko?.id, 'baim@born-again-imagus');
     assert.equal(manifest.browser_specific_settings?.gecko?.strict_min_version, '140.0');
+    assert.equal(
+      manifest.browser_specific_settings?.gecko?.update_url,
+      'https://benwys.github.io/BAIM/updates.json',
+      'U8: Gecko manifest must declare update_url pointing to https://benwys.github.io/BAIM/updates.json.',
+    );
 
     const perms = new Set(manifest.permissions || []);
     const optPerms = new Set(manifest.optional_permissions || []);

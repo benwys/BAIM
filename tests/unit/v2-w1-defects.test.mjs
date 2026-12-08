@@ -51,9 +51,7 @@ describe('V2-W1 defect unit contracts (SPEC §12.2: B8, B9, B12, B14)', () => {
     }
   });
 
-  test('B9: each video speed action has exactly one registered handler across src/content/** with step ±0.25 (no dead ±0.05)', {
-    todo: 'B9: awaiting V2-W1-A removal of dead ±0.05 speed actions in keyboard.js',
-  }, () => {
+  test('B9: each video speed action has exactly one registered handler across src/content/** with step ±0.25 (no dead ±0.05)', () => {
     const acorn = loadAcorn();
     const speedKeys = ['videoSpeedUp', 'videoSpeedDown', 'videoSpeedReset'];
     const registrations = Object.fromEntries(speedKeys.map(k => [k, []]));

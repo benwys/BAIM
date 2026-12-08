@@ -445,9 +445,7 @@ describe('T-U15: background/main.mjs lifecycle, ready gate, routing, history, op
     );
   });
 
-  test('B2: prefs_patch scopes content senders to allow-listed hz keys without replace; options/onboarding retain full access', {
-    todo: 'B2: awaiting V2-W1-A prefs_patch sender scope enforcement',
-  }, async t => {
+  test('B2: prefs_patch scopes content senders to allow-listed hz keys without replace; options/onboarding retain full access', async t => {
     const bg = await bootBackground(t, { initialStorage: defaultSeedStorage() });
     const allowListedHz = {
       lockedZoom: 2,
@@ -561,9 +559,7 @@ describe('T-U15: background/store.mjs mutex, atomic validation, fan-out, and B4 
     assert.equal(repMsg?.msg?.replaced, true, `Expected replaced=true on replace patch, got ${JSON.stringify(repMsg?.msg)}`);
   });
 
-  test('B4: store snapshot makes 0 storage.get calls on patch({hz:{lockedZoom}}), writes only hz, and preserves snapshot on rejected write', {
-    todo: 'B4: awaiting V2-W1-A in-memory store snapshot optimization',
-  }, async t => {
+  test('B4: store snapshot makes 0 storage.get calls on patch({hz:{lockedZoom}}), writes only hz, and preserves snapshot on rejected write', async t => {
     const bg = await bootBackground(t, { initialStorage: defaultSeedStorage() });
     const store = await bg.importBg('store.mjs');
     assert.equal(typeof store.get, 'function');
@@ -736,9 +732,7 @@ describe('T-U15: background/sieve.mjs preview, apply, undo, C1 update, B3, B11 (
     assert(got.sieveBackup?.sieve, 'C1 merge that changes sieve must write sieveBackup.');
   });
 
-  test('B3: hello returns incrementing sieveRev; rule_code/resolve reject stale_sieve; compiled rules carry name', {
-    todo: 'B3: awaiting V2-W1-A/C sieveRev, stale_sieve, and compiled rule name',
-  }, async t => {
+  test('B3: hello returns incrementing sieveRev; rule_code/resolve reject stale_sieve; prefs_changed carries sieveRev; compiled rules carry name', async t => {
     const bg = await bootBackground(t, { initialStorage: defaultSeedStorage() });
     const h1 = await bg.sendMessage({ cmd: 'hello' }, bg.contentSender(1, 0));
     assert.equal(Number.isInteger(h1.sieveRev), true, `B3: hello must return integer sieveRev, got ${h1.sieveRev}`);
@@ -752,11 +746,15 @@ describe('T-U15: background/sieve.mjs preview, apply, undo, C1 update, B3, B11 (
     );
     assert(typeof codeOk?.code === 'string' && codeOk.code.includes('cdn.example.test'));
 
-    // Recompile sieve -> sieveRev changes -> old sieveRev gets { error: 'stale_sieve' }.
+    // Recompile sieve -> sieveRev changes -> prefs_changed carries new sieveRev -> old sieveRev gets { error: 'stale_sieve' }.
+    bg.calls.tabMessages.length = 0;
     const updatedSieve = { ...defaultSeedStorage().sieve, EXTRA: { link: '^extra\\.test/', to: 'https://extra.test/a.png' } };
     await bg.sendMessage({ cmd: 'prefs_patch', patch: { sieve: updatedSieve } }, bg.optionsSender);
     const h2 = await bg.sendMessage({ cmd: 'hello' }, bg.contentSender(1, 0));
     assert.notEqual(h2.sieveRev, h1.sieveRev, 'B3: sieveRev must change after sieve recompile.');
+    const changedMsg = bg.calls.tabMessages.find(m => m.msg?.cmd === 'prefs_changed');
+    assert.equal(changedMsg?.msg?.sieveRev, h2.sieveRev,
+      `B3: prefs_changed broadcast must carry updated sieveRev (${h2.sieveRev}), got ${JSON.stringify(changedMsg?.msg)}`);
 
     const staleCode = await bg.sendMessage(
       { cmd: 'rule_code', ruleId: resIdx, field: 'res', sieveRev: h1.sieveRev },
