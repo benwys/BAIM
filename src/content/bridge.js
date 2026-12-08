@@ -97,10 +97,15 @@
             if (visited.has(key)) return payload([], null, "resolve_loop");
             visited.add(key);
             request.chain.key ??= url;
-            const reply = await runtime.messaging.send({ cmd: "resolve", url, ruleId: params.rule.id, params });
+            const { sieveRev } = request;
+            const reply = await runtime.messaging.send({ cmd: "resolve", url, ruleId: params.rule.id, params, sieveRev });
+            if (reply?.error === "stale_sieve" || runtime.cfg.current?.sieveRev !== sieveRev) {
+                throw runtime.resolve.staleSieve;
+            }
             if (!request.isActive()) break;
             if (!reply || reply.error) return payload([], null, reply?.error || "resolve_failed");
             const outcome = await runtime.runtime.evaluateResolved(reply, request);
+            if (runtime.cfg.current?.sieveRev !== sieveRev) throw runtime.resolve.staleSieve;
             if (!request.isActive()) break;
             if (!outcome) return payload([], null, "resolve_failed");
             const explicitLoop = typeof outcome.result?.loop === "string";
@@ -115,24 +120,38 @@
         return payload([], null, request.isActive() ? "resolve_loop" : "resolve_canceled");
     }
 
+    async function resolveWithRetry(element, active) {
+        for (let attempt = 0; active(); attempt++) {
+            const cfg = runtime.cfg.current;
+            const request = {
+                target: element,
+                chain: {},
+                sieveRev: cfg?.sieveRev,
+                isActive: () => active() && runtime.cfg.current === cfg && PVI.state >= 0,
+            };
+            try {
+                return await resolveCandidate(element, request);
+            } catch (error) {
+                if (error !== runtime.resolve.staleSieve) throw error;
+                if (attempt > 0) return payload([], null, "stale_sieve");
+                if (active()) await runtime.cfg.refreshSieve(request.sieveRev);
+            }
+        }
+        return payload([], null, "resolve_canceled");
+    }
+
     async function resolveElement(element, options) {
         const { timeoutMs = maxResolveMs } = options ?? {};
         if (!usableElement(element)) return payload([], null, "no_media");
         const timeout = Number.isFinite(timeoutMs) ? Math.min(maxResolveMs, Math.max(0, timeoutMs)) : maxResolveMs;
         if (!timeout) return payload([], null, "resolve_timeout");
-        const cfg = runtime.cfg.current;
         let done = false;
-        const request = {
-            target: element,
-            chain: {},
-            isActive: () => !done && usableElement(element) && runtime.cfg.current === cfg && PVI.state >= 0,
-        };
         let timer;
         const expired = new Promise(resolve => {
             timer = win.setTimeout(() => resolve(payload([], null, "resolve_timeout")), timeout);
         });
         try {
-            return await Promise.race([resolveCandidate(element, request), expired]);
+            return await Promise.race([resolveWithRetry(element, () => !done && usableElement(element)), expired]);
         } catch (error) {
             console.warn("[BAIM] Bridge resolve failed", error);
             return payload([], null, "resolve_failed");

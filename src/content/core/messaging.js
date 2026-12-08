@@ -103,6 +103,8 @@
 
             } else if (d.cmd === "reinit" || d.cmd === "prefs_changed") {
                 if (d.replaced) cancelRuntimePrefs();
+                // A stale reply may have already refreshed and rematched the hover.
+                if (d.changed?.includes("sieve") && runtime.cfg.current?.sieveRev >= d.sieveRev) return;
                 if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => livePrefs.has(key) || key.startsWith("md.")))) {
                     await applyLivePrefs(d.changed);
                     return;
@@ -113,6 +115,7 @@
                 if (PVI.state !== -1) {
                     PVI.reset();
                     PVI.setState(-1, true);
+                    PVI.preload(false);
                 }
 
             } else if (d.cmd === "enable") {

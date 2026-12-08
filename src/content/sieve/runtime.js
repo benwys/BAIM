@@ -17,10 +17,11 @@
     const compiledResolvers = new WeakMap();
     let resolvingAlbum = Promise.resolve();
 
-    function resolverFor(rule, ruleId) {
+    function resolverFor(rule, ruleId, sieveRev) {
         if (!compiledResolvers.has(rule)) {
             const compiled = (async () => {
-                const { code, error } = await runtime.messaging.send({ cmd: "rule_code", ruleId, field: "res" });
+                const { code, error } = await runtime.messaging.send({ cmd: "rule_code", ruleId, field: "res", sieveRev });
+                if (error === "stale_sieve") throw runtime.resolve.staleSieve;
                 if (error) throw new Error(error);
                 const AsyncFunction = (async function () {}).constructor;
                 const debug = runtime.cfg.current?.hz.debugRules ? "debugger;\n" : "";
@@ -74,14 +75,22 @@
     }
 
     async function evaluateResolved(reply, request) {
+        if (!runtime.resolve.current(request)) return null;
         const { params } = reply;
         const rule = runtime.cfg.current?.sieve[params?.rule?.id];
         if (!rule) return null;
         let result = reply.m;
         let noLoop = reply.noloop;
         if (result === true || params.rule.skip_resolve) {
-            const resolver = await resolverFor(rule, params.rule.id);
-            result = await runResolver(resolver, request, params);
+            try {
+                const resolver = await resolverFor(rule, params.rule.id, request.sieveRev);
+                result = await runResolver(resolver, request, params);
+            } catch (error) {
+                if (error !== runtime.resolve.staleSieve) {
+                    console.error(`[BAIM sieve ${rule.name ?? "unknown"}] Resolver failed`, error);
+                }
+                throw error;
+            }
             if (!runtime.resolve.current(request)) return null;
             if (!request.isActive && PVI.TRG === request.target && PVI.CNT?.filename) {
                 request.target.IMGS_filename = PVI.CNT.filename;
@@ -114,10 +123,10 @@
         try {
             outcome = await evaluateResolved(reply, request);
         } catch (error) {
+            if (error === runtime.resolve.staleSieve) throw error;
             if (!runtime.resolve.current(request)) return;
             delete target.IMGS_c_resolved;
             if (runtime.cfg.current?.hz.debugRules) PVI.showMsg(error.message);
-            console.error("[BAIM] Sieve rule failed", reply.params?.rule?.id, error);
             if (isHovered()) PVI.show("R_js");
             return;
         }
@@ -213,7 +222,7 @@
                     if (s[i].link) s[i].link = RegExp(s[i].link, s[i].ci & 1 ? "i" : "");
                     if (s[i].img) s[i].img = RegExp(s[i].img, s[i].ci & 2 ? "i" : "");
                 } catch (error) {
-                    console.warn("[BAIM] Ignoring invalid sieve regular expression", i, error);
+                    console.warn(`[BAIM sieve ${s[i].name ?? "unknown"}] Invalid regular expression`, error);
                     delete s[i].link;
                     delete s[i].img;
                 }
@@ -222,18 +231,27 @@
 
         toFunction: function (rule, param, inline) {
             if (typeof rule[param] !== "function" && (inline ? /^:\s*\S/ : /^:\n\s*\S/).test(rule[param])) {
+                const label = `[BAIM sieve ${rule.name ?? "unknown"}]`;
                 try {
                     if (param === "to" && rule[param].includes("XMLHttpRequest")) {
-                        console.warn("[BAIM sieve] Synchronous XHR in a to rule is not converted");
+                        console.warn(`${label} Synchronous XHR in a to rule is not converted`);
                     }
-                    rule[param] = Function(
+                    const run = Function(
                         (runtime.cfg.current.hz.debugRules ? "debugger;\n" : "") +
                         "var $ = arguments; " +
                         (inline ? "return " : "") +
                         rule[param].slice(1)
                     ).bind(PVI);
+                    rule[param] = (...args) => {
+                        try {
+                            return run(...args);
+                        } catch (error) {
+                            console.error(`${label} ${param} failed`, error);
+                            throw error;
+                        }
+                    };
                 } catch (ex) {
-                    console.error(runtime.cfg.current.app?.name + ": " + param + " - " + ex.message);
+                    console.error(`${label} Could not compile ${param}`, ex);
                     return false;
                 }
             }

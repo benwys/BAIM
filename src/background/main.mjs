@@ -34,6 +34,7 @@ let bundledMeta;
 let prefs;
 let siteGrants;
 let sieve;
+let sieveRev = 0;
 let transformAsync;
 let historyAllowed;
 let mdEngine;
@@ -153,10 +154,15 @@ const writeRuntimeKeys = new Set([
     "mediaVolume", "videoLoop", "videoRate",
 ]);
 
+function rebuildSieve() {
+    sieve = compileSieve(prefs.sieve);
+    sieveRev++;
+}
+
 function onPrefsChange({ changed, after, origin }) {
     const previous = prefs;
     prefs = after;
-    if (changed.includes("sieve")) sieve = compileSieve(prefs.sieve);
+    if (changed.includes("sieve")) rebuildSieve();
     if (changed.includes("grants")) siteGrants = compileGrants(prefs.grants);
 
     const keys = changed.flatMap(key => {
@@ -182,7 +188,7 @@ function onPrefsChange({ changed, after, origin }) {
     if (origin !== "toggle" && (contentKeys.length || replaced)) {
         const runtimeOnly = contentKeys.every(key => key === "ui.theme" || key.startsWith("md.") ||
             origin === "content" && key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3)));
-        reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly, replaced }));
+        reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly, replaced, sieveRev }));
     }
     reportFailure(browser.runtime.sendMessage({ cmd: msg.PREFS_CHANGED, changed }), true);
 }
@@ -222,6 +228,7 @@ function hello(sender) {
         isTop: frameId === 0,
         frameId,
         incognito: !!sender.tab.incognito,
+        sieveRev,
         prefs: {
             hz: prefs.hz, keys: prefs.keys, tls: prefs.tls, grantUrls: prefs.grantUrls,
             ui: { theme: prefs.ui.theme }, md: prefs.md, sieve: sieve.rules,
@@ -232,9 +239,28 @@ function hello(sender) {
 }
 
 function ruleCode(message) {
+    if (message.sieveRev !== sieveRev) return { error: "stale_sieve" };
     const code = sieve.resolvers[message.ruleId];
     if (message.field !== "res" || typeof code !== "string") return { error: "invalid_rule" };
     return { code };
+}
+
+async function resolveWithSieve(message, sender) {
+    const revision = message.sieveRev;
+    if (revision !== sieveRev) return { error: "stale_sieve" };
+    const compiled = sieve;
+    const ruleId = message.ruleId ?? message.params?.rule?.id;
+    const label = `[BAIM sieve ${compiled.rules[ruleId]?.name ?? "unknown"}]`;
+    try {
+        const result = await resolvePage(message, sender, compiled);
+        if (revision !== sieveRev) return { error: "stale_sieve" };
+        if (result.error) console.warn(`${label} Resolve failed`, result.message || result.error);
+        return result;
+    } catch (error) {
+        if (revision !== sieveRev) return { error: "stale_sieve" };
+        console.warn(`${label} Resolve failed`, error);
+        throw error;
+    }
 }
 
 async function getAsset(name) {
@@ -305,7 +331,7 @@ async function openUrl(message, sender) {
 const REQUEST = new Map([
     [msg.HELLO, (_, sender) => hello(sender)],
     [msg.RULE_CODE, ruleCode],
-    [msg.RESOLVE, (msg, sender) => resolvePage(msg, sender, sieve)],
+    [msg.RESOLVE, resolveWithSieve],
     [msg.TRANSFORM_ASYNC, msg => transformAsync(msg.code)],
     [msg.INJECT_VIDEOJS, (msg, sender) => injectVideojs(sender, msg.frameToken)],
     [msg.PLAYER_OPEN, openPlayer],
@@ -386,7 +412,7 @@ async function initialize() {
         }
         return migrated;
     }, { origin: "startup", replace: true });
-    sieve = compileSieve(prefs.sieve);
+    rebuildSieve();
     siteGrants = compileGrants(prefs.grants);
     onChange(onPrefsChange);
     await Promise.all([

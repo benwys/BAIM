@@ -136,11 +136,6 @@
         if (delta > 0) PVI.PLAYER.muted(false);
     }
 
-    function changeVideoSpeed(delta) {
-        const rate = Math.round((PVI.PLAYER.playbackRate() + delta) * 100) / 100;
-        PVI.PLAYER.playbackRate(Math.max(0.05, Math.min(16, rate)));
-    }
-
     function videoFrame(delta) {
         if (!PVI.isAudio) PVI.PLAYER.pause();
         PVI.PLAYER.currentTime(Math.max(0, PVI.PLAYER.currentTime() + delta * (PVI.isAudio ? 4 : 1 / 30)));
@@ -220,9 +215,6 @@
         videoVolumeUp: whenVideo(() => changeVolume(0.05)),
         videoVolumeDown: whenVideo(() => changeVolume(-0.05)),
         videoControls: whenVideo(() => PVI.PLAYER.controls(!PVI.PLAYER.controls())),
-        videoSpeedUp: whenVideo(() => changeVideoSpeed(0.05)),
-        videoSpeedDown: whenVideo(() => changeVideoSpeed(-0.05)),
-        videoSpeedReset: whenVideo(() => PVI.PLAYER.playbackRate(1)),
         videoMute: whenVideo(() => PVI.PLAYER.muted(!PVI.PLAYER.muted())),
         pause: whenVideo(videoPause),
         frameNext: whenVideo(() => videoFrame(1)),

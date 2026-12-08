@@ -14,16 +14,21 @@
             return pending;
         }
         pending = (async () => {
+            let settings;
             do {
                 refreshAgain = false;
-                const [settings] = await Promise.all([
+                [settings] = await Promise.all([
                     runtime.messaging.send({ cmd: "hello" }),
                     runtime.create.prepareStyles(),
                 ]);
                 if (settings.error) throw new Error(settings.message || settings.error);
-                if (runtime.cfg.current) runtime.lifecycle.deinit();
-                runtime.lifecycle.init(settings);
             } while (refreshAgain);
+            const current = runtime.cfg.current;
+            const retry = current && settings.sieveRev !== current.sieveRev
+                ? runtime.resolve.capturePendingHover() : null;
+            if (current) runtime.lifecycle.deinit();
+            runtime.lifecycle.init(settings);
+            if (retry) runtime.resolve.retryHover(retry);
         })().catch(error => {
             PVI.initOnMouseMoveEnd();
             console.error("[BAIM] Content initialization failed", error);
@@ -31,5 +36,10 @@
         return pending;
     }
 
-    Object.assign(runtime.cfg, { refresh });
+    function refreshSieve(revision) {
+        if (runtime.cfg.current?.sieveRev !== revision) return pending;
+        return refresh();
+    }
+
+    Object.assign(runtime.cfg, { refresh, refreshSieve });
 })();

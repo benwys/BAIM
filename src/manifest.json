@@ -9,6 +9,7 @@
 		"gecko": {
 			"id": "baim@born-again-imagus",
 			"strict_min_version": "140.0",
+			"update_url": "https://benwys.github.io/BAIM/updates.json",
 			"data_collection_permissions": {
 				"required": ["none"]
 			}

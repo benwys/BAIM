@@ -134,6 +134,7 @@
             app: settings.app,
             messages: settings.messages,
             incognito: settings.incognito,
+            sieveRev: settings.sieveRev,
         };
         Object.assign(runtime.cfg.app, settings.app);
         runtime.cfg.elementGrants = BAIM.lib.grants.compile(cfg.grantUrls);

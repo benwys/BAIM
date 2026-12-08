@@ -492,7 +492,7 @@
         replace: function (rule, addr, http, param, trg) {
             var ret, i, j;
             if (!trg || typeof addr !== "string" || typeof http !== "string") {
-                console.warn("[BAIM] Missing address for sieve substitution", rule?.id, param);
+                console.warn(`[BAIM sieve ${rule?.name ?? "unknown"}] Missing address for ${param} substitution`);
                 return 1;
             }
             if (PVI.toFunction(rule, "to") === false) return 1;

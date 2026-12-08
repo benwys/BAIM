@@ -92,6 +92,8 @@
 
     let chains = new WeakMap();
     let continuation;
+    let retryingHover;
+    const staleSieve = Symbol("stale_sieve");
     const selectionByTarget = new WeakMap();
 
     function forgetChain(target) {
@@ -120,19 +122,60 @@
     }
 
     function current(request) {
+        if (request.sieveRev !== runtime.cfg.current?.sieveRev) return false;
         if (request.isActive) return request.isActive();
         return PVI.state >= 0 && request.list === PVI.resolving && chains.get(request.target) === request.chain &&
             request.gallerySelection === selection(request.target);
     }
 
+    function capturePendingHover() {
+        const target = PVI.TRG;
+        const chain = chains.get(target);
+        if (!target?.isConnected || !chain || chain.retried || PVI.fullZm ||
+            typeof target.IMGS_c_resolved?.URL !== "string") return null;
+        const { x, y } = PVI;
+        const { hz } = runtime.cfg.current;
+        const heldKey = !hz.deactivate && PVI.keyup_freeze_on && PVI.freeze === false ? hz.actTrigger : undefined;
+        return Number.isFinite(x) && Number.isFinite(y) ? { target, x, y, heldKey } : null;
+    }
+
+    function retryHover({ target, x, y, heldKey }) {
+        if (!target.isConnected || PVI.state < 0) return;
+        const hit = target.getRootNode().elementFromPoint?.(x, y);
+        if (!hit || !target.contains(hit)) return;
+        const { hz } = runtime.cfg.current;
+        if (heldKey && heldKey === hz.actTrigger && !hz.deactivate) {
+            PVI.freeze = false;
+            PVI.keyup_freeze_on = true;
+            runtime.lifecycle.listen(runtime.state.win, "keyup", PVI.keyup_freeze, true);
+        }
+        retryingHover = target;
+        try {
+            PVI.m_over({ target, clientX: x, clientY: y });
+        } finally {
+            retryingHover = undefined;
+        }
+    }
+
     async function resolveTarget(url, params, request) {
         if (!current(request)) return;
         const id = PVI.resolving.push(request) - 1;
+        const { sieveRev } = request;
+        const ruleId = params.rule.id;
+        const ruleName = runtime.cfg.current.sieve[ruleId]?.name ?? "unknown";
         try {
-            const result = await runtime.messaging.send({ cmd: "resolve", url, ruleId: params.rule.id, params });
+            const result = await runtime.messaging.send({ cmd: "resolve", url, ruleId, params, sieveRev });
+            if (result?.error === "stale_sieve") throw staleSieve;
             if (current(request)) await PVI.onMessage({ ...result, cmd: "resolved", id });
         } catch (error) {
-            console.error("[BAIM] Could not apply a resolver reply", error);
+            if (error === staleSieve) {
+                if (!current(request)) return;
+                if (!request.chain.retried) {
+                    await runtime.cfg.refreshSieve(sieveRev);
+                    return;
+                }
+            }
+            console.error(`[BAIM sieve ${ruleName}] Could not apply a resolver reply`, error);
             if (current(request)) {
                 delete request.target.IMGS_c_resolved;
                 if (request.target === PVI.TRG) PVI.show("R_res");
@@ -177,7 +220,10 @@
         }
     }
 
-    Object.assign(runtime.resolve, { fetchPage, forgetChain, resetChains, current, follow, gallerySelected, discover });
+    Object.assign(runtime.resolve, {
+        fetchPage, forgetChain, resetChains, current, follow, gallerySelected, discover,
+        capturePendingHover, retryHover, staleSieve,
+    });
 
     Object.assign(PVI, {
         resolve: function (URL, rule, trg, nowait) {
@@ -192,9 +238,12 @@
             const active = chains.get(trg);
             const chain = continuation?.target === trg ? continuation
                 : active?.key === URL ? active
-                : { target: trg, key: URL, ruleId: undefined, accumulator: undefined };
+                : { target: trg, key: URL, ruleId: undefined, accumulator: undefined, retried: retryingHover === trg };
             chains.set(trg, chain);
-            const request = { target: trg, chain, gallerySelection: selection(trg), list: PVI.resolving };
+            const request = {
+                target: trg, chain, gallerySelection: selection(trg), list: PVI.resolving,
+                sieveRev: runtime.cfg.current.sieveRev,
+            };
             const params = resolveParams(rule);
             if (!runtime.cfg.current.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
             if (!PVI.resolve_delay) runtime.lifecycle.cancelTimer(PVI.timers.resolver);

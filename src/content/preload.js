@@ -2,31 +2,69 @@
 (() => {
     const runtime = BAIM.content;
     const PVI = BAIM.pvi;
-    const { doc } = runtime.state;
-
+    const { doc, win } = runtime.state;
+    const maxQueued = 500;
     const mediaSelector = 'img[src], :not(img)[style*="background-image"], a[href]';
     let observer;
 
-    function enqueue(node) {
+    function isInViewport(node) {
+        const box = node.getBoundingClientRect();
+        return box.width > 0 && box.height > 0 && box.right > 0 && box.bottom > 0 &&
+            box.left < win.innerWidth && box.top < win.innerHeight;
+    }
+
+    function refreshPriority(queue) {
+        const { visible, deferred } = queue;
+        for (const node of [...visible, ...deferred]) {
+            if (!node.isConnected || node.getRootNode() !== doc) {
+                visible.delete(node);
+                deferred.delete(node);
+            } else if (isInViewport(node)) {
+                deferred.delete(node);
+                visible.add(node);
+            } else {
+                visible.delete(node);
+                deferred.add(node);
+            }
+        }
+    }
+
+    function enqueueCandidate(node, { visible, deferred }) {
+        if (visible.size === maxQueued || visible.has(node) || deferred.has(node) || !node.isConnected || node.IMGS_) return;
+        const inViewport = isInViewport(node);
+        if (visible.size + deferred.size >= maxQueued) {
+            if (!inViewport) return;
+            deferred.delete(deferred.values().next().value);
+        }
+        (inViewport ? visible : deferred).add(node);
+    }
+
+    function enqueue(node, queue) {
         if (node.nodeType !== 1 || node.IMGS_ || node.getRootNode() !== doc) return;
-        if (node.matches(mediaSelector)) PVI.preloading.push(node);
-        for (const candidate of node.querySelectorAll(mediaSelector)) PVI.preloading.push(candidate);
+        if (node.matches(mediaSelector)) enqueueCandidate(node, queue);
+        for (const candidate of node.querySelectorAll(mediaSelector)) enqueueCandidate(candidate, queue);
     }
 
     function schedulePreload() {
-        if (!PVI.preloading?.length || PVI.timers.preload) return;
+        const queue = PVI.preloading;
+        if (!queue || !(queue.visible.size || queue.deferred.size) || PVI.timers.preload) return;
         PVI.timers.preload = runtime.lifecycle.timeout(processPreload, 300);
     }
 
     function processPreload() {
         delete PVI.timers.preload;
+        const queue = PVI.preloading;
+        if (!queue) return;
+        refreshPriority(queue);
+        const { visible, deferred } = queue;
         PVI.resolve_delay = 200;
         try {
-            for (let remaining = 50; remaining > 0 && PVI.preloading.length; remaining--) {
-                const node = PVI.preloading.shift();
-                if (!node.isConnected || node.IMGS_c_resolved || node.IMGS_c ||
-                    typeof node.IMGS_caption === "string" || node.IMGS_thumb ||
-                    node.localName === "a" && node.childElementCount) continue;
+            for (let remaining = 50; remaining > 0 && (visible.size || deferred.size); remaining--) {
+                const next = visible.size ? visible : deferred;
+                const node = next.values().next().value;
+                next.delete(node);
+                if (!node.isConnected || node.IMGS_c_resolved || node.IMGS_c || typeof node.IMGS_caption === "string" ||
+                    node.IMGS_thumb || node.localName === "a" && node.childElementCount) continue;
 
                 const src = PVI.find(node);
                 if (src === null) break;
@@ -94,15 +132,17 @@
                 return;
             }
             if (PVI.state < 0 || PVI.preloading || !doc.body) return;
-            PVI.preloading = [];
+            const queue = PVI.preloading = { visible: new Set(), deferred: new Set() };
             observer = new MutationObserver(records => {
+                if (PVI.preloading !== queue) return;
+                refreshPriority(queue);
                 for (const { addedNodes } of records) {
-                    for (const node of addedNodes) enqueue(node);
+                    for (const node of addedNodes) enqueue(node, queue);
                 }
                 schedulePreload();
             });
             observer.observe(doc.body, { childList: true, subtree: true });
-            enqueue(doc.body);
+            enqueue(doc.body, queue);
             schedulePreload();
         },
     });
