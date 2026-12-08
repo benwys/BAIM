@@ -169,6 +169,12 @@ src/
 - **Lifecycle:** `main.js` exposes `init()`, `deinit()` and `reinit()`. `deinit` **removes every listener, observer,
   timer and Video.js player it created** (`D09`, `D13`, §g leaks). Lifecycle tests count listeners through a debug counter
   (`BAIM.debug.listenerCount()`, compiled in always; read-only).
+- **Lazy sieve build (PF2, V2-W2-A, Core #686).** A frame compiles the rule regexes and builds the sieve index on its
+  first rule lookup, not at `hello`. A new sieve configuration resets the build, and the next lookup builds again.
+  `BAIM.debug.sieveBuildCount()` (compiled in always; read-only) returns the number of builds in that frame, so a frame
+  that never receives a mouseover reports `0`.
+- **Passive child frames (PF2).** A child frame creates the popup DOM only on its first media lookup. Preload-all stays
+  opt-in.
 - **Popup creation is synchronous and idempotent** (`D06`). `create()` builds the shadow host and nodes in one go.
   Styles go in as a `<style>` element filled from a cached CSS string loaded once per frame. The popup stays
   `visibility:hidden` until styles are applied.
@@ -181,18 +187,26 @@ src/
 
 - `main.mjs` registers **every** `runtime.onMessage`, `menus.onClicked`, `browserAction.onClicked`, `tabs.onUpdated`,
   `tabs.onRemoved`, `downloads.onChanged`, `alarms.onAlarm`, `runtime.onInstalled` and `permissions.onAdded/onRemoved`
-  listener synchronously at top level. Each handler starts with `await ready`, where
+  listener synchronously at top level. Since R3 (V2-W2-A) the release manifest has no `alarms`: the alarm listener and
+  the start-up alarm exist only when a manifest variant grants the API (`browser.alarms` is defined). Each handler starts with `await ready`, where
   `ready` = migrate, then load settings, then compile the sieve. If `ready` rejects, the error is logged, the badge shows `!`,
   and every request gets `{ error: "not_ready" }`. Nothing fails without a trace.
 - `store.mjs`: `get(keys) → object`, `patch(partial, {origin}) → Promise<void>` (serialized by one promise chain;
   A-01/A-07 from MD), `onChange(cb)`. Values are stored as structured objects, never JSON strings, after migration 1.
   Patches compare per key, and only `sieve` changes trigger a recompile (`D23`).
 - **Change fan-out:** after a `patch`, the background sends `{cmd:"prefs_changed", changed:[keys], runtimeOnly, replaced, sieveRev}`
-  to all tabs (`sieveRev` per B3, §4) (`changed` uses dotted paths for `hz.*` and `ui.*`). `runtimeOnly` is true when every changed key is `ui.theme`
-  (popup chrome theme, N10) or a content-written view key (`hz.lockedZoom`, `hz.galleryGridSize`, `hz.resizeMode`,
-  `hz.scaleUp`, `hz.fullspace`, `hz.capWrapByDef`). Content then applies the values without `reinit`. Any other key
-  triggers `reinit`. `replaced` (import "replace" mode, factory reset) cancels pending debounced runtime saves. Content
-  debounces only `lockedZoom` and `galleryGridSize`. (Updated after the post-M1 review: the code was right, and the SPEC
+  to all tabs. `changed` uses dotted paths for `hz.*` and `ui.*`, and `sieveRev` follows B3 (§4). `runtimeOnly` is true
+  when every changed key is live:
+  - `ui.theme` (popup chrome theme, N10) or an `md.*` key;
+  - a content-origin write of a key in the B2 allow-list ("Write scopes" below);
+  - from V2-W2 (PF2, Core #686), from any sender, one of the shared live keys `hz.scrollDelay`, `hz.zoomStep`,
+    `hz.zoomInHover`, `hz.fzExitTo`, `hz.albumStep`, `hz.preloadAlbum`, `hz.slideshowSec`, `hz.wheelVolume`,
+    `hz.toastMs`, `hz.reduceMotion`, `hz.videoRememberVolume`.
+
+  Content applies live keys without `reinit`, and its list (`content/core/messaging.js` `livePrefs`) matches the
+  background's. Any other key, for example `hz.delay`, triggers `reinit`, and so does every `replaced` patch.
+  `replaced` (import "replace" mode, factory reset) also cancels pending debounced runtime saves. Content debounces only
+  `lockedZoom` and `galleryGridSize`. (Updated after the post-M1 review: the code was right, and the SPEC
   listed three keys.)
 - **Write scopes (B2, V2-W1; Core #538, Feat #552, Player #540).** A `prefs_patch` from a content script may only
   patch `hz`, and only these keys: the view keys `lockedZoom`, `galleryGridSize`, `resizeMode`, `scaleUp`, `fullspace`,
@@ -685,7 +699,7 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 | ID | Item | Acceptance |
 |---|---|---|
 | PF1 | Sieve index host extraction: alternations, wildcard subdomains, and rules where only one of `link`/`img` has a host | Unit (T-U7): the catch-all bucket holds 150 rules or fewer (v1: 420), and candidate results equal a full scan on the bundled sieve and 500 URLs |
-| PF2 | Content start-up and preference rebuilds | Step 1: record the v1 baseline in the harness: first-`hello` latency, and summed content init time on a 50-iframe fixture. Step 2: frames that never receive a mouseover do not compile regexes or build the index (debug counter). More `hz` keys apply without `reinit` (SPEC §2.4 list extended). Acceptance: 50-iframe init time at most 50 % of the baseline in the same run, first-`hello` latency within the SPEC §10 budget, every K/N row still green |
+| PF2 | Content start-up and preference rebuilds | Step 1: record the v1 baseline in the harness: first-`hello` latency, and summed content init time on a 50-iframe fixture. Step 2: frames that never receive a mouseover do not compile regexes or build the index (`BAIM.debug.sieveBuildCount()` is `0`, §2.3), and passive child frames create no popup DOM. More `hz` keys apply without `reinit` (the shared live keys in §2.4). Acceptance: 50-iframe init time at most 50 % of the baseline in the same run, first-`hello` latency within the SPEC §10 budget, every K/N row still green |
 
 ### 12.4 Quality and test infrastructure (Q)
 
