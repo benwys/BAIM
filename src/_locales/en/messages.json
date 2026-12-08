@@ -1871,6 +1871,12 @@
   "ONBOARD_DEACTIVATE_HOLD": {
     "message": "Only active while holding key"
   },
+  "ONBOARD_HOLD_KEY": {
+    "message": "Hold key to activate popups"
+  },
+  "ONBOARD_DEACTIVATE_NONE_WARN": {
+    "message": "Popups are currently disabled because activation requires a key and none is selected. Choose a key above to enable hover popups."
+  },
   "ONBOARD_IMPORT_HEADING": {
     "message": "Import settings from Imagus / Reborn / mod"
   },

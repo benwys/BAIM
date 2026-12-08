@@ -39,7 +39,7 @@
 					</select>
 				</div>
 				<div class="quick-pref-row">
-					<label for="onboard_actTrigger" data-lng="ONBOARD_PAUSE_KEY"></label>
+					<label id="onboard_actTrigger_label" for="onboard_actTrigger" data-lng="ONBOARD_PAUSE_KEY"></label>
 					<select id="onboard_actTrigger" name="hz_actTrigger">
 						<option value="ctrl" data-lng="ONBOARD_KEY_CTRL"></option>
 						<option value="alt" data-lng="ONBOARD_KEY_ALT"></option>
@@ -57,6 +57,7 @@
 					</select>
 				</div>
 			</div>
+			<p id="activation-warning" class="consent-warning" role="alert" hidden data-lng="ONBOARD_DEACTIVATE_NONE_WARN"></p>
 			<p id="setup-status" class="status" role="status" aria-live="polite"></p>
 		</section>
 

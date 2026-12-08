@@ -58,6 +58,30 @@
 		}
 	}
 
+	function syncActivationUI() {
+		const deactivateSel = document.getElementById("onboard_deactivate");
+		const triggerSel = document.getElementById("onboard_actTrigger");
+		const triggerLabel = document.getElementById("onboard_actTrigger_label");
+		const warningEl = document.getElementById("activation-warning");
+		if (!deactivateSel || !triggerSel) return;
+
+		const holdToActivate = Number(deactivateSel.value) === 0;
+		const noneSelected = triggerSel.value === "0";
+		if (triggerLabel) {
+			const labelKey = holdToActivate ? "ONBOARD_HOLD_KEY" : "ONBOARD_PAUSE_KEY";
+			triggerLabel.dataset.lng = labelKey;
+			const translated = _(labelKey, "");
+			if (translated) triggerLabel.textContent = translated;
+		}
+		const noneOpt = triggerSel.querySelector('option[value="0"]');
+		if (noneOpt) {
+			noneOpt.disabled = holdToActivate && !noneSelected;
+		}
+		if (warningEl) {
+			warningEl.hidden = !(holdToActivate && noneSelected);
+		}
+	}
+
 	function applyTheme(theme) {
 		if (globalThis.BAIM?.options?.theme?.apply) {
 			globalThis.BAIM.options.theme.apply(theme);
@@ -137,6 +161,7 @@
 				if (deactivateSel && res.hz.deactivate !== undefined) {
 					deactivateSel.value = Number(res.hz.deactivate) === 0 ? "0" : "1";
 				}
+				syncActivationUI();
 			}
 		} catch (err) {
 			console.error("[BAIM onboarding] failed to load preferences:", err);
@@ -293,20 +318,28 @@
 		}
 
 		const deactivateSel = document.getElementById("onboard_deactivate");
+		const triggerSel = document.getElementById("onboard_actTrigger");
 		if (deactivateSel) {
 			deactivateSel.addEventListener("change", function () {
 				const value = Number(this.value) === 0 ? 0 : 1;
-				writeChain = writeChain.then(() => saveQuickPatch({ hz: { deactivate: value } }));
+				const patch = { deactivate: value };
+				if (value === 0 && triggerSel && triggerSel.value === "0") {
+					triggerSel.value = "ctrl";
+					patch.actTrigger = "ctrl";
+				}
+				syncActivationUI();
+				writeChain = writeChain.then(() => saveQuickPatch({ hz: patch }));
 			});
 		}
 
-		const triggerSel = document.getElementById("onboard_actTrigger");
 		if (triggerSel) {
 			triggerSel.addEventListener("change", function () {
 				const value = this.value;
+				syncActivationUI();
 				writeChain = writeChain.then(() => saveQuickPatch({ hz: { actTrigger: value } }));
 			});
 		}
+		syncActivationUI();
 
 		const importFile = document.getElementById("onboard_import_file");
 		const importBtn = document.getElementById("onboard_import_btn");

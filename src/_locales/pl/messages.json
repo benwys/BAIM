@@ -1871,6 +1871,12 @@
   "ONBOARD_DEACTIVATE_HOLD": {
     "message": "Aktywny tylko przy przytrzymanym klawiszu"
   },
+  "ONBOARD_HOLD_KEY": {
+    "message": "Przytrzymaj klawisz, aby aktywować podgląd"
+  },
+  "ONBOARD_DEACTIVATE_NONE_WARN": {
+    "message": "Podgląd jest obecnie wyłączony, ponieważ aktywacja wymaga klawisza, a żaden nie jest wybrany. Wybierz klawisz powyżej, aby włączyć podgląd."
+  },
   "ONBOARD_IMPORT_HEADING": {
     "message": "Importuj ustawienia z Imagus / Reborn / mod"
   },
