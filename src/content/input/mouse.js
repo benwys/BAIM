@@ -140,7 +140,7 @@
 
         // middle button pressed
         if (e.button === 1 &&
-                (PVI.TBAR.contains(e.target) || // on the toolbar
+                (PVI.TBAR?.contains(e.target) || // on the toolbar
                 PVI.state === 4 && Object.values(runtime.cfg.current.keys).some(k => k === "M1")) // visible and M1 key is assigned
         ) {
             e.preventDefault();
@@ -233,7 +233,7 @@
             return;
         }
 
-        if (PVI.DIV.contains(e.target) || e.target === PVI.ROOT) {
+        if (PVI.DIV?.contains(e.target) || e.target === PVI.ROOT) {
             runtime.dom.pdsp(e, false);
         } else if (e.ctrlKey && !elapsed && !e.shiftKey && !e.altKey && runtime.cfg.current.tls.opzoom && PVI.state < 2) {
             const tags = ['IMG', 'VIDEO', 'SVG', 'CANVAS', 'EMBED', 'OBJECT', 'AREA'];

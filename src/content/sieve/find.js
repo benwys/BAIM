@@ -42,8 +42,18 @@
             BAIM.lib.grants.evaluate(runtime.cfg.elementGrants, url) === "block";
     }
 
+    let sieveBuildCount = 0;
+    BAIM.debug ??= {};
+    Object.defineProperty(BAIM.debug, "sieveBuildCount", { value: () => sieveBuildCount });
+
     function ruleCandidates(url) {
-        return BAIM.lib.sieveIndex.candidates(runtime.cfg.sieveIndex, { url });
+        const cfg = runtime.cfg;
+        if (!cfg.sieveIndex) {
+            PVI.convertSieveRegexes();
+            cfg.sieveIndex = BAIM.lib.sieveIndex.build(cfg.current.sieve);
+            sieveBuildCount++;
+        }
+        return BAIM.lib.sieveIndex.candidates(cfg.sieveIndex, { url });
     }
 
     Object.assign(runtime.find, { checkBG, checkIMG, isUrlIgnored });
@@ -55,6 +65,7 @@
     Object.assign(PVI, {
         find: function (trg, x, y, srcOnly, captureResolve) {
             const { sieve } = runtime.cfg.current;
+            if (PVI.iFrame && !PVI.DIV) PVI.create();
             const resolve = captureResolve || resolveHover;
             var i = 0,
                 n = trg,

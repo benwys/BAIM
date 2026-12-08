@@ -69,9 +69,7 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
     assert(!perms.has('notifications'), 'MV2 manifest drops notifications permission.');
     assert.equal(manifest.host_permissions, undefined, 'MV2 uses permissions, not host_permissions.');
 
-    for (const required of ['<all_urls>', 'storage', 'downloads', 'menus', 'alarms', 'clipboardWrite', 'cookies']) {
-      assert(perms.has(required), `MV2 manifest missing required permission: ${required}`);
-    }
+    assert.deepEqual(perms, new Set(['<all_urls>', 'storage', 'downloads', 'menus', 'clipboardWrite', 'cookies']));
     assert.deepEqual(manifest.optional_permissions, ['history']);
 
     assert.deepEqual(manifest.background, {

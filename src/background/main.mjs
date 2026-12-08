@@ -186,7 +186,7 @@ function onPrefsChange({ changed, after, origin }) {
     const contentKeys = keys.filter(key => key === "ui.theme" || key.startsWith("hz.") || key.startsWith("md.") ||
         ["tls", "keys", "grants", "grantUrls", "sieve"].includes(key));
     if (origin !== "toggle" && (contentKeys.length || replaced)) {
-        const runtimeOnly = contentKeys.every(key => key === "ui.theme" || key.startsWith("md.") ||
+        const runtimeOnly = !replaced && contentKeys.every(key => msg.isLivePreference(key) ||
             origin === "content" && key.startsWith("hz.") && writeRuntimeKeys.has(key.slice(3)));
         reportFailure(broadcast({ cmd: msg.PREFS_CHANGED, changed: contentKeys, runtimeOnly, replaced, sieveRev }));
     }
@@ -387,6 +387,7 @@ function whenReady(handler) {
 
 const sieveAlarm = "alarm-sieve-update";
 const weeklyMinutes = 7 * 24 * 60;
+const alarms = browser.alarms;
 function checkSieve(alarm) {
     if (alarm.name === sieveAlarm) return onSieveAlarm();
 }
@@ -421,9 +422,11 @@ async function initialize() {
         updateMassDownloadMenu(prefs.md.enabled),
         refreshHistoryPermission(),
     ]);
-    const existingSieveAlarm = await browser.alarms.get(sieveAlarm);
-    if (existingSieveAlarm?.periodInMinutes !== weeklyMinutes) {
-        browser.alarms.create(sieveAlarm, { periodInMinutes: weeklyMinutes });
+    if (alarms) {
+        const existingSieveAlarm = await alarms.get(sieveAlarm);
+        if (existingSieveAlarm?.periodInMinutes !== weeklyMinutes) {
+            alarms.create(sieveAlarm, { periodInMinutes: weeklyMinutes });
+        }
     }
 }
 
@@ -467,7 +470,7 @@ browser.tabs.onRemoved.addListener(whenReady(tabId => {
 browser.downloads.onChanged.addListener(whenReady(delta => Promise.all([
     onDownloadChange(delta), mdEngine?.onDownloadChange(delta),
 ])));
-browser.alarms.onAlarm.addListener(whenReady(checkSieve));
+alarms?.onAlarm.addListener(whenReady(checkSieve));
 browser.runtime.onInstalled.addListener(whenReady(async ({ reason }) => {
     if (reason === "update") return onAddonUpdate();
     if (reason === "install") {

@@ -4,6 +4,12 @@
     const baim = root.BAIM && typeof root.BAIM === "object" ? root.BAIM : (root.BAIM = {});
     const lib = baim.lib && typeof baim.lib === "object" ? baim.lib : (baim.lib = {});
 
+    const livePreferences = new Set([
+        "ui.theme", "hz.lockedZoom", "hz.galleryGridSize", "hz.mediaVolume", "hz.videoLoop", "hz.videoRate",
+        "hz.scrollDelay", "hz.zoomStep", "hz.zoomInHover", "hz.fzExitTo", "hz.albumStep", "hz.preloadAlbum",
+        "hz.slideshowSec", "hz.wheelVolume", "hz.toastMs", "hz.reduceMotion", "hz.videoRememberVolume",
+    ]);
+
     const REQUEST = Object.freeze(new Set([
         "hello",
         "rule_code",
@@ -69,6 +75,7 @@
         SIEVE_PREVIEW: "sieve_preview",
         SIEVE_APPLY: "sieve_apply",
         SIEVE_UNDO: "sieve_undo",
+        isLivePreference: key => livePreferences.has(key) || key.startsWith("md."),
         REQUEST,
         NOTIFY,
     });

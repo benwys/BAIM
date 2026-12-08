@@ -136,6 +136,7 @@
             incognito: settings.incognito,
             sieveRev: settings.sieveRev,
         };
+        runtime.cfg.sieveIndex = undefined;
         Object.assign(runtime.cfg.app, settings.app);
         runtime.cfg.elementGrants = BAIM.lib.grants.compile(cfg.grantUrls);
         for (const error of runtime.cfg.elementGrants.errors) console.warn("[BAIM] Ignoring invalid media grant", error);
@@ -143,14 +144,13 @@
         PVI.setState(settings.enabled ? 0 : -1, true);
         PVI.freeze = !cfg.hz.deactivate;
         cfg._freezeTriggerEventKey = cfg.hz.actTrigger.toLowerCase() + "Key";
-        PVI.convertSieveRegexes();
-        runtime.cfg.sieveIndex = BAIM.lib.sieveIndex.build(cfg.sieve);
         runtime.bridge.prefsChanged();
 
         if (!cfg.hz.deactivate && cfg.hz.actTrigger === "0") {
             PVI.initOnMouseMoveEnd();
             return;
         }
+        if (PVI.iFrame) PVI.HLP = doc.createElement("a");
         runtime.geometry.viewportDimensions();
         observeAttributes();
         listen(win, "keydown", PVI.key_action, !PVI.iFrame);
@@ -167,7 +167,7 @@
         if (!PVI.iFrame) listen(win, "resize", PVI.onWinResize);
         if (doc.body) doc.body.IMGS_c = true;
         if (PVI.state >= 0) {
-            PVI.create();
+            if (!PVI.iFrame || cfg.hz.preload === 3) PVI.create();
             if (cfg.hz.preload === 3) PVI.preload();
         }
         PVI.initOnMouseMoveEnd(PVI.state >= 0 && !!PVI.capturedMoveEvent);
@@ -210,7 +210,7 @@
         }
         PVI.resetExtension();
         PVI.ROOT = PVI.BOX = PVI.DIV = PVI.HVR = PVI.CNT = PVI.VID = PVI.VIDEOJS = PVI.IMG = PVI.CAP =
-            PVI.CAP_TIME = PVI.TBAR = PVI.GLR = PVI.MSG = PVI.LDR = PVI.TRG = PVI.interlacer = null;
+            PVI.CAP_TIME = PVI.TBAR = PVI.GLR = PVI.MSG = PVI.LDR = PVI.HLP = PVI.TRG = PVI.interlacer = null;
         PVI.PLAYER = PVI.onVideojsReady = null;
         PVI.videojsLoading = PVI.fullZm = PVI.fireHide = PVI.keyup_freeze_on = false;
         PVI.lastScrollTRG = PVI.nodeToReset = PVI.node = PVI.contextEvent = null;

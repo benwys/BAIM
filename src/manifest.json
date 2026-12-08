@@ -5,6 +5,11 @@
 	"version": "0.2.0",
 	"description": "__MSG_APP_DESCRIPTION__",
 	"default_locale": "en",
+	"homepage_url": "https://github.com/benwys/BAIM",
+	"developer": {
+		"name": "BAIM contributors",
+		"url": "https://github.com/benwys/BAIM"
+	},
 	"browser_specific_settings": {
 		"gecko": {
 			"id": "baim@born-again-imagus",
@@ -21,7 +26,7 @@
 		"128": "common/img/icon.png"
 	},
 	"browser_action": {
-		"default_icon": "common/img/icon-18.png",
+		"default_icon": "common/img/icon-18.svg",
 		"default_title": "__MSG_ACTION_TITLE__"
 	},
 	"permissions": [
@@ -29,7 +34,6 @@
 		"storage",
 		"downloads",
 		"menus",
-		"alarms",
 		"clipboardWrite",
 		"cookies"
 	],

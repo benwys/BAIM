@@ -54,10 +54,6 @@
         PVI.onMessage(message).catch(error => console.error("[BAIM] Content message failed", message?.cmd, error));
     }
 
-    const livePrefs = new Set([
-        "hz.lockedZoom", "hz.galleryGridSize", "hz.mediaVolume", "hz.videoLoop", "hz.videoRate", "ui.theme",
-    ]);
-
     async function applyLivePrefs(changed) {
         const current = runtime.cfg.current;
         if (!current) return;
@@ -105,7 +101,7 @@
                 if (d.replaced) cancelRuntimePrefs();
                 // A stale reply may have already refreshed and rematched the hover.
                 if (d.changed?.includes("sieve") && runtime.cfg.current?.sieveRev >= d.sieveRev) return;
-                if (d.changed?.length && (d.runtimeOnly || d.changed.every(key => livePrefs.has(key) || key.startsWith("md.")))) {
+                if (!d.replaced && d.changed?.length && (d.runtimeOnly || d.changed.every(BAIM.lib.msg.isLivePreference))) {
                     await applyLivePrefs(d.changed);
                     return;
                 }
@@ -122,7 +118,7 @@
                 if (PVI.state === -1) {
                     PVI.setState(0, true);
                     if (runtime.cfg.current?.hz.preload === 3) PVI.preload();
-                    PVI.create();
+                    if (!PVI.iFrame || runtime.cfg.current?.hz.preload === 3) PVI.create();
                 }
 
             } else if (d.cmd === "download") {
