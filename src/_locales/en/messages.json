@@ -1925,5 +1925,70 @@
   },
   "TRANSLATIONS_EXPORT_FAILED": {
     "message": "Could not export missing translation keys."
+  },
+  "SIV_FILTER_GROUP_LABEL": {
+    "message": "Filter sieve rules"
+  },
+  "SIV_FILTER_DISABLED": {
+    "message": "Disabled"
+  },
+  "SIV_FILTER_CUSTOM": {
+    "message": "Custom (_)"
+  },
+  "SIV_FILTER_MODIFIED": {
+    "message": "Modified"
+  },
+  "SIV_FILTER_JS": {
+    "message": "JS"
+  },
+  "SIV_FILTER_CLEAR": {
+    "message": "Clear filters"
+  },
+  "SIV_REORDER_MOVED": {
+    "message": "Moved $NAME$ to position $POS$ of $TOTAL$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "pos": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "SIV_REORDER_HINT": {
+    "message": "Use Alt+Up / Alt+Down on a focused rule header to reorder"
+  },
+  "SIV_VALID_ERR_PREFIX": {
+    "message": "Error"
+  },
+  "SIV_VALID_WARN_PREFIX": {
+    "message": "Warning"
+  },
+  "TOOLBAR_CFG_TITLE": {
+    "message": "Visual toolbar configurator"
+  },
+  "TOOLBAR_CFG_CORNER": {
+    "message": "Toolbar corner"
+  },
+  "TOOLBAR_CORNER_TL": {
+    "message": "Top left"
+  },
+  "TOOLBAR_CORNER_TR": {
+    "message": "Top right"
+  },
+  "TOOLBAR_CORNER_BL": {
+    "message": "Bottom left"
+  },
+  "TOOLBAR_CORNER_BR": {
+    "message": "Bottom right"
+  },
+  "TOOLBAR_CFG_BUTTONS": {
+    "message": "Visible buttons"
+  },
+  "TOOLBAR_CFG_RESET": {
+    "message": "Reset default"
   }
 }

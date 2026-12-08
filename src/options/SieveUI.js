@@ -8,6 +8,9 @@ var sieve_sec,
         lastXY: [],
         cntr: 0,
         sieve: {},
+        sieveBase: null,
+        bundledSieveCache: null,
+        activeFilters: new Set(),
         lastError: "",
         init: function () {
             this.loaded = true;
@@ -42,8 +45,20 @@ var sieve_sec,
             });
             document.addEventListener("keydown", function (e) {
                 if (document.location.hash !== "#sieve") return;
-                if (e.shiftKey || e.altKey) return;
                 let t = e.target;
+                if (
+                    e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey &&
+                    (e.key === "ArrowUp" || e.key === "ArrowDown") &&
+                    t && t.dataset?.action === "rule" && !t.isContentEditable
+                ) {
+                    const row = t.closest("#sieve_container > div");
+                    if (row) {
+                        e.preventDefault();
+                        SieveUI.moveRowByKey(row, e.key === "ArrowUp" ? -1 : 1);
+                    }
+                    return;
+                }
+                if (e.shiftKey || e.altKey) return;
                 if (t.nodeName === "SPAN" && t.isContentEditable && (e.key === "Escape" || e.key === "Enter")) {
                     e.preventDefault();
                     let rname = t.textContent.trim();
@@ -158,6 +173,29 @@ var sieve_sec,
                         t.display = "none" === t.display ? "block" : "none";
                 }
             };
+            $("sieve_filter_chips")?.addEventListener("click", async function (e) {
+                const clearBtn = e.target.closest("#sieve_filter_clear");
+                if (clearBtn) {
+                    SieveUI.activeFilters.clear();
+                    SieveUI.syncFilterChipsUI();
+                    SieveUI.search();
+                    return;
+                }
+                const chip = e.target.closest(".sieve_chip[data-filter]");
+                if (!chip) return;
+                const key = chip.dataset.filter;
+                if (SieveUI.activeFilters.has(key)) {
+                    SieveUI.activeFilters.delete(key);
+                } else {
+                    if (key === "modified" && !SieveUI.sieveBase) {
+                        await SieveUI.resolveSieveBase();
+                    }
+                    SieveUI.activeFilters.add(key);
+                }
+                SieveUI.syncFilterChipsUI();
+                SieveUI.search();
+            });
+            SieveUI.syncFilterChipsUI();
             SieveUI.updateDateDisplay();
             BAIM.options.sieveUpdateUI?.refreshConflictBanner();
             BAIM.options.sieveUpdateUI?.refreshUndoState();
@@ -215,6 +253,17 @@ var sieve_sec,
         },
         destroyEditors: function (rootEl) {
             if (!rootEl) return;
+            if (rootEl._valTimer) {
+                clearTimeout(rootEl._valTimer);
+                rootEl._valTimer = null;
+            }
+            const rowsWithTimers = rootEl.querySelectorAll ? rootEl.querySelectorAll("#sieve_container > div") : [];
+            for (let i = 0; i < rowsWithTimers.length; ++i) {
+                if (rowsWithTimers[i]._valTimer) {
+                    clearTimeout(rowsWithTimers[i]._valTimer);
+                    rowsWithTimers[i]._valTimer = null;
+                }
+            }
             const pres = rootEl.querySelectorAll("pre");
             for (let i = 0; i < pres.length; ++i) {
                 const editor = pres[i].env?.editor;
@@ -396,6 +445,250 @@ var sieve_sec,
             }
             return output;
         },
+        isBundledRef: function (val) {
+            return Boolean(
+                val &&
+                typeof val === "object" &&
+                !Array.isArray(val) &&
+                Object.keys(val).length === 1 &&
+                typeof val.$bundledRef === "string"
+            );
+        },
+        resolveSieveBase: async function () {
+            const rawBase = cfg?.sieveBase;
+            if (
+                rawBase &&
+                typeof rawBase === "object" &&
+                !Array.isArray(rawBase) &&
+                !this.isBundledRef(rawBase) &&
+                Object.keys(rawBase).length > 0
+            ) {
+                this.sieveBase = rawBase;
+                return this.sieveBase;
+            }
+            if (this.bundledSieveCache) {
+                this.sieveBase = this.bundledSieveCache;
+                return this.sieveBase;
+            }
+            try {
+                const resp = await fetch(browser.runtime.getURL("data/sieve.json"));
+                if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+                this.bundledSieveCache = await resp.json();
+                this.sieveBase = this.bundledSieveCache;
+            } catch (err) {
+                console.error("[BAIM options] Failed to load bundled sieve baseline:", err);
+                this.sieveBase = {};
+            }
+            return this.sieveBase;
+        },
+        readRowRule: function (row) {
+            if (!row) return {};
+            const params = row.querySelectorAll("[data-name]");
+            if (!params.length) {
+                const existing = (SieveUI.sieve && SieveUI.sieve[row.rule]) || (cfg?.sieve && cfg.sieve[row.rule]);
+                if (existing && typeof existing === "object") {
+                    const copy = Object.assign({}, existing);
+                    if (row.classList.contains("disabled")) copy.off = 1;
+                    else delete copy.off;
+                    return copy;
+                }
+                return row.classList.contains("disabled") ? { off: 1 } : {};
+            }
+            const rule = {};
+            if (row.classList.contains("disabled")) rule.off = 1;
+            for (let j = 0; j < params.length; ++j) {
+                const fieldName = params[j].dataset.name;
+                switch (fieldName) {
+                    case "useimg":
+                        if (params[j].checked) rule.useimg = 1;
+                        break;
+                    case "note": {
+                        const val = (params[j].value || "").trim().replace(/\r\n?/g, "\n");
+                        if (val) rule.note = val;
+                        break;
+                    }
+                    case "link":
+                    case "url":
+                    case "res":
+                    case "img":
+                    case "to": {
+                        const val = params[j].env?.editor?.getValue();
+                        if (typeof val === "string" && val !== "") {
+                            rule[fieldName] = val.replace(/\r\n?/g, "\n");
+                        }
+                        break;
+                    }
+                    case "link_ci":
+                    case "img_ci":
+                    case "link_dc":
+                    case "img_dc":
+                    case "link_loop":
+                    case "img_loop": {
+                        const [side, flag] = fieldName.split("_");
+                        const bit = side === "img" ? 2 : 1;
+                        if (params[j].checked) {
+                            rule[flag] = (rule[flag] || 0) | bit;
+                        }
+                        break;
+                    }
+                }
+            }
+            return rule;
+        },
+        ruleEqualsBase: function (liveRule, baseRule) {
+            if (!liveRule || !baseRule) return false;
+            const strFields = ["link", "img", "url", "res", "to", "note"];
+            for (let i = 0; i < strFields.length; i++) {
+                const k = strFields[i];
+                const a = typeof liveRule[k] === "string" ? liveRule[k].replace(/\r\n?/g, "\n") : "";
+                const b = typeof baseRule[k] === "string" ? baseRule[k].replace(/\r\n?/g, "\n") : "";
+                if (k === "note" ? a.trim() !== b.trim() : a !== b) return false;
+            }
+            const bitFields = ["ci", "dc", "loop"];
+            for (let i = 0; i < bitFields.length; i++) {
+                const k = bitFields[i];
+                if ((Number(liveRule[k]) || 0) !== (Number(baseRule[k]) || 0)) return false;
+            }
+            if (Boolean(liveRule.useimg) !== Boolean(baseRule.useimg)) return false;
+            if (Boolean(liveRule.off) !== Boolean(baseRule.off)) return false;
+            return true;
+        },
+        isRuleModified: function (name, liveRule) {
+            if (!name || !this.sieveBase) return false;
+            if (liveRule && liveRule.link === "^sieve_date$") return false;
+            if (Object.prototype.hasOwnProperty.call(this.sieveBase, name)) {
+                return !this.ruleEqualsBase(liveRule, this.sieveBase[name]);
+            }
+            return !name.startsWith("_");
+        },
+        isRuleJs: function (liveRule) {
+            if (!liveRule || typeof liveRule !== "object") return false;
+            return (
+                (typeof liveRule.url === "string" && liveRule.url.startsWith(":")) ||
+                (typeof liveRule.res === "string" && liveRule.res.startsWith(":")) ||
+                (typeof liveRule.to === "string" && liveRule.to.startsWith(":"))
+            );
+        },
+        matchesFilterChips: function (row, name) {
+            if (!this.activeFilters.size) return true;
+            if (this.activeFilters.has("disabled") && !row.classList.contains("disabled")) {
+                return false;
+            }
+            if (this.activeFilters.has("custom") && !name.startsWith("_")) {
+                return false;
+            }
+            if (this.activeFilters.has("js") || this.activeFilters.has("modified")) {
+                const liveRule = this.readRowRule(row);
+                if (this.activeFilters.has("js") && !this.isRuleJs(liveRule)) {
+                    return false;
+                }
+                if (this.activeFilters.has("modified") && !this.isRuleModified(name, liveRule)) {
+                    return false;
+                }
+            }
+            return true;
+        },
+        syncFilterChipsUI: function () {
+            const bar = $("sieve_filter_chips");
+            if (!bar) return;
+            for (const chip of bar.querySelectorAll(".sieve_chip[data-filter]")) {
+                const active = this.activeFilters.has(chip.dataset.filter);
+                chip.classList.toggle("active", active);
+                chip.setAttribute("aria-pressed", active ? "true" : "false");
+            }
+            const clearBtn = $("sieve_filter_clear");
+            if (clearBtn) clearBtn.hidden = this.activeFilters.size === 0;
+        },
+        validateRow: function (row) {
+            if (!row || !row.isConnected) return { ok: true, errors: [], warnings: [] };
+            const valEl = row.querySelector(".sieve_inline_validation");
+            if (!valEl) return { ok: true, errors: [], warnings: [] };
+            const validator = BAIM.lib?.sieveValidate;
+            if (!validator || typeof validator.validate !== "function") {
+                valEl.textContent = "";
+                valEl.hidden = true;
+                return { ok: true, errors: [], warnings: [] };
+            }
+
+            const hdr = row.querySelector(':scope > [data-action="rule"]');
+            const rawName = (hdr ? hdr.textContent.trim() : row.rule) || "_draft";
+            const liveRule = this.readRowRule(row);
+            const result = validator.validate(
+                { [rawName]: liveRule },
+                { parse: globalThis.acorn || undefined }
+            );
+
+            const badFields = new Set();
+            for (const err of result.errors || []) {
+                if (err.field) badFields.add(err.field);
+            }
+            for (const fieldEl of row.querySelectorAll("[data-name]")) {
+                fieldEl.classList.toggle("sieve_field_error", badFields.has(fieldEl.dataset.name));
+            }
+
+            valEl.textContent = "";
+            const errPrefix = _("SIV_VALID_ERR_PREFIX");
+            const warnPrefix = _("SIV_VALID_WARN_PREFIX");
+            let count = 0;
+
+            for (const err of result.errors || []) {
+                const item = document.createElement("div");
+                item.className = "sieve_val_item sieve_val_error";
+                item.textContent = err.field
+                    ? `${errPrefix} (${err.field}): ${err.message}`
+                    : `${errPrefix}: ${err.message}`;
+                valEl.appendChild(item);
+                count++;
+            }
+            for (const warn of result.warnings || []) {
+                const item = document.createElement("div");
+                item.className = "sieve_val_item sieve_val_warn";
+                item.textContent = warn.field
+                    ? `${warnPrefix} (${warn.field}): ${warn.message}`
+                    : `${warnPrefix}: ${warn.message}`;
+                valEl.appendChild(item);
+                count++;
+            }
+            valEl.hidden = count === 0;
+            return result;
+        },
+        scheduleValidateRow: function (row) {
+            if (!row) return;
+            if (row._valTimer) clearTimeout(row._valTimer);
+            row._valTimer = setTimeout(() => {
+                row._valTimer = null;
+                this.validateRow(row);
+            }, 100);
+        },
+        moveRowByKey: function (row, direction) {
+            if (!row || !sieve_container || !sieve_container.contains(row)) return false;
+            let target = direction < 0 ? row.previousElementSibling : row.nextElementSibling;
+            while (target && target.classList.contains("hidden")) {
+                target = direction < 0 ? target.previousElementSibling : target.nextElementSibling;
+            }
+            if (!target) return false;
+            if (direction < 0) {
+                sieve_container.insertBefore(row, target);
+            } else {
+                sieve_container.insertBefore(row, target.nextElementSibling);
+            }
+            const hdr = row.querySelector(':scope > [data-action="rule"]');
+            if (hdr) {
+                hdr.focus();
+                hdr.scrollIntoView?.({ block: "nearest" });
+            }
+            if (typeof markDirty === "function") markDirty("sieve");
+            else $("save_button").classList.add("alert");
+
+            const statusEl = $("sieve_reorder_status");
+            if (statusEl) {
+                const visible = Array.from(sieve_container.querySelectorAll(":scope > div:not(.hidden)"));
+                const pos = visible.indexOf(row) + 1;
+                const name = (hdr ? hdr.textContent.trim() : row.rule) || _("SIV_RULE_UNNAMED");
+                statusEl.textContent = _("SIV_REORDER_MOVED", [name, String(pos), String(visible.length)]);
+            }
+            return true;
+        },
         getSnapshot: function () {
             const output = {};
             if (!sieve_sec) return Object.assign({}, SieveUI.sieve || cfg?.sieve || {});
@@ -405,59 +698,7 @@ var sieve_sec,
                 const header = row.querySelector(":scope > [data-action='rule']");
                 const optName = header ? header.textContent.trim().replace(/\s+/g, " ") : "";
                 if (!optName) continue;
-
-                const params = row.querySelectorAll("[data-name]");
-                if (!params.length) {
-                    const existing = SieveUI.sieve && SieveUI.sieve[row.rule];
-                    if (existing && typeof existing === "object") {
-                        const copy = Object.assign({}, existing);
-                        if (row.classList.contains("disabled")) copy.off = 1;
-                        else delete copy.off;
-                        output[optName] = copy;
-                    }
-                    continue;
-                }
-
-                const rule = {};
-                if (row.classList.contains("disabled")) rule.off = 1;
-                for (let j = 0; j < params.length; ++j) {
-                    const fieldName = params[j].dataset.name;
-                    switch (fieldName) {
-                        case "useimg":
-                            if (params[j].checked) rule.useimg = 1;
-                            break;
-                        case "note": {
-                            const val = (params[j].value || "").trim().replace(/\r\n?/g, "\n");
-                            if (val) rule.note = val;
-                            break;
-                        }
-                        case "link":
-                        case "url":
-                        case "res":
-                        case "img":
-                        case "to": {
-                            const val = params[j].env?.editor?.getValue();
-                            if (typeof val === "string" && val !== "") {
-                                rule[fieldName] = val.replace(/\r\n?/g, "\n");
-                            }
-                            break;
-                        }
-                        case "link_ci":
-                        case "img_ci":
-                        case "link_dc":
-                        case "img_dc":
-                        case "link_loop":
-                        case "img_loop": {
-                            const [side, flag] = fieldName.split("_");
-                            const bit = side === "img" ? 2 : 1;
-                            if (params[j].checked) {
-                                rule[flag] = (rule[flag] || 0) | bit;
-                            }
-                            break;
-                        }
-                    }
-                }
-                output[optName] = rule;
+                output[optName] = this.readRowRule(row);
             }
             return output;
         },
@@ -469,7 +710,8 @@ var sieve_sec,
             if (countTotal) {
                 this.info_container.style.display = "none";
             } else {
-                this.info_container.textContent = _(msg || (this.search_f.value.trim() ? "NOMATCH" : "EMPTY"));
+                const isFiltered = Boolean(this.search_f.value.trim() || this.activeFilters.size > 0);
+                this.info_container.textContent = _(msg || (isFiltered ? "NOMATCH" : "EMPTY"));
                 this.info_container.style.display = "block";
             }
             this.updateDateDisplay();
@@ -495,6 +737,7 @@ var sieve_sec,
             ]);
 
             buildNodes(vals, [
+                { tag: "div", attrs: { class: "sieve_inline_validation", role: "alert", "aria-live": "polite", hidden: "" } },
                 {
                     tag: "div",
                     attrs: { class: "rule_line" },
@@ -651,22 +894,30 @@ var sieve_sec,
                     };
                     const syncModeAndDirty = function () {
                         onValueChange({ target: textArea });
+                        SieveUI.scheduleValidateRow(container);
                         if (!modeSyncQueued) {
                             modeSyncQueued = true;
                             queueMicrotask(applyMode);
                         }
                     };
                     editor.session.on("change", syncModeAndDirty);
-                    editor.on("blur", syncModeAndDirty);
+                    editor.on("blur", function () {
+                        syncModeAndDirty();
+                        SieveUI.validateRow(container);
+                    });
 
                 } else if (el.dataset.name) {
                     if (el.type === "checkbox") {
                         el.defChecked = el.checked = !!sd[el.dataset.name];
+                        el.addEventListener("change", () => SieveUI.validateRow(container));
                     } else {
                         el.defValue = el.value = sd[el.dataset.name] || "";
+                        el.addEventListener("input", () => SieveUI.scheduleValidateRow(container));
+                        el.addEventListener("blur", () => SieveUI.validateRow(container));
                     }
                 }
             }
+            this.validateRow(container);
         },
         setRowOpened: function (row, open) {
             if (!row) return false;
@@ -871,6 +1122,11 @@ var sieve_sec,
             }
             if (typeof markDirty === "function") markDirty("sieve");
             else $("save_button").classList.add("alert");
+            if (this.activeFilters.has("disabled") || this.activeFilters.has("modified")) {
+                this.search();
+            } else {
+                this.countRules();
+            }
         },
         remove: function (rules) {
             var list = rules || sieve_container.querySelectorAll("div.selected");
@@ -974,10 +1230,16 @@ var sieve_sec,
                                 what.test(`${name} ${rule.note}`.replace(/\n/g, " ")) :
                                 what.test(name);
                         if (invert) matched = !matched;
+                        if (matched && !SieveUI.matchesFilterChips(list[i], name)) {
+                            matched = false;
+                        }
                         list[i].classList[matched ? "remove" : "add"]("hidden");
+                    } else if (SieveUI.activeFilters.size > 0) {
+                        const matchedChip = SieveUI.matchesFilterChips(list[i], "");
+                        list[i].classList[matchedChip ? "remove" : "add"]("hidden");
                     }
                 }
-                if (/^\d+$/.test(str)) {
+                if (/^\d+$/.test(str) && SieveUI.activeFilters.size === 0) {
                     sieve_container.querySelectorAll(":scope > div:not(.disabled)")?.[parseInt(str, 10)]?.classList.remove("hidden");
                 }
                 SieveUI.countRules();

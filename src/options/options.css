@@ -1994,6 +1994,169 @@ details.advanced_no_ui > pre {
     overflow-x: auto;
 }
 
+/* N17: visual toolbar configurator */
+.toolbar_cfg_prow {
+    padding-top: 4px;
+}
+.toolbar_configurator {
+    width: 100%;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--surface-elevated);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.tb_cfg_header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.tb_cfg_title {
+    font-weight: 600;
+    font-size: 13px;
+}
+.tb_cfg_group {
+    margin: 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    min-width: 0;
+}
+.tb_cfg_group > legend {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-muted);
+    padding: 0 4px;
+}
+.tb_corner_grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+}
+.tb_corner_opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 8px;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    cursor: pointer;
+    font-size: 12.5px;
+    background: var(--surface);
+    color: var(--text);
+}
+.tb_corner_opt:has(input:checked) {
+    border-color: var(--link);
+    font-weight: 600;
+}
+.tb_btn_grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+    gap: 6px 10px;
+}
+.tb_btn_item {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.tb_btn_label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    cursor: pointer;
+    font-size: 12.5px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.tb_btn_sym {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 3px;
+    background: var(--surface);
+    color: var(--text);
+    font: 600 12px/1 monospace;
+    flex-shrink: 0;
+}
+
+/* N27: Sieve filter chips & inline validation */
+.sieve_filter_chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin: 8px 0;
+}
+.sieve_chip {
+    padding: 4px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+}
+.sieve_chip:hover {
+    border-color: var(--link);
+}
+.sieve_chip.active {
+    background: var(--link);
+    border-color: var(--link);
+    color: #ffffff;
+    font-weight: 600;
+}
+:root[data-theme="dark"] .sieve_chip.active {
+    background: #38bdf8;
+    border-color: #38bdf8;
+    color: #091124;
+}
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .sieve_chip.active {
+        background: #38bdf8;
+        border-color: #38bdf8;
+        color: #091124;
+    }
+}
+.sieve_reorder_hint {
+    margin-inline-start: auto;
+    font-size: 11.5px;
+    color: var(--text-muted);
+}
+.sieve_inline_validation {
+    margin: 6px 0 8px;
+    padding: 8px 10px;
+    border-radius: 4px;
+    border: 1px solid var(--error-border);
+    background: var(--error-bg);
+    font-size: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+.sieve_inline_validation[hidden] {
+    display: none;
+}
+.sieve_val_error {
+    color: var(--error-text);
+    font-weight: 600;
+}
+.sieve_val_warn {
+    color: var(--alert-color);
+}
+.sieve_field_error {
+    outline: 2px solid var(--error-border) !important;
+    outline-offset: 1px;
+}
+
 @media (max-width: 1020px) {
     body {
         width: 100%;
@@ -2190,6 +2353,14 @@ details.advanced_no_ui > pre {
     #locales_table td {
         word-break: break-word;
     }
+    .tb_corner_grid,
+    .tb_btn_grid {
+        grid-template-columns: 1fr;
+    }
+    .sieve_reorder_hint {
+        margin-inline-start: 0;
+        flex-basis: 100%;
+    }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2213,6 +2384,10 @@ details.advanced_no_ui > pre {
     .menu_dropdown,
     .sieve_tester,
     .shortcuts_toolbar,
+    .toolbar_configurator,
+    .tb_cfg_group,
+    .tb_corner_opt,
+    .sieve_inline_validation,
     .options_search_empty {
         border: 1px solid CanvasText;
         box-shadow: none;
@@ -2224,6 +2399,7 @@ details.advanced_no_ui > pre {
     textarea,
     .file_button,
     .shortcut_btn,
+    .sieve_chip,
     .inline_btn {
         border: 1px solid ButtonText;
         background-image: none;
@@ -2244,6 +2420,8 @@ details.advanced_no_ui > pre {
         forced-color-adjust: none;
     }
     button.alert,
+    .sieve_chip.active,
+    .sieve_field_error,
     .grants.grant-invalid,
     .shortcut-conflict,
     .shortcut-reserved,

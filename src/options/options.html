@@ -13,11 +13,14 @@
 	<script src="../shared/shortcuts.js"></script>
 	<script src="../shared/settings-schema.js"></script>
 	<script src="../shared/messages.js"></script>
+	<script src="../lib/acorn.min.js"></script>
+	<script src="../shared/sieve-validate.js"></script>
 	<script src="../shared/sieve-test.js"></script>
 	<script src="../common/app.js"></script>
 	<script src="./theme.js"></script>
 	<script src="./settings-io.js"></script>
 	<script src="./shortcuts-ui.js"></script>
+	<script src="./toolbar-ui.js"></script>
 	<script src="./sieve-update-ui.js"></script>
 	<script src="./sieve-test-ui.js"></script>
 	<script src="./mass-download.js"></script>
@@ -507,6 +510,10 @@
 				</span>
 			</div>
 
+			<div class="prow wrap toolbar_cfg_prow">
+				<div id="toolbar_configurator" class="toolbar_configurator"></div>
+			</div>
+
 			<h3 data-lng="HZ_APPEARANCE"></h3>
 
 			<div class="prow">
@@ -912,6 +919,16 @@
 					<button type="button" data-action="show-details" data-lng="DETAILS" data-lngattr="title,aria-label">&equiv;</button>
 				</div>
 			</div>
+
+			<div id="sieve_filter_chips" class="sieve_filter_chips" role="group" data-lng="SIV_FILTER_GROUP_LABEL" data-lngattr="aria-label">
+				<button type="button" class="sieve_chip" data-filter="disabled" aria-pressed="false" data-lng="SIV_FILTER_DISABLED"></button>
+				<button type="button" class="sieve_chip" data-filter="custom" aria-pressed="false" data-lng="SIV_FILTER_CUSTOM"></button>
+				<button type="button" class="sieve_chip" data-filter="modified" aria-pressed="false" data-lng="SIV_FILTER_MODIFIED"></button>
+				<button type="button" class="sieve_chip" data-filter="js" aria-pressed="false" data-lng="SIV_FILTER_JS"></button>
+				<button type="button" id="sieve_filter_clear" class="inline_btn sieve_filter_clear" data-lng="SIV_FILTER_CLEAR" hidden></button>
+				<span class="sieve_reorder_hint" data-lng="SIV_REORDER_HINT"></span>
+			</div>
+			<div id="sieve_reorder_status" class="sr_only" role="status" aria-live="polite"></div>
 
 			<div id="sieve_conflict_banner" class="warning inline_banner sieve_conflict_banner" role="alert" style="display: none;">
 				<span id="sieve_conflict_text"></span>

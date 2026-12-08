@@ -33,7 +33,7 @@ function applyDocumentLocale() {
 applyDocumentLocale();
 
 const MSG = BAIM.lib.msg;
-const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdate", "sieveMeta", "sieveBackup", "saveRules", "ui", "md"];
+const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveBase", "sieveUpdate", "sieveMeta", "sieveBackup", "saveRules", "ui", "md"];
 
 (function () {
     const baim = globalThis.BAIM && typeof globalThis.BAIM === "object" ? globalThis.BAIM : (globalThis.BAIM = {});
@@ -589,6 +589,7 @@ var load = function () {
     validateGrantsField($("grantUrls_rules"));
     BAIM.options.shortcutsUI?.refreshConflicts();
     BAIM.options.shortcutsUI?.syncActionButtons();
+    BAIM.options.toolbarUI?.syncFromInput();
     BAIM.options.sieveUpdateUI?.refreshConflictBanner();
     BAIM.options.sieveUpdateUI?.refreshUndoState();
     BAIM.options.massDownload?.updateEnabledState();
@@ -699,7 +700,8 @@ function isTrackedFormField(el) {
         el.id === "options_search" ||
         el.id === "sieve_test_url" ||
         el.id === "sieve_test_include_disabled" ||
-        el.id === "locale_export_select"
+        el.id === "locale_export_select" ||
+        el.closest?.("#toolbar_configurator")
     ) return false;
     return Boolean(el.id || el.name || el.dataset?.id);
 }
@@ -990,7 +992,12 @@ var save = async function () {
     updateFzExtraKeys();
     BAIM.options.shortcutsUI?.refreshConflicts();
     BAIM.options.shortcutsUI?.syncActionButtons();
+    BAIM.options.toolbarUI?.syncFromInput();
     BAIM.options.massDownload?.updateEnabledState();
+    if (typeof SieveUI !== "undefined" && SieveUI.loaded && typeof SieveUI.resolveSieveBase === "function") {
+        await SieveUI.resolveSieveBase();
+        if (SieveUI.activeFilters?.size) SieveUI.search();
+    }
     updateSavedValues();
     return true;
 };
@@ -1311,8 +1318,9 @@ window.onhashchange = function () {
     section = $(hash + "_sec") || $("settings_sec");
     if (!section.lng_loaded)
         if (hash === "sieve") {
-            readPrefs(["sieve", "sieveUpdate", "sieveMeta", "sieveBackup"])
-            .then(() => {
+            readPrefs(["sieve", "sieveBase", "sieveUpdate", "sieveMeta", "sieveBackup"])
+            .then(async () => {
+                await SieveUI.resolveSieveBase?.();
                 SieveUI.load();
                 $("sieve_search").focus();
             })
@@ -1451,6 +1459,7 @@ window.addEventListener(
         });
         BAIM.options.settingsIO.init();
         BAIM.options.shortcutsUI.init();
+        BAIM.options.toolbarUI?.init();
         BAIM.options.sieveUpdateUI.init();
         BAIM.options.sieveTestUI?.init();
 
@@ -1683,13 +1692,13 @@ window.addEventListener(
             const hasUi = message.changed.includes("ui") || message.changed.includes("ui.theme");
             const hasTls = message.changed.includes("tls");
             const hasMd = message.changed.includes("md") || message.changed.some(k => k.startsWith("md."));
-            const hasSieveState = message.changed.some(k => ["sieveUpdate", "sieveMeta", "sieveBackup"].includes(k));
+            const hasSieveState = message.changed.some(k => ["sieveBase", "sieveUpdate", "sieveMeta", "sieveBackup"].includes(k));
             if (hasUi || hasTls || hasMd || hasSieveState) {
                 const keys = [];
                 if (hasUi) keys.push("ui");
                 if (hasTls) keys.push("tls");
                 if (hasMd) keys.push("md");
-                if (hasSieveState) keys.push("sieveUpdate", "sieveMeta", "sieveBackup");
+                if (hasSieveState) keys.push("sieveBase", "sieveUpdate", "sieveMeta", "sieveBackup");
                 readPrefs(keys).then(() => {
                     if (hasUi) {
                         BAIM.options.theme.apply(cfg.ui?.theme);
@@ -1713,8 +1722,17 @@ window.addEventListener(
                     if (hasSieveState) {
                         BAIM.options.sieveUpdateUI?.refreshConflictBanner();
                         BAIM.options.sieveUpdateUI?.refreshUndoState();
-                        if (typeof SieveUI !== "undefined" && typeof SieveUI.updateDateDisplay === "function") {
-                            SieveUI.updateDateDisplay();
+                        if (typeof SieveUI !== "undefined") {
+                            if (typeof SieveUI.resolveSieveBase === "function") {
+                                SieveUI.resolveSieveBase().then(() => {
+                                    if (SieveUI.loaded && SieveUI.activeFilters?.has("modified")) {
+                                        SieveUI.search();
+                                    }
+                                });
+                            }
+                            if (typeof SieveUI.updateDateDisplay === "function") {
+                                SieveUI.updateDateDisplay();
+                            }
                         }
                     }
                 }).catch(err => console.error("[BAIM options] Failed to refresh changed prefs:", err));

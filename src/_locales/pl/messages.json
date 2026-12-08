@@ -1925,5 +1925,70 @@
   },
   "TRANSLATIONS_EXPORT_FAILED": {
     "message": "Nie udało się wyeksportować brakujących kluczy tłumaczeń."
+  },
+  "SIV_FILTER_GROUP_LABEL": {
+    "message": "Filtruj reguły"
+  },
+  "SIV_FILTER_DISABLED": {
+    "message": "Wyłączone"
+  },
+  "SIV_FILTER_CUSTOM": {
+    "message": "Własne (_)"
+  },
+  "SIV_FILTER_MODIFIED": {
+    "message": "Zmodyfikowane"
+  },
+  "SIV_FILTER_JS": {
+    "message": "JS"
+  },
+  "SIV_FILTER_CLEAR": {
+    "message": "Wyczyść filtry"
+  },
+  "SIV_REORDER_MOVED": {
+    "message": "Przeniesiono $NAME$ na pozycję $POS$ z $TOTAL$.",
+    "placeholders": {
+      "name": {
+        "content": "$1"
+      },
+      "pos": {
+        "content": "$2"
+      },
+      "total": {
+        "content": "$3"
+      }
+    }
+  },
+  "SIV_REORDER_HINT": {
+    "message": "Użyj Alt+Góra / Alt+Dół na nagłówku reguły, aby zmienić kolejność"
+  },
+  "SIV_VALID_ERR_PREFIX": {
+    "message": "Błąd"
+  },
+  "SIV_VALID_WARN_PREFIX": {
+    "message": "Ostrzeżenie"
+  },
+  "TOOLBAR_CFG_TITLE": {
+    "message": "Wizualny konfigurator paska narzędzi"
+  },
+  "TOOLBAR_CFG_CORNER": {
+    "message": "Narożnik paska narzędzi"
+  },
+  "TOOLBAR_CORNER_TL": {
+    "message": "Lewy górny"
+  },
+  "TOOLBAR_CORNER_TR": {
+    "message": "Prawy górny"
+  },
+  "TOOLBAR_CORNER_BL": {
+    "message": "Lewy dolny"
+  },
+  "TOOLBAR_CORNER_BR": {
+    "message": "Prawy dolny"
+  },
+  "TOOLBAR_CFG_BUTTONS": {
+    "message": "Widoczne przyciski"
+  },
+  "TOOLBAR_CFG_RESET": {
+    "message": "Przywróć domyślne"
   }
 }
