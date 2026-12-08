@@ -128,6 +128,9 @@
             } else if (d.cmd === "download_state") {
                 PVI.showMsg(runtime.i18n._(d.state === "complete" ? "DOWNLOAD_DONE" : "DOWNLOAD_FAILED"));
 
+            } else if (d.cmd === "open_failed") {
+                PVI.showMsg(runtime.i18n._("OPEN_FAILED"));
+
             } else if (d.cmd === "from_frame") {
                 PVI.onIframeMessage?.(d);
 

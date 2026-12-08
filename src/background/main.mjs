@@ -234,7 +234,8 @@ async function getAsset(name) {
 }
 
 async function historyAdd(message, sender) {
-    if (sender.tab?.incognito || !historyAllowed) return { error: "no_permission" };
+    if (sender.tab?.incognito) return { error: "incognito" };
+    if (!historyAllowed) return { error: "no_permission" };
     const details = { url: message.url };
     if (message.toggle && (await browser.history.getVisits(details)).length) {
         await browser.history.deleteUrl(details);
@@ -260,16 +261,27 @@ async function ignoreUrl(rule) {
 async function openUrl(message, sender) {
     const urls = message.urls ?? (Array.isArray(message.url) ? message.url : [message.url]);
     const active = message.active ?? !message.nf;
+    const { tab, frameId = 0 } = sender;
+    const store = tab?.cookieStoreId ? { cookieStoreId: tab.cookieStoreId } : {};
     for (const url of urls) {
         if (typeof url !== "string" || !url) continue;
-        if (message.inWindow) {
-            const { top, left, width, height } = message;
-            await browser.windows.create({ type: "popup", url, top, left, width, height })
-                .catch(() => browser.windows.create({ type: "popup", url }));
-        } else {
-            const tab = sender.tab;
-            await browser.tabs.create({ url, active, openerTabId: tab?.id, index: tab && tab.index + 1 })
-                .catch(error => tab ? browser.tabs.create({ url, active }) : Promise.reject(error));
+        try {
+            if (message.inWindow) {
+                const { top, left, width, height } = message;
+                const options = { type: "popup", url, incognito: Boolean(tab?.incognito), ...store };
+                await browser.windows.create({ ...options, top, left, width, height })
+                    .catch(() => browser.windows.create(options));
+            } else if (tab) {
+                const options = { url, active, windowId: tab.windowId, ...store };
+                await browser.tabs.create({ ...options, openerTabId: tab.id, index: tab.index + 1 })
+                    .catch(() => browser.tabs.create(options));
+            } else {
+                await browser.tabs.create({ url, active });
+            }
+        } catch (error) {
+            console.warn("[BAIM] Could not open media", error);
+            if (tab) await sendTabMessage(tab.id, { cmd: msg.OPEN_FAILED }, { frameId });
+            return;
         }
     }
 }
