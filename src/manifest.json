@@ -71,6 +71,7 @@
 			"content/popup/zoom.js",
 			"content/popup/gallery.js",
 			"content/popup/toast.js",
+			"content/media/video-frame.js",
 			"content/media/video.js",
 			"content/actions/download.js",
 			"content/actions/open.js",

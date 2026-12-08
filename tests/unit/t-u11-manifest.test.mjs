@@ -29,7 +29,7 @@ const EXPECTED_CONTENT_GROUPS = [
   { ordered: false, files: ['content/util/dom.js', 'content/util/geometry.js', 'content/util/clipboard.js'] },
   { ordered: true, files: ['content/sieve/compat.js', 'content/sieve/runtime.js', 'content/sieve/find.js', 'content/sieve/resolve.js'] },
   { ordered: true, files: ['content/popup/create.js', 'content/popup/show.js', 'content/popup/caption.js', 'content/popup/toolbar.js', 'content/popup/zoom.js', 'content/popup/gallery.js', 'content/popup/toast.js'] },
-  { ordered: true, files: ['content/media/video.js'] },
+  { ordered: true, files: ['content/media/video-frame.js', 'content/media/video.js'] },
   { ordered: false, files: ['content/actions/download.js', 'content/actions/open.js', 'content/actions/history.js'] },
   { ordered: false, files: ['content/input/mouse.js', 'content/input/keyboard.js', 'content/input/wheel.js'] },
   { ordered: true, files: ['content/frames.js', 'content/preload.js', 'content/bridge.js', 'content/main.js'] },
