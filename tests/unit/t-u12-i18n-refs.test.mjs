@@ -108,4 +108,41 @@ describe('T-U12: every i18n key referenced in src/** exists in en and pl (SPEC Â
 
     assert.deepEqual(missing, [], `Missing i18n keys:\n${missing.join('\n')}`);
   });
+
+  test('B13: options/mass-download-progress.html has no hard-coded English aria-labels and all labels exist in en and pl', {
+    todo: 'B13: awaiting V2-W1-C/D localization of mass-download-progress.html aria-labels',
+  }, () => {
+    const htmlPath = join(SRC_DIR, 'options/mass-download-progress.html');
+    const html = readFileSync(htmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+    const en = JSON.parse(readFileSync(join(SRC_DIR, '_locales/en/messages.json'), 'utf8'));
+    const pl = JSON.parse(readFileSync(join(SRC_DIR, '_locales/pl/messages.json'), 'utf8'));
+
+    const unlocalized = [];
+    const missingKeys = [];
+    for (const m of html.matchAll(/<([a-zA-Z0-9-]+)\b([^>]*\baria-label="([^"]*)"[^>]*)>/g)) {
+      const [, tag, attrs, labelVal] = m;
+      const msgMatch = /^__MSG_([A-Za-z0-9_]+)__$/.exec(labelVal);
+      if (msgMatch) {
+        const key = msgMatch[1];
+        if (!en[key]?.message) missingKeys.push(`${key} (missing in en)`);
+        if (!pl[key]?.message) missingKeys.push(`${key} (missing in pl)`);
+        continue;
+      }
+      const lngMatch = /\bdata-lng="([A-Za-z0-9_]+)"/.exec(attrs);
+      const attrMatch = /\bdata-lngattr="([^"]+)"/.exec(attrs);
+      const targetsAria = Boolean(attrMatch && attrMatch[1].split(/[\s,]+/).includes('aria-label'));
+      if (lngMatch && targetsAria) {
+        const key = lngMatch[1];
+        if (!en[key]?.message) missingKeys.push(`${key} (missing in en)`);
+        if (!pl[key]?.message) missingKeys.push(`${key} (missing in pl)`);
+        continue;
+      }
+      unlocalized.push(`<${tag} aria-label="${labelVal}">`);
+    }
+
+    assert.deepEqual(unlocalized, [],
+      `B13: Hard-coded aria-label(s) in options/mass-download-progress.html:\n${unlocalized.join('\n')}`);
+    assert.deepEqual(missingKeys, [],
+      `B13: Missing en/pl locale key(s) for mass-download-progress.html:\n${missingKeys.join('\n')}`);
+  });
 });

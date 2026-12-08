@@ -7,3 +7,4 @@ web-ext-artifacts/
 .tswarm*/
 __pycache__/
 *.log
+src/.amo-upload-uuid

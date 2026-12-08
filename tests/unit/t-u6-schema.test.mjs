@@ -111,7 +111,8 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(d.hz.slideshowSec, 4);
     assert.equal(d.hz.preloadAlbum, 1);
     assert.equal(d.hz.saveFilename, '{name}.{ext}');
-    assert.equal(d.hz.toolbarButtons, 'XSOCTIG#RP');
+    assert(typeof d.hz.toolbarButtons === 'string' && d.hz.toolbarButtons.length >= 10,
+      `Expected canonical non-empty hz.toolbarButtons default, got ${JSON.stringify(d.hz.toolbarButtons)}`);
     // F18: hz.history defaults to false because history is an optional permission.
     assert.equal(d.hz.history, false);
 
@@ -179,8 +180,8 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
     assert.equal(out.hz.minPopupDistance, 0);
     assert.equal(out.tls.autoUpdateSieve, false);
     assert.equal(out.tls.sieveRepository, '');
-    // D19: older toolbarButtons normalized.
-    assert.equal(out.hz.toolbarButtons, 'XSOCTIG#RP');
+    // D19 / B8: older toolbarButtons normalized to canonical schema default.
+    assert.equal(out.hz.toolbarButtons, schema.defaults().hz.toolbarButtons);
     // Settings with no UI preserved.
     assert.equal(out.hz.thumbAsBG, true);
     // Moved/translated/dropped keys.
@@ -337,5 +338,68 @@ describe('T-U6: shared/settings-schema (SPEC §3, §5, D02, D19, D20)', () => {
           `migrate(defaults.json).${key} must equal schema.defaults().${key}`);
       }
     }
+  });
+
+  test('B5: schema.validate rejects every reserved combo from shortcuts.isReserved for every keys.* entry, and importFile drops them with a note', {
+    todo: 'B5: awaiting sync onto V2-W1-A reserved shortcut validation (Q85)',
+  }, t => {
+    const schema = requireShared(t, 'schema', 'M1-B');
+    const shortcuts = requireShared(t, 'shortcuts', 'M1-B');
+    if (!schema || !shortcuts) return;
+
+    const defaults = toHost(schema.defaults());
+    const reservedCombos = ['Ctrl+Q', 'Ctrl+W', 'Ctrl+T', 'Ctrl+Shift+Q', 'Ctrl+N', 'Ctrl+R'];
+    for (const combo of reservedCombos) {
+      assert.equal(shortcuts.isReserved(combo), true, `Expected ${combo} to be reserved.`);
+    }
+
+    for (const keyName of Object.keys(defaults.keys)) {
+      const bad = structuredClone(defaults);
+      bad.keys[keyName] = 'Ctrl+Q';
+      const res = schema.validate(bad);
+      assert.equal(res.ok, false, `B5: schema.validate must reject reserved combo Ctrl+Q on keys.${keyName}.`);
+      assert(res.errors.length > 0, `B5: schema.validate must report an error for keys.${keyName}="Ctrl+Q".`);
+    }
+
+    for (const combo of reservedCombos) {
+      const bad = structuredClone(defaults);
+      bad.keys.downloadAll = combo;
+      const res = schema.validate(bad);
+      assert.equal(res.ok, false, `B5: schema.validate must reject reserved combo ${combo} on keys.downloadAll.`);
+    }
+
+    const imported = schema.importFile({
+      schemaVersion: 1,
+      keys: { downloadAll: 'Ctrl+Q', flipH: 'Ctrl+W', rotL: 'E' },
+    });
+    assert.equal(imported.data.keys.downloadAll, '', 'B5: importFile must drop reserved Ctrl+Q.');
+    assert.equal(imported.data.keys.flipH, '', 'B5: importFile must drop reserved Ctrl+W.');
+    assert.equal(imported.data.keys.rotL, 'E', 'B5: importFile must preserve non-reserved bindings.');
+    assert(imported.notes.length > 0, 'B5: importFile must add a note when dropping reserved combos.');
+  });
+
+  test('B8: schema.defaults().hz.toolbarButtons is the canonical 21-letter layout and migration upgrades untouched v1 defaults while keeping custom layouts', {
+    todo: 'B8: awaiting V2-W1-A toolbarButtons default and migration',
+  }, t => {
+    const schema = requireShared(t, 'schema', 'M1-B');
+    if (!schema) return;
+    const CANONICAL = 'X+-FHVLR?UKSOCTIG#BPZ';
+    assert.equal(schema.defaults().hz.toolbarButtons, CANONICAL);
+
+    for (const untouched of ['XSOCTIG#RP', 'X+-FHVLR?SOCTIG#PZ']) {
+      // v0 storage migration.
+      const v0 = schema.migrate({ hz: JSON.stringify({ toolbarButtons: untouched }) });
+      assert.equal(v0.data.hz.toolbarButtons, CANONICAL,
+        `B8: v0 migration must upgrade untouched default ${untouched} to ${CANONICAL}.`);
+      // v1 storage migration.
+      const v1 = schema.migrate({ schemaVersion: 1, hz: { ...toHost(schema.defaults().hz), toolbarButtons: untouched } });
+      assert.equal(v1.data.hz.toolbarButtons, CANONICAL,
+        `B8: v1 migration must upgrade untouched default ${untouched} to ${CANONICAL}.`);
+    }
+
+    // Custom user layout must survive migration untouched.
+    const customV1 = schema.migrate({ schemaVersion: 1, hz: { ...toHost(schema.defaults().hz), toolbarButtons: 'XSOZ' } });
+    assert.equal(customV1.data.hz.toolbarButtons, 'XSOZ',
+      'B8: Custom user hz.toolbarButtons layout must not be overwritten by migration.');
   });
 });

@@ -182,4 +182,38 @@ describe('S1 §4.4: background/player.mjs token pairing and port relay (W4-A)', 
     mod.onPlayerConnect(afterCleanup);
     assert.equal(afterCleanup.disconnected, true, 'Token must remain invalid after cleanup.');
   });
+
+  test('B10: player.mjs relays capture op and capture/error replies across paired ports', {
+    todo: 'B10: awaiting sync onto V2-W1-P capture op (Q86)',
+  }, async t => {
+    const mod = await loadPlayerModule(t);
+    const hostSender = { tab: { id: 12 }, frameId: 0 };
+    const { token } = await mod.openPlayer({
+      src: 'http://127.0.0.1:12345/hls/clip.m3u8',
+      type: 'application/x-mpegURL',
+    }, hostSender);
+
+    const hostPort = makeMockPort(`player-host:${token}`, hostSender);
+    const playerPort = makeMockPort(`player:${token}`, {
+      tab: { id: 12 },
+      frameId: 5,
+      url: `${EXT_ORIGIN}/player/player.html#${token}`,
+    });
+    mod.onPlayerConnect(hostPort);
+    mod.onPlayerConnect(playerPort);
+
+    hostPort.emitMessage({ op: 'capture', reqId: 1 });
+    assert.deepEqual(playerPort.sent.at(-1), { op: 'capture', reqId: 1 },
+      'B10: Host capture op must relay to player port.');
+
+    playerPort.emitMessage({ ev: 'capture', reqId: 1, width: 320, height: 180, blob: { size: 1234, type: 'image/png' } });
+    assert.deepEqual(hostPort.sent.at(-1), { ev: 'capture', reqId: 1, width: 320, height: 180, blob: { size: 1234, type: 'image/png' } },
+      'B10: Player capture reply must relay to host port.');
+
+    playerPort.emitMessage({ ev: 'error', op: 'capture', reqId: 2, code: 'over_budget' });
+    assert.deepEqual(hostPort.sent.at(-1), { ev: 'error', op: 'capture', reqId: 2, code: 'over_budget' },
+      'B10: Player capture error must relay to host port.');
+
+    hostPort.emitDisconnect();
+  });
 });

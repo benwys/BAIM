@@ -1405,11 +1405,13 @@ if (!freshProfile) {
         const afterReborn = await options.evaluate(() => ({
           capWH: document.querySelector('#hz_capWH')?.checked,
           toolbarButtons: document.querySelector('#hz_toolbarButtons')?.value,
+          expectedToolbar: window.BAIM?.lib?.schema?.defaults?.().hz?.toolbarButtons ?? '',
           grants: document.querySelector('textarea[name="grants_"]')?.value,
           notice: document.querySelector('#options_notice')?.textContent.trim(),
         }));
         assert.equal(afterReborn.capWH, false, 'N2: Reborn import should migrate hz.capWH.');
-        assert.equal(afterReborn.toolbarButtons, 'XSOCTIG#RP', 'N2: Reborn import should normalize toolbarButtons.');
+        assert(afterReborn.expectedToolbar.length > 0, 'N2: schema.defaults().hz.toolbarButtons must be non-empty.');
+        assert.equal(afterReborn.toolbarButtons, afterReborn.expectedToolbar, 'N2: Reborn import should normalize toolbarButtons.');
         assert(afterReborn.grants.includes('reborn-import.invalid/'), 'N2: Reborn import should restore grants.');
         assert(afterReborn.notice.length > 0, 'N2: Reborn import must display migration notes.');
 
