@@ -83,6 +83,19 @@ saving from a container tab uses that container's cookies (§6.4, N5, MD3). BAIM
 the existing `common/img/icon.png` and `icon-18.png`, a literal `"name": "BAIM"` and the existing `__MSG_APP_DESCRIPTION__`, so
 `scripts/check.mjs` (manifest file references) stays green. Package M1-F switches to the final values (ROADMAP).
 
+**v2 changes to the manifest above:**
+- V2-W1-A (U8): `browser_specific_settings.gecko.update_url` = `https://benwys.github.io/BAIM/updates.json`. The listed
+  1.0.0 package leaves it out (U11).
+- V2-W2-A (R3, Core #681):
+  - `permissions` = `["<all_urls>", "storage", "downloads", "menus", "clipboardWrite", "cookies"]` (no `alarms`, §11.1),
+    and `optional_permissions` stays `["history"]`.
+  - `homepage_url` = `https://github.com/benwys/BAIM`, and `developer` = `{ "name": "BAIM contributors", "url":
+    "https://github.com/benwys/BAIM" }`.
+  - `browser_action.default_icon` = `common/img/icon-18.svg` (self-contained SVG, no external references).
+  - The background calls `browser.alarms` only when the API exists. A manifest variant that grants `alarms` keeps the
+    weekly C3 check, and without it, C3 checks run only from Options.
+  - T-U11 and `test:release` (Q3) assert these values.
+
 ## 2. Target architecture
 
 ### 2.1 Runtime contexts
@@ -722,5 +735,5 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 |---|---|---|
 | R1 | Unlisted release procedure | `docs/RELEASE.md` (architect) lists the steps: gates, `test:release` (Q3), version bump (U11), `CHANGELOG.md`, `web-ext sign --channel=unlisted`, publishing the signed XPI and `updates.json` on the update site (U8), an update test from the previous version, and the optional `full` sieve pack (U10). `src/.amo-upload-uuid` is in `.gitignore`. The procedure is followed for 0.2.0 |
 | R2 | Vendored-library provenance for **every** file in `src/lib/` (`ace/*`, `acorn.min.js`, `beautify.min.js`, `videojs_mod.{js,css}`): unmodified releases with recorded URL and SHA-256; BAIM behaviour moved into BAIM-owned adapters (for example the S1 `cloneInto` adapter) | Spike S3 (`docs/spikes/S3-vendor-provenance.md`) hash-checks every vendored file and lists every difference between `videojs_mod.*` and Video.js 8.23.9, with where each one moves. Then `src/lib/PROVENANCE.md` lists each file with its upstream URL, version and SHA-256. A unit test checks that every file under `src/lib/` (except `PROVENANCE.md`) is listed and matches its hash. K2, S1 §4, N6, N16 and the options Ace editor pass on Firefox 161 and 140 ESR |
-| R3 | Manifest release hygiene: permissions exactly as in §11.1 (U6; `alarms` leaves the release manifest), `homepage_url`, `developer`, scalable toolbar icon | `test:release` asserts the release manifest, including the §11.1 permission sets. Lint stays within §9 |
+| R3 | Manifest release hygiene: permissions exactly as in §11.1 (U6; `alarms` leaves the release manifest), `homepage_url`, `developer`, scalable toolbar icon (values in §1.5 "v2 changes") | `test:release` asserts the release manifest, including the §11.1 permission sets. Lint stays within §9 |
 | R4 | Listed AMO package (U3 and U5 settled on 2026-12-08; `LICENSE` lands earlier, in V2-W1-D): reviewer notes (`docs/release/AMO-REVIEWER-NOTES.md`: CSP, `DANGEROUS_EVAL`, minified libraries and their provenance, the sieve model), store texts with the U1 name, scripted screenshots; the listed package without `update_url` (U11) | Lint without `--self-hosted` on the listed package: 0 errors. A scripted screenshot run produces the 8 README screenshots from fixtures. The manual checklist passes on 161 and 140 ESR |
