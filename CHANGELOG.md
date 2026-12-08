@@ -3,7 +3,29 @@
 All notable changes to **BAIM: Born Again Imagus** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased] — 0.1.0
+## [0.2.0] — 2026-12-08
+
+### Security & Core Correctness (V2-W1)
+
+- **Browsing-Context Preservation (`B1`):** Kept Private Browsing and Multi-Account Container (`cookieStoreId`) isolation across all media-open paths (`O`, background open, `Ctrl+O` popup window, and fallbacks), displaying a localized `OPEN_FAILED` toast instead of falling back to the default container.
+- **Input Trust & Sender Write Scopes (`B2`):** Required trusted input (`isTrusted`) on side-effecting keyboard, wheel, and toolbar actions, and restricted content-script `prefs_patch` writes to allow-listed runtime `hz.*` keys while keeping full preference access for BAIM extension pages.
+- **Sieve Revisioning & Diagnostics (`B3`):** Added `sieveRev` generation tracking across `hello`, `rule_code`, and `resolve` with `stale_sieve` re-sync/retry, attached rule names in `compileSieve()`, and prefixed sieve errors with `[BAIM sieve <name>]`.
+- **Snapshot Store (`B4`):** Cached committed storage state in `src/background/store.mjs` and compared touched fields only, eliminating full multi-megabyte storage reads on small preference saves.
+- **Shortcut Validation & Preload Bounds (`B5`, `B6`, `B9`):** Rejected Firefox-reserved shortcut combos (`shortcuts.isReserved`) across all `keys.*` entries in validation, import, and migration (`B5`); bounded and deduplicated the opt-in preload-all queue to 500 unique elements prioritizing visible nodes (`B6`); removed duplicate ±0.05 speed handlers in `keyboard.js` in favor of the single ±0.25 `N6` handler (`B9`).
+
+### Media, Toolbar, Sieve & Options Fixes (V2-W1)
+
+- **Copy-Image Budgets & Strict-CSP Frame Capture (`B7`, `B10`):** Enforced 50 MiB fetch/encode, 100 MP canvas/IHDR pixel, and 3 s offscreen video seek budgets with `[BAIM clipboard]` logging and localized `COPY_IMG_FAIL` toasts (`B7`); split the extension-frame controller into `src/content/media/video-frame.js` and added the authenticated `capture` port op (5 s deadline, 100 MP / 50 MiB limits) so pressing `I` copies live strict-CSP S1 frame videos as PNG (`B10`).
+- **Unified 21-Button Toolbar (`B8`):** Aligned all 21 toolbar letters (`X+-FHVLR?UKSOCTIG#BPZ`) across popup creation, default schema and untouched-default migration, and bilingual `en`/`pl` Options tooltips (`HZ_TOOLBAR_BTNS_TIP`).
+- **Sieve Hygiene Merge & Mass Download Labels (`B11`, `B13`):** Applied missing bundled hygiene patches (`sieve-meta.json` `patches[]`) via 3-way merge during C1 updates even after a newer C2 file import without downgrading imported rules or overwriting user edits (`B11`); localized the remaining four `aria-label` attributes in `src/options/mass-download-progress.html` in `en` and `pl` (`B13`).
+- **Options Usability & Links (`B12`, `B14`):** Made `Escape` bindable in Shortcuts, added per-key Clear (`×`) and Reset (`↺`) buttons plus keys-only **Reset shortcuts** (preserving `keys.hz_open === ""`), added live `input` dirty tracking and baseline-checked `beforeunload` unsaved-changes prompts preserving Sieve edits, expanded `#options_search` to cover `.advanced` rows and `#advanced_no_ui` with a localized empty state, added live and pre-save Grants validation (`BAIM.lib.grants.compile`) with localized `en`/`pl` error messages blocking invalid regex rules (`B12`), and replaced the legacy community link in Options → Info with the BAIM GitHub repository (`B14`).
+
+### Licensing, Release & Verification (`U1`, `U5`, `U8`, `R1`, `Q2`–`Q5`)
+
+- Finalized add-on display name **BAIM: Born Again Imagus** (`U1`), added byte-identical MIT `LICENSE` and `src/common/LICENSE.txt` retaining upstream project URLs and notices (`U5`), configured `update_url` (`https://benwys.github.io/BAIM/updates.json`) for self-distributed unlisted updates (`U8`), and added the unlisted release procedure in `docs/RELEASE.md` with `src/.amo-upload-uuid` ignored in `.gitignore` (`R1`).
+- Added background unit tests and message-routing parity (`Q2`: `T-U15`, `T-U16`), automated `npm run test:release` XPI/C1 upgrade verification (`Q3`), private/container isolation E2E (`Q4`), and S1 frame interaction plus `hz.delay` (`F50`) E2E (`Q5`).
+
+## [0.1.0] — 2026-12-07
 
 ### Platform & Architecture (M1)
 
