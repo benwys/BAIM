@@ -1,9 +1,10 @@
-# BAIM v2 Roadmap (plan, awaiting user approval)
+# BAIM v2 Roadmap (approved 2026-12-08)
 
 v1 is complete (`main` 31c0326, `docs/STATUS.md`). This plan turns the five v2 research reports into four waves. Every
 research item is planned, deferred or rejected in [research/v2-inputs.md](research/v2-inputs.md). The IDs (B, PF, Q, N,
-MD, R) and their acceptance rows are in [SPEC.md](SPEC.md) §12, and the user decisions U5–U11 are in SPEC §11.
-Nothing is implemented until the user approves this plan.
+MD, R) and their acceptance rows are in [SPEC.md](SPEC.md) §12, and the user decisions are in SPEC §11. The user
+approved the plan on 2026-12-08 and decided U1, U3, U5, U6, U8 and U10 (SPEC §11, permission review §11.1). V2-W1 is in
+progress.
 
 Order (coordinator, #509): **correctness and security first** (V2-W1), then robustness, tests and release readiness
 (V2-W2), then features (V2-W3), then the listed release (V2-W4).
@@ -16,8 +17,9 @@ Order (coordinator, #509): **correctness and security first** (V2-W1), then robu
 - A package updates the SPEC sections it changes in the same wave, by request to the architect. For example, B2 extends
   §2.4 and B3 extends §4.
 - No live sites in automated tests. At most one Firefox instance per worker, two in total.
-- **Player** packages run only with the user's approval for that run. Without it, **Feat takes the Player package and the
-  Player group in the same wave, after finishing its own package**, so wave exits stay unchanged and reachable. Feat's and Player's groups are disjoint from all others,
+- **Player** packages are approved by the user (2026-12-08), and Player runs them. If Player is unavailable in a wave,
+  **Feat takes the Player package and the Player group in the same wave, after finishing its own package**, so wave
+  exits stay unchanged and reachable. Feat's and Player's groups are disjoint from all others,
   so the union stays disjoint. If Feat cannot finish both, the coordinator may move named Player items to the next wave
   only with the user's consent, and records them in the wave exit.
 - **Cross-group edits** go through an explicit request to the owning group in the same wave, as in v1. The known ones
@@ -51,7 +53,8 @@ Changes from the v1 end state:
 | N31 | Reference format applied where `sieveBase` is seeded: fresh install, reset and replace import (`src/background/main.mjs`), migration (`src/shared/settings-schema.js`) | Core (V2-W2-A), format defined by Lib | V2-W2 |
 | R3 | Scalable toolbar icon: `src/common/img/icon-18.svg`/`icon.svg` exist; UI checks or adjusts them, and Core references them in the manifest | UI (V2-W2-C), Core (V2-W2-A) | V2-W2 |
 | N30, Q9 | `package.json` scripts (`sieve:bump`, lint) and `package-lock.json` (ESLint dev dependency) | Test (V2-W2-F) | V2-W2 |
-| N28 | `lang`/`dir` on `src/player/player.html` (the Options and MD pages are UI's) | Player (V2-W2-P; Feat if not approved) | V2-W2 |
+| U5, U8 | `test:release` (Q3) also checks that the XPI's `common/LICENSE.txt` equals the root `LICENSE`, and that the release manifest's `update_url` is `https://benwys.github.io/BAIM/updates.json` | Test (V2-W1-E) | V2-W1 |
+| N28 | `lang`/`dir` on `src/player/player.html` (the Options and MD pages are UI's) | Player (V2-W2-P) | V2-W2 |
 | N15, N18, N20, N21, N22, N23, N29, MD5, MD6 | New settings keys with defaults, validation and migration in `src/shared/settings-schema.js` (`hz.*`, `keys.*`, `md.*`; key list fixed at wave start from the SPEC §12.5 rows) | Core (V2-W3-A) | V2-W3 |
 | N15, N18, N20, N21, N22, N23, N29, MD5, MD6 | Options controls and strings for those keys | UI (V2-W3-C) | V2-W3 |
 
@@ -59,13 +62,13 @@ Changes from the v1 end state:
 
 | WP | Owner | Owns | Depends | Content and acceptance |
 |---|---|---|---|---|
-| V2-W1-A Context, trust, revision, storage | Core | Core group | — | **B1** (open modes keep `cookieStoreId` and private state), **B2** (trusted input, `prefs_patch` sender scopes), **B3** (`sieveRev`, `stale_sieve`, rule names in logs), **B4** (store snapshot), **B5** (reserved combos rejected), **B6** (bounded preload queue), **B9** (dead speed actions), the default-layout part of **B8**, the manifest entry for the `video.js` split, and `update_url` in the manifest once the user has chosen the `updates.json` host (U8). Accept: the SPEC §12.2 rows for those IDs. Agree the `prefs_patch` allow-list with Feat and Player at wave start, from a grep of the content writers |
+| V2-W1-A Context, trust, revision, storage | Core | Core group | — | **B1** (open modes keep `cookieStoreId` and private state), **B2** (trusted input, `prefs_patch` sender scopes), **B3** (`sieveRev`, `stale_sieve`, rule names in logs), **B4** (store snapshot), **B5** (reserved combos rejected), **B6** (bounded preload queue), **B9** (dead speed actions), the default-layout part of **B8**, the manifest entry for the `video.js` split, and `browser_specific_settings.gecko.update_url` = `https://benwys.github.io/BAIM/updates.json` (U8). Accept: the SPEC §12.2 rows for those IDs. Agree the `prefs_patch` allow-list with Feat and Player at wave start, from a grep of the content writers |
 | V2-W1-B Media and toolbar defects | Feat | Feat group | — | **B7** (copy-image budgets), **B8** (toolbar letters; `i18n-request` for the tooltip), the clipboard side of **B10** (uses the Player `capture` op). Accept: §12.2 rows |
 | V2-W1-C Sieve and MD defects | Lib | Lib group | — | **B11** (bundled hygiene patches after a newer file import), **B13** (MD progress labels; `i18n-request`), and the Lib part of **B3** (`name` on compiled rules). Accept: §12.2 rows |
-| V2-W1-D Options defects | UI | UI group | — | **B12** (shortcut capture, resets, unsaved guard, grants validation, search), **B14** (stale link), the tooltip text for **B8**, and the strings requested in this wave. Accept: §12.2 rows |
-| V2-W1-P Player capture op | Player (approval needed; otherwise Feat in this wave) | Player group | — | First, a mechanical split of `src/content/media/video.js` into two files under the 900-line cap, in its own commit (cross-group request). Then the frame side of **B10**: port op `capture` (S1 §3.2, SPEC §12.2). Accept: B10 row, together with V2-W1-B; T-U11 green |
-| V2-W1-E Tests and release check | Test | Test group | SPEC only | **Q2** (T-U15 background suite, T-U16 routing parity), **Q3** (`test:release`, including the C1 upgrade from a 0.1.0 profile), **Q4** (private/container isolation, starting with the BiDi container probe), **Q5** (S1 interaction, F50). Plus the E2E/unit rows for B1–B14, and `src/.amo-upload-uuid` in `.gitignore` (R1) |
-| V2-W1-R Release procedure | Architect | Architect group | — | **R1**: `docs/RELEASE.md` (unlisted steps, `updates.json` per U8). After the wave: release 0.2.0 unlisted (U11) |
+| V2-W1-D Options defects | UI | UI group | — | **B12** (shortcut capture, resets, unsaved guard, grants validation, search), **B14** (stale link), the tooltip text for **B8**, and the strings requested in this wave. After the architect's decisions post: the **U1** name ("BAIM: Born Again Imagus" in `APP_NAME` `en`/`pl`, `README.md`, `CHANGELOG.md`) and the **U5** licence (`LICENSE`: MIT for BAIM plus credits to the four source projects and the sieve source; the same text as `src/common/LICENSE.txt` for the XPI). Accept: §12.2 rows, SPEC §11 U1 and U5 |
+| V2-W1-P Player capture op | Player | Player group | — | First, a mechanical split of `src/content/media/video.js` into two files under the 900-line cap, in its own commit (cross-group request). Then the frame side of **B10**: port op `capture` (S1 §3.2, SPEC §12.2). Accept: B10 row, together with V2-W1-B; T-U11 green |
+| V2-W1-E Tests and release check | Test | Test group | SPEC only | **Q2** (T-U15 background suite, T-U16 routing parity), **Q3** (`test:release`, including the C1 upgrade from a 0.1.0 profile), **Q4** (private/container isolation, starting with the BiDi container probe), **Q5** (S1 interaction, F50). Plus the E2E/unit rows for B1–B14, the U5/U8 checks in `test:release` (cross-group table), and `src/.amo-upload-uuid` in `.gitignore` (R1) |
+| V2-W1-R Decisions and release procedure | Architect | Architect group | — | Record U1, U3, U5, U6, U8 and U10 in SPEC §11 (with the §11.1 permission review) and in this plan. **R1**: `docs/RELEASE.md` (unlisted steps, `updates.json` and XPI hosting per U8, update test, optional `full` pack per U10). After the wave: release 0.2.0 unlisted (U11) |
 
 ## V2-W2: Robustness, performance, tests, accessibility (exit: Q gates in CI; spikes S3 and S4 decided)
 
@@ -75,7 +78,7 @@ Changes from the v1 end state:
 | V2-W2-B Popup accessibility | Feat | Feat group | V2-W1-B | Popup part of **N24** (toast `role="status"`, keyboard gallery). Accept: those parts of the N24 row |
 | V2-W2-C Options quality | UI | UI group | V2-W1-D | Options part of **N24**, plus **N25**, **N26**, **N28**, and the icon part of **R3**. Accept: those rows; SPEC §8 contracts unchanged |
 | V2-W2-E Sieve index, upstream tooling, storage | Lib | Lib group | V2-W1-C | **PF1**, **N30** (bump/diff tool, site gaps; the bundled sieve is regenerated in a separate commit), **N31** (storage compaction). Accept: those rows, T-U7 and T-U14 green |
-| V2-W2-P Vendor provenance spike | Player (approval needed; otherwise Feat in this wave) | Player group (no `src/lib` changes) | V2-W1-P | `lang`/`dir` on `player.html` for N28 (cross-group request). Spike **S3** for **R2**, covering **every** file in `src/lib/`: hash-compare `ace/*`, `acorn.min.js` and `beautify.min.js` with their upstream releases, and diff `videojs_mod.{js,css}` against Video.js 8.23.9. Classify each change (adapter, upstream option, drop) and prototype the adapters in scratch. The architect writes `docs/spikes/S3-vendor-provenance.md` from the result |
+| V2-W2-P Vendor provenance spike | Player | Player group (no `src/lib` changes) | V2-W1-P | `lang`/`dir` on `player.html` for N28 (cross-group request). Spike **S3** for **R2**, covering **every** file in `src/lib/`: hash-compare `ace/*`, `acorn.min.js` and `beautify.min.js` with their upstream releases, and diff `videojs_mod.{js,css}` against Video.js 8.23.9. Classify each change (adapter, upstream option, drop) and prototype the adapters in scratch. The architect writes `docs/spikes/S3-vendor-provenance.md` from the result |
 | V2-W2-F Test infrastructure | Test | Test group | V2-W1-E | **Q1** (E2E split), **Q6**, **Q7** (ESR gate), the `package.json` scripts for N30 and Q9, **Q8** (golden fixtures; Lib posts the expected media URL per rule, and Test owns the fixture files), **Q9** (static checks), **Q10** (CI, restart row), **Q11**. Accept: those rows; the CI workflow is green on the wave head |
 
 ## V2-W3: Features (exit: N and MD rows green; release 0.3.0 unlisted)
@@ -86,15 +89,15 @@ Changes from the v1 end state:
 | V2-W3-B Popup and save features | Feat | Feat group | V2-W2-B | **N17** (popup side), **N19**, **N20** (caption and badge), **N21**, **N22**, **N23** (drag-to-save). Accept: those rows |
 | V2-W3-C Options features | UI | UI group | V2-W2-C | **N17** (configurator), **N27**, plus the controls for N15, N18, N20, N21, N22, N23, MD5, MD6 and N29 (only if S4 says go). Accept: those rows |
 | V2-W3-D Mass Download v2 | Lib | Lib group | V2-W2-E | **MD5**, **MD6**, **MD7**, **MD8**. Accept: those rows |
-| V2-W3-P Player | Player (approval needed; otherwise Feat in this wave) | Player group plus `src/lib/**` | V2-W2-P | **R2** implementation: unmodified Video.js plus adapters, any other vendored file S3 found modified replaced by its release, and `src/lib/PROVENANCE.md` with URL and SHA-256 for every vendored file. Then **N16** and **N15**. Accept: R2, N15, N16 rows; K2, S1 §4 and N6 on 161 and 140 ESR |
+| V2-W3-P Player | Player | Player group plus `src/lib/**` | V2-W2-P | **R2** implementation: unmodified Video.js plus adapters, any other vendored file S3 found modified replaced by its release, and `src/lib/PROVENANCE.md` with URL and SHA-256 for every vendored file. Then **N16** and **N15**. Accept: R2, N15, N16 rows; K2, S1 §4 and N6 on 161 and 140 ESR |
 | V2-W3-E Tests | Test | Test group | V2-W2-F | E2E and unit rows for V2-W3 |
 
-## V2-W4: Release 1.0.0 (exit: listed AMO submission, or unlisted 1.0.0 if U3/U5 are open)
+## V2-W4: Release 1.0.0 (exit: listed AMO submission)
 
 | WP | Owner | Owns | Depends | Content and acceptance |
 |---|---|---|---|---|
-| V2-W4-A Store package | UI | UI group | V2-W3-C | **R4**: `LICENSE` (U5), store texts (en, pl), `README.md` and `CHANGELOG.md` for 1.0.0 |
-| V2-W4-B Final manifest | Core | Core group | V2-W3-A | Version 1.0.0 and `update_url` (U8, U11); final R3 check |
+| V2-W4-A Store package | UI | UI group | V2-W3-C | **R4**: store texts (en, pl) with the U1 name, `README.md` and `CHANGELOG.md` for 1.0.0, `LICENSE` credits re-checked (written in V2-W1-D) |
+| V2-W4-B Final manifest | Core | Core group | V2-W3-A | Version 1.0.0 **without** `update_url` for the listed package (U11; addons-linter `MANIFEST_UPDATE_URL`); final R3 check |
 | V2-W4-C Release verification | Test | Test group | V2-W3-E | Scripted screenshots (R4), `test:release` on the final XPI, full manual pass on 161 and 140 ESR (`docs/MANUAL-TEST.md`) |
 | V2-W4-D Sieve refresh | Lib | Lib group | V2-W3-D | Bump to the latest upstream with `sieve:bump` (N30), review the diff, regenerate in a separate commit |
 | V2-W4-R Reviewer notes | Architect | Architect group | V2-W3 | `docs/release/AMO-REVIEWER-NOTES.md` (CSP, `DANGEROUS_EVAL`, minified libraries and provenance, sieve model, no remote code); update `docs/STATUS.md` |
@@ -104,13 +107,13 @@ Changes from the v1 end state:
 | Step | When | Channel | Content | Gate |
 |---|---|---|---|---|
 | 0.1.0 | now (signing started by the user, 2026-12-07) | AMO **unlisted**, self-distributed | v1 | Done in v1. No `update_url`, so these installs update by hand (U8 default) |
-| 0.2.0 | after V2-W1 | unlisted | B1–B14, `update_url` (U8) | V2-W1 exit, `test:release`, R1 procedure |
-| 0.3.0 | after V2-W3 | unlisted | V2-W2 and V2-W3 | V2-W3 exit, R1 |
-| 1.0.0 | after V2-W4 | **listed** on AMO if U3 and U5 are settled; otherwise unlisted | everything | R2, R3, R4, manual pass |
+| 0.2.0 | after V2-W1 | unlisted, `updates.json` on GitHub Pages | B1–B14, U1 name, U5 `LICENSE`, `update_url` (U8) | V2-W1 exit, `test:release`, R1 procedure |
+| 0.3.0 | after V2-W3 | unlisted, `updates.json` | V2-W2 and V2-W3 | V2-W3 exit, R1 |
+| 1.0.0 | after V2-W4 | **listed** on AMO; `updates.json` points self-distributed installs to the listed file | everything | R2, R3, R4, manual pass |
 
-Listed AMO is blocked by U5 (BAIM licence and permission from the forks' authors) and U3 (sieve licence), not by code.
-R2 (unmodified vendored libraries) is needed for both channels, since Mozilla's policy covers self-distributed signed
-add-ons too. It is scheduled before the 1.0.0 submission.
+U3 and U5 were settled on 2026-12-08, so licences no longer block a listed release. R2 (unmodified vendored libraries)
+is still needed for both channels, since Mozilla's policy covers self-distributed signed add-ons too. It is scheduled
+before the 1.0.0 submission.
 
 ## Dependency graph
 
@@ -121,7 +124,7 @@ V2-W1-C ──> V2-W2-E ──> V2-W3-D ──> V2-W4-D
 V2-W1-D ──> V2-W2-C ──> V2-W3-C ──> V2-W4-A
 V2-W1-P ──> V2-W2-P (S3) ──> V2-W3-P
 V2-W1-E ──> V2-W2-F ──> V2-W3-E ──> V2-W4-C
-V2-W2-A (S4 probe) ──> U6 ──> N29 in V2-W3-A/C
+V2-W2-A (S4 probe, go/no-go) ──> N29 in V2-W3-A/C (optional permission per U6)
 ```
 
 Packages in one wave have disjoint `owns` (the groups above). A wave closes when all its packages pass the gates and its

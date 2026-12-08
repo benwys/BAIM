@@ -16,7 +16,7 @@ The work plan is in [ROADMAP.md](ROADMAP.md). Words in **bold** inside contracts
 | Sieve JS (`url`, `to`, `res`) | Runs in the content-script sandbox with `Function` / `AsyncFunction` and the same `this` object as in Reborn. |
 | Background | `background.page` = `background/background.html`, `"persistent": true`. It loads classic shared scripts, then one ES module entry point. |
 | `strict_min_version` | **`140.0`**. Firefox 140 is the ESR line. It is the minimum for `data_collection_permissions`, which clears the Reborn lint warning. |
-| Gecko ID | New ID `baim@born-again-imagus`, which needs confirmation (U1). Storage is not shared with Reborn. Users bring settings over with Import (N2). |
+| Gecko ID | New ID `baim@born-again-imagus`, kept by U1 (2026-12-08). Storage is not shared with Reborn. Users bring settings over with Import (N2). |
 | Version | `0.1.0` for M1. Semver after that. |
 
 ### 1.2 Evidence (Firefox 161.0.1, headless, puppeteer-core 26, test page served with `Content-Security-Policy: default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'`)
@@ -127,7 +127,7 @@ src/
     util/dom.js util/geometry.js util/clipboard.js
     sieve/compat.js sieve/runtime.js sieve/find.js sieve/resolve.js   (compat.js = sieve globals, §2.5)
     popup/create.js popup/show.js popup/caption.js popup/toolbar.js popup/zoom.js popup/gallery.js popup/toast.js
-    media/video.js
+    media/video-frame.js media/video.js   (video-frame.js: S1 frame controller, split out of video.js in V2-W1-P)
     actions/download.js actions/open.js actions/history.js
     input/mouse.js input/keyboard.js input/wheel.js
     frames.js preload.js bridge.js main.js
@@ -144,7 +144,7 @@ src/
 - **Load order** (manifest `js` array): `shared/ns.js`, `shared/url.js`, `shared/grants.js`, `shared/shortcuts.js`,
   `shared/filename.js`, `shared/sieve-index.js`, `shared/messages.js`, then `content/core/*` (state, cfg, i18n, messaging),
   `content/util/*`, `content/sieve/*` (compat, runtime, find, resolve), `content/popup/*` (create, show, caption, toolbar, zoom, gallery, toast),
-  `content/media/video.js`, `content/actions/*`, `content/input/*`, `content/frames.js`, `content/preload.js`,
+  `content/media/video-frame.js`, `content/media/video.js`, `content/actions/*`, `content/input/*`, `content/frames.js`, `content/preload.js`,
   `content/bridge.js`, and **`content/main.js` last**. Only `main.js` has side effects at load time (listeners, `hello`).
 - **One state object.** `content/core/state.js` creates `BAIM.pvi`, the Reborn `PVI` object, with every state field
   Reborn declares. Each later file *adds methods* with `Object.assign(BAIM.pvi, { … })`, and no file replaces another file's
@@ -181,6 +181,14 @@ src/
   triggers `reinit`. `replaced` (import "replace" mode, factory reset) cancels pending debounced runtime saves. Content
   debounces only `lockedZoom` and `galleryGridSize`. (Updated after the post-M1 review: the code was right, and the SPEC
   listed three keys.)
+- **Write scopes (B2, V2-W1; Core #538, Feat #552, Player #540).** A `prefs_patch` from a content script may only
+  patch `hz`, and only these keys: the view keys `lockedZoom`, `galleryGridSize`, `resizeMode`, `scaleUp`, `fullspace`,
+  `capWrapByDef`, and the media memory keys `mediaVolume`, `videoLoop`, `videoRate`. `replace` is refused. Anything else
+  returns `{error:"forbidden"}` and logs `[BAIM prefs]`. Current writers: Feat `hz.resizeMode` (`popup/toolbar.js`) and
+  `hz.lockedZoom` (`popup/zoom.js`); Player `hz.mediaVolume` and `hz.videoLoop` (`media/video.js`); Core's input
+  files the other view keys. Senders on BAIM's own origin keep full access: Options, onboarding, and the Mass Download
+  page (`options/mass-download.js` writes `{md}`). A new content writer is agreed with Core first and added to this list
+  in the same wave.
 
 ### 2.5 Sieve compatibility contract
 
@@ -256,7 +264,8 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 | `get_asset` | REQ | C→B | `{ name: "styles.css"|"videojs.css" }` → `{ text }` (allow-list) |
 | `download` | REQ | C→B | `{ url, filenameCtx, referer, priorityExt, blob?, alterDownload? }` → `{ ok, id }` or `{ error }`. Completion arrives later as `download_state`. **Retry:** if the background download fails with a non-`USER_*` error or yields an HTML file, the background sends the same message back as B→C `download` with `alterDownload:true`. Content fetches the file itself and sends it again with `blob` (size cap: post-M1 review issue 3) |
 | `download_state` | NOTIFY | B→C | `{ id, state: "complete"|"interrupted", error? }` |
-| `open` | NOTIFY | C/O→B | `{ url|urls[], active, inWindow, … }` |
+| `open` | NOTIFY | C/O→B | `{ url|urls[], active, inWindow, … }`. The new tab or window keeps the source tab's `cookieStoreId` and private state, also on the fallback attempt (B1). If both attempts fail, the background logs it and sends `open_failed` to the originating frame |
+| `open_failed` | NOTIFY | B→C | `{}` to the frame that sent `open` (B1, Core #539). Content shows the localized `OPEN_FAILED` toast |
 | `options` | NOTIFY | C→B | `{}`: opens the options page (toolbar button and key). The `msg` constant is `OPEN_OPTIONS` |
 | `player_open` | REQ | C→B | Reserved for W4-A (`docs/spikes/S1-video-iframe.md` §3.2): `{ src, type, … }` → `{ token }`. The player frame pairs through `runtime.connect` ports named `player:<token>` and `player-host:<token>` |
 | `history_add` | REQ | C→B | `{ url, toggle }` → `{ ok }` or `{ error:"no_permission" }` |
@@ -286,7 +295,7 @@ a unit test checks this.
 | Key | Type | Notes |
 |---|---|---|
 | `schemaVersion` | number | `1`. If it is missing, the data is version 0 (Reborn layout with values stored as JSON strings) |
-| `hz` | object | Reborn's 57 keys **plus** `maxW`(0), `maxH`(0), `backdrop`(0..90, %), `zoomStep`(25, %), `zoomInHover`(false), `fzExitTo`("close"|"hover"), `pixelated`(false), `albumStep`(5), `toastMs`(2500), `reduceMotion`("system"|"on"|"off"), `videoRememberVolume`(true), `videoRate`(1), `videoLoop`(true), `slideshowSec`(4), `preloadAlbum`(1), `saveFilename`("{name}.{ext}"), `resizeMode`, and `toolbarButtons` default `"XSOCTIG#RP"` (`D19`) |
+| `hz` | object | Reborn's 57 keys **plus** `maxW`(0), `maxH`(0), `backdrop`(0..90, %), `zoomStep`(25, %), `zoomInHover`(false), `fzExitTo`("close"|"hover"), `pixelated`(false), `albumStep`(5), `toastMs`(2500), `reduceMotion`("system"|"on"|"off"), `videoRememberVolume`(true), `videoRate`(1), `videoLoop`(true), `slideshowSec`(4), `preloadAlbum`(1), `saveFilename`("{name}.{ext}"), `resizeMode`, and `toolbarButtons` default `"XSOCTIG#RP"` (`D19`; from V2-W1 `"X+-FHVLR?UKSOCTIG#BPZ"`, B8) |
 | `tls` | object | Reborn keys (**`autoUpdateSieve` keeps its name**; it now means "check weekly and notify", and only acts when `sieveConsent` is true) plus `sieveRepository` (moved from the top level), `sieveConsent` (false = the opt-in remote channel of §6.7 is off; set only by an explicit user action in onboarding or options) |
 | `keys` | object | Reborn keys plus defaults for `hz_save`, `hz_reset`, `hz_copy` (`D19`), and new actions in §7.5 N3. Values are combo strings from `shortcuts.fromEvent`, `""` = unbound |
 | `grants`, `grantUrls` | array<`{op,url}`|`{op:";",txt}`> | plain strings only. Never RegExp objects (mod `#76`) |
@@ -514,7 +523,7 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
 | N1 | Install onboarding page | **Keep (M1 minimal, W2 full)** | E2E: a fresh profile opens `onboarding.html` once (not on update or restart). It shows the activation method, 5 key shortcuts and, only when the build has the C3 remote feed (§6.7), the sieve-update consent toggle (off by default). Hover works before onboarding is completed |
 | N2 | Settings import/export v1, done in the options page with `BAIM.lib.schema` + `prefs_get`/`prefs_patch` (`D32`: each step awaited before reload) | **Keep (W1)** | E2E: export → factory reset → import restores `hz`, `keys`, `grants`. Sieve is included only when ticked. Importing a Reborn export JSON migrates it and shows notes |
 | N3 | Configurable shortcuts with modifiers, layout-safe matching, conflict warnings, reserved combo guard, numpad toggle, every action rebindable (album, media, zoom) | **Keep (W2)** | Unit: `shortcuts` cases including AZERTY `key="z"` → `Z`, Cyrillic `key="я" code="KeyZ"` → `Z`, `Ctrl+Q` reserved. E2E: rebinding flipH to `Shift+H` works, and the old key no longer acts |
-| N4 | Richer toolbar: zoom ±, flip H/V, fit cycle, info panel (type, dimensions, size from `Content-Length`, URL), plus existing close/save/open/copy/search/rotate | **Keep (W2)** | E2E: every button has a localized `title` and `aria-label` and performs the same action as its key. The info panel shows `640 × 360` and `image/png` for the fixture |
+| N4 | Richer toolbar: zoom ±, flip H/V, fit cycle, info panel (type, dimensions, size from `Content-Length`, URL), plus existing close/save/open/copy/search/rotate | **Keep (W2)** | E2E: every button has a localized `title` and `aria-label` and performs the same action as its key. The info panel shows `640 × 360` and `image/png` for the fixture. **V2 (B8, Feat #552):** the button table in `src/content/popup/create.js` has 21 letters, and the default `hz.toolbarButtons` is all of them in this order: `"X+-FHVLR?UKSOCTIG#BPZ"` (X hide toolbar, + zoom in, - zoom out, F fit cycle, H flip horizontally, V flip vertically, L rotate left, R rotate right, ? media info, U loop, K Picture-in-Picture, S save, O open, C copy URL/album, T copy caption, I copy image/frame, G gallery, # search, B send image, P preferences, Z close) |
 | N5 | Filename templates (`hz.saveFilename`) and per-site folders (`saveRules`) | **Keep (W2)** | Unit: `expand` and sanitize cases. E2E: a rule `{host:"127.0.0.1", dir:"baim/{page_host}"}` saves into that folder |
 | N6 | Video: remembered volume, speed keys (`[`/`]`, reset `\`), loop toggle, wheel-to-volume option (Reborn `#161`), **Picture-in-Picture** (toolbar button + `keys.pip`, unbound by default). The Picture-in-Picture web API shipped in Firefox 153 and is exposed to MV2 content scripts in 161 (verifier F10). Feature-detect with `document.pictureInPictureEnabled`, and hide the button below 153 (min version is 140). While PiP is active, hiding the popup must not pause, remove or dispose the video until `leavepictureinpicture` | **Keep (W3)** | E2E: set volume 0.3, close, open another video → 0.3. Speed key gives `playbackRate` 1.25. PiP action on the WebM fixture: either `enterpictureinpicture` fires on the popup video and the video keeps playing after mouse-out, or (if headless refuses) a localized error toast appears. Never an uncaught error |
 | N7 | Slideshow in albums (`keys.slideshow`, default `Shift+S`, because `S` is already `send`; `hz.slideshowSec`) and preloading of ±N neighbours (`hz.preloadAlbum`) | **Keep (W3)**; the thumbnail strip is **deferred** because grid `A` covers it | E2E: slideshow at 1 s moves through 3 items in ≤3.5 s, and any key stops it. Unit: `shortcuts.conflicts(defaults.keys)` is empty. The neighbour image request is seen by the fixture server before navigation |
@@ -582,25 +591,47 @@ Each fix has a regression test (unit for logic, e2e for behavior), named `D<nn>`
 | Total Cookie Protection affects in-page resolve for private and container tabs | Used only in those modes, with fallback to a background fetch with `credentials:"omit"`, and a toast on failure |
 | Performance regressions from many content files | 25 small classic scripts in the shared sandbox cost about the same as one. Measure the time to first `hello` in e2e (budget < 150 ms over the baseline) |
 
-## 11. Decisions that need the user
+## 11. User decisions
 
-| ID | Question | Architect's default if no answer |
+The user decided U1, U3, U5, U6, U8 and U10 on 2026-12-08, and confirmed U7, U9 and U11 as planned (coordinator #537).
+U2 keeps the architect's default, and U4 was settled in v1.
+
+| ID | Question | Decision |
 |---|---|---|
-| U1 | Final add-on name and Gecko ID. The ID is permanent once published | Name "BAIM — Born Again Imagus", ID `baim@born-again-imagus` |
+| U1 | Final add-on name and Gecko ID. The ID is permanent once published | **Decided 2026-12-08.** The name is "BAIM: Born Again Imagus", or "BAIM" where a short name fits better (manifest `short_name`, toolbar title, narrow UI). The Gecko ID stays `baim@born-again-imagus`, because the signed 0.1.0 already uses it. UI applies the name in V2-W1-D (`APP_NAME` in `en` and `pl`, `README.md`, `CHANGELOG.md`), and the store texts follow in V2-W4-A |
 | U2 | Distribution and remote sieve: (a) AMO-listed or self-distributed signed XPI **without** the C3 remote feed (sieve updates only with releases and by file import), or (b) a build **with** C3 behind consent, accepting that Mozilla policy §4.2 forbids remote code for every signed add-on and review may reject it. Both need Mozilla signing to install on release Firefox | (a) for the release build; C3 stays in the development tree and is tested. Decide before W4-C |
-| U3 | Sieve upstream and profile: base the bundled sieve on `kuzn123/Imagus-Sieve-RuBoard` (single maintainer, no licence file, no signatures); bundled profile `sfw` + mainstream allow-list or `full`; C3 default URL if (b) in U2 | `kuzn123` pinned snapshot, profile `sfw` with the §6.10 allow-list, attribution kept; ask the maintainer for an explicit licence before the public release. C3 default URL = `kuzn123` `update.txt`, configurable |
-| U4 | Mass Download in v1 (W3–W4) or postponed to after v1 | Keep it in v1 as an optional module that is off by default |
-| U5 | Licence of BAIM itself. None of the four source forks ships a licence file (checked in `other/`), and BAIM is derived from them. A listed AMO release needs a licence and the right to use the code | No listed AMO submission until settled. Ask the Imagus Reborn and Imagus mod maintainers for explicit permission and a licence, and ask the sieve maintainer at the same time (U3). Unlisted self-distribution continues meanwhile. Not legal advice: the user decides |
-| U6 | Optional `webRequest` header adapter for the 34 bundled rules that need Simple Modify Headers (v2 input L2) | Spike S4 in V2-W2. If it shows a declarative mapping that touches only requests of rules marked as needing headers, implement N29 in V2-W3 as an **optional** permission, off by default. Otherwise defer |
-| U7 | Per-site profiles (host-scoped overrides of `hz` keys) in v2 (v2 inputs FT4, UIN3) | Deferred to after v2. V2 ships N18, N19 and N23 instead |
-| U8 | Updates for self-distributed builds: the manifest has no `update_url`, so installs of the signed 0.1.0 never auto-update | 0.1.0 is distributed as it is (manual update). From 0.2.0, add `update_url` pointing to an `updates.json` hosted with the BAIM repository's releases; the user picks the host |
-| U9 | Saving HLS/DASH streams as playable files (v2 inputs FT6, L14) | Deferred to after v2 (L effort, high risk: segments, remuxing, DRM, memory). A spike may follow v2 |
-| U10 | Publish the `full` sieve profile (with `##*X` rules) as an opt-in pack for file import (C2) | Not published while U3 is open. `npm run build:sieve -- --profile=full` stays available for personal builds |
-| U11 | Version and channel milestones | 0.2.0 unlisted after V2-W1, 0.3.0 unlisted after V2-W3, 1.0.0 after V2-W4: listed on AMO if U3 and U5 are settled, otherwise unlisted |
+| U3 | Sieve upstream and profile: base the bundled sieve on `kuzn123/Imagus-Sieve-RuBoard` (single maintainer, no licence file, no signatures); bundled profile `sfw` + mainstream allow-list or `full`; C3 default URL if (b) in U2 | **Decided 2026-12-08.** The bundled sieve rules are treated as open source. The bundle stays a pinned `kuzn123` snapshot with profile `sfw` and the §6.10 allow-list. Attribution is kept in the rule `note`s, `README.md` and the `LICENSE` credits (U5). No licence request blocks a release. The C3 default URL (development build only, U2) stays `kuzn123` `update.txt`, configurable |
+| U4 | Mass Download in v1 (W3–W4) or postponed to after v1 | Settled in v1: an optional module, off by default |
+| U5 | Licence of BAIM itself. None of the four source forks ships a licence file (checked in `other/`), and BAIM is derived from them. A listed AMO release needs a licence and the right to use the code | **Decided 2026-12-08.** The user states that the four source forks are MIT/BSD and treats them as open source. BAIM is licensed **MIT** and keeps credit to the original projects (Imagus, Imagus mod, Imagus Reborn, Imagus Mass Download mod) and to the sieve source (U3). Licences no longer block a listed AMO release. UI writes `LICENSE` in V2-W1-D (moved forward from V2-W4-A): the MIT text for BAIM, then a credits section that lists each project with its URL and keeps any copyright and licence notice the project states. The XPI ships the same text as `src/common/LICENSE.txt`, and `test:release` (Q3) checks that it equals `LICENSE` |
+| U6 | Optional permissions, starting with the `webRequest` header adapter for the 34 bundled rules that need Simple Modify Headers (v2 input L2) | **Decided 2026-12-08.** By default BAIM asks for no optional permission: not at install, not in onboarding, not at start-up. Every feature that needs one is off by default and requests its permission (`permissions.request` from the user's click) when the user turns it on. If the user declines, the feature stays off and Options shows why. The review of today's permissions is in §11.1. N29 still waits for the S4 go/no-go, and if it goes, it follows this rule |
+| U7 | Per-site profiles (host-scoped overrides of `hz` keys) in v2 (v2 inputs FT4, UIN3) | **Confirmed 2026-12-08:** deferred to after v2. V2 ships N18, N19 and N23 instead |
+| U8 | Updates for self-distributed builds: the manifest has no `update_url`, so installs of the signed 0.1.0 never auto-update | **Decided 2026-12-08.** `update_url` = `https://benwys.github.io/BAIM/updates.json` (GitHub Pages of the BAIM repository, private now and public later), in the manifest from 0.2.0 (Core, V2-W1-A). The signed XPI files are served from the same site. Hosting, format and checks: [RELEASE.md](RELEASE.md) (R1). Installs of 0.1.0 have no `update_url` and update by hand |
+| U9 | Saving HLS/DASH streams as playable files (v2 inputs FT6, L14) | **Confirmed 2026-12-08:** deferred to after v2 (L effort, high risk: segments, remuxing, DRM, memory). A spike may follow v2 |
+| U10 | Publish the `full` sieve profile (with `##*X` rules) as an opt-in pack for file import (C2) | **Decided 2026-12-08**, together with U3: the rules are open source, so the `full` profile may be published as an opt-in pack for file import (C2), next to a release on the update site. It is never inside the XPI, and the add-on never fetches it. Release step in [RELEASE.md](RELEASE.md) |
+| U11 | Version and channel milestones | **Confirmed 2026-12-08.** 0.2.0 unlisted after V2-W1, 0.3.0 unlisted after V2-W3, 1.0.0 after V2-W4 **listed** on AMO (U3 and U5 are settled; R2 still gates it). The listed package has no `update_url`, because addons-linter rejects it in listed uploads (`MANIFEST_UPDATE_URL`, an error unless `--self-hosted`). The `updates.json` entry for 1.0.0 points self-distributed installs to the listed file (RELEASE.md) |
 
-## 12. v2 additions (planned, not implemented)
+### 11.1 Permission review (U6, 2026-12-08)
 
-Status: v2 plan, 2026-12-07, awaiting user approval. Inputs: [research/v2-inputs.md](research/v2-inputs.md). Work packages:
+Manifest of 0.1.0 against U6. Required permissions are only those that features on by default need.
+
+| Permission | Today | Used by | v2 decision |
+|---|---|---|---|
+| `<all_urls>` | required | hover on every page; cross-origin media and resolver fetches (§2) | keep |
+| `storage` | required | settings and sieve (§4) | keep |
+| `downloads` | required | `Ctrl+S` on a fresh install (K6), Mass Download | keep (v2 input FTN1) |
+| `menus` | required | context menu entries, on by default (`menus.mjs`) | keep |
+| `clipboardWrite` | required | copy image and URL (`content/util/clipboard.js`) | keep |
+| `cookies` | required | `cookieStoreId` on `downloads.download` and `tabs.create` in container tabs (`downloads.mjs:179`, MD engine, B1). Firefox requires `cookies` for that option | keep |
+| `alarms` | required | only the weekly C3 check, and the release build has no `sieve-remote.mjs` (U2) | remove from the release manifest (R3, V2-W2-A). The development build may keep it |
+| `history` | optional | P7 (mark previewed links as visited) | already compliant: requested in Options when the user turns P7 on (`options.js:590`), never at start-up |
+| `webRequest`, `webRequestBlocking` | absent | N29 header adapter, only if S4 says go | optional only, requested when the user turns N29 on |
+
+Any new permission in v2 needs a row here first. From R3 (V2-W2-A) on, `test:release` (Q3) asserts that the release
+manifest's `permissions` and `optional_permissions` match this table.
+
+## 12. v2 additions
+
+Status: v2 plan of 2026-12-07, approved by the user on 2026-12-08; V2-W1 is in progress. Inputs: [research/v2-inputs.md](research/v2-inputs.md). Work packages:
 [ROADMAP-v2.md](ROADMAP-v2.md). Sections 1–11 stay the v1 contract until a v2 package changes them; each package updates
 the affected SPEC section in the same wave. New ID families: **B** defects, **PF** performance, **Q** quality and test
 infrastructure, **R** release. Features continue **N** and **MD**, and unit tests continue **T-U**.
@@ -611,9 +642,9 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 - Automated tests never contact live sites and run at most one Firefox instance at a time (v2 inputs TN1, TN2).
 - No remote executable sieve code in signed builds, no MV3 port, no framework or bundler, no `PVI` rewrite
   (v2 inputs EN1–EN3, UIN2, LN1).
-- Packages owned by Player run only with the user's approval for that run (coordinator, #509). If it is not given, Feat
-  takes the Player package and globs **in the same wave**, after finishing its own package, so the wave exit stays reachable. Items may move to the next
-  wave only with the user's consent (ROADMAP-v2 rules).
+- The user approved the Player packages on 2026-12-08, so Player runs them. If Player is unavailable in a wave, Feat
+  takes the Player package and globs **in the same wave**, after finishing its own package, so the wave exit stays
+  reachable. Items may move to the next wave only with the user's consent (ROADMAP-v2 rules).
 
 ### 12.2 Defects (B)
 
@@ -625,10 +656,10 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 | B4 | Every preference save reads the whole store (about 3 MB) and compares merged objects (post-M1 review issue 8) | Unit (T-U15): after start-up, `patch({hz:{lockedZoom}})` makes 0 `storage.get` calls and one `storage.set` containing only `hz`. A rejected write leaves the in-memory snapshot unchanged and rejects the caller. Reset, migration and sieve Undo produce the same storage as v1 |
 | B5 | `schema.validate` accepts reserved shortcut combos (for example `keys.downloadAll:"Ctrl+Q"`) | Unit (T-U6): `validate` rejects every reserved combo from `shortcuts.isReserved` for every `keys.*` entry. Import shows a note and drops the binding, as migration does |
 | B6 | The preload-all queue is unbounded and not deduplicated under DOM churn | Unit or E2E: inserting and removing 2,000 candidates three times keeps the queue at 500 unique nodes or fewer, visible candidates first. Removed nodes are dropped when the queue drains |
-| B7 | Copy image buffers the fetched image without a cap, creates full-size canvases, and waits for a video seek without a deadline | Proposed budgets: 50 MiB fetched bytes, 100 megapixels, 3 s seek. The owner may adjust them with measurements and records the final values here. Over budget: the localized copy-failure toast and a `[BAIM clipboard]` log, never a hang. E2E with an oversized chunked fixture and a stalled seek |
-| B8 | Toolbar letters: the options tooltip lists only Reborn's 10 letters, custom layouts drop BAIM buttons, the default layout lacks BAIM buttons (`B`) | Unit: every letter of the toolbar's button table appears in the `HZ_TOOLBAR_BTNS_TIP` text of `en` and `pl`. Unit (T-U6): the default `hz.toolbarButtons` in `schema.defaults()` (Core part) contains every letter of the popup's default button set (the list is decided by Feat and recorded in N4), and migration replaces an untouched v1 default. E2E: a custom layout containing `K` (where PiP is supported) and `U` shows those buttons |
+| B7 | Copy image buffers the fetched image without a cap, creates full-size canvases, and waits for a video seek without a deadline | Final budgets (Feat #552): 50 MiB (52,428,800 bytes) fetched, 100,000,000 decoded or canvas pixels, 3 s for the offscreen video seek, 5 s for an S1 frame capture (B10). Over budget: the localized copy-failure toast and a `[BAIM clipboard]` log, never a hang. E2E with an oversized chunked fixture and a stalled seek |
+| B8 | Toolbar letters: the options tooltip lists only Reborn's 10 letters, custom layouts drop BAIM buttons, the default layout lacks BAIM buttons (`B`) | Unit: every letter of the toolbar's button table appears in the `HZ_TOOLBAR_BTNS_TIP` text of `en` and `pl`. Unit (T-U6): the default `hz.toolbarButtons` in `schema.defaults()` (Core part) contains every letter of the popup's default button set (`"X+-FHVLR?UKSOCTIG#BPZ"`, N4), and migration replaces an untouched earlier default (`"XSOCTIG#RP"` or `"X+-FHVLR?SOCTIG#PZ"`) with it. E2E: a custom layout containing `K` (where PiP is supported) and `U` shows those buttons |
 | B9 | Dead ±0.05 speed actions in `keyboard.js` are overwritten by `video.js` ±0.25 | Unit: each speed action has exactly one registered handler, and the step matches N6 (±0.25) |
-| B10 | Copy image (`I`) on a video in the S1 player frame copies an empty frame | New port op `{op:"capture"}` → `{ev:"capture", blob, width, height}` or `{ev:"error", op:"capture", code}` (S1 §3.2). E2E on the strict-CSP fixture: `I` on the frame video puts a PNG with non-zero size on the clipboard |
+| B10 | Copy image (`I`) on a video in the S1 player frame copies an empty frame | New port op `{op:"capture"}` → `{ev:"capture", blob, width, height}` or `{ev:"error", op:"capture", code}` (S1 §3.2). Content API (Player #544, Feat #552): `runtime.video.captureFrame()` returns `null` outside an active S1 frame, otherwise a `Promise<{blob, width, height}>` (PNG) that rejects on frame error, disconnect or the 5 s limit. `copyImg` awaits it first and keeps its video and image branches for `null`. `player.js` checks the B7 budgets (100,000,000 pixels before allocating the canvas, 52,428,800 bytes of blob) and reports `code:"over_budget"`. E2E on the strict-CSP fixture: `I` on the frame video puts a PNG with non-zero size on the clipboard |
 | B11 | The C1 bundled merge is skipped (`older_date`) after a newer C2 file import, so the add-on's hygiene patches never reach those users | C1 still never downgrades rules imported from a newer file. Bundled hygiene patches (`sieve-meta.json` `patchesApplied`) that the local sieve lacks are applied through the 3-way merge as `updated` changes, unless the user edited that rule. Unit: an import with the unpatched `VK` rule, then an add-on update, leaves `VK` patched and every other rule at the imported version |
 | B12 | Options: `Escape` cannot be bound; no per-key Clear/Reset or "Reset shortcuts"; no unsaved-changes guard; search misses advanced rows and has no empty state; grants are not validated before Save | E2E: clear `hz_reset` with the Clear button, then bind it to `Escape` again. "Reset shortcuts" restores only `keys`. Closing Options with unsaved changes triggers the `beforeunload` prompt. Search finds an advanced row and shows a localized empty state. An invalid `~~:` regex grant is highlighted and blocks Save (D16). `keys.hz_open` is **not** a dead key: `[EXT]` reads it (§2.5), so Options keeps writing `""` and shows no control for it. A unit test asserts that Save stores `keys.hz_open === ""` |
 | B13 | Four hard-coded English `aria-label`s in `mass-download-progress.html` | T-U12 also scans that page, and the labels are localized in `en` and `pl` |
@@ -675,7 +706,7 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 | N26 | Onboarding: `hz.deactivate` choice, "Import settings from Imagus/Reborn/mod", reopen link in Options → Info | E2E for each |
 | N27 | Sieve editor: filter chips (disabled, custom `_`, modified vs `sieveBase`, JS), inline `sieveValidate` messages, keyboard reorder | E2E: each chip filters correctly. An invalid regex shows inline before Save. `Alt+↑` moves a rule, and the move is saved |
 | N28 | i18n maintenance: remove dead keys, set `lang`/`dir` from the UI locale, generate `locales.json` completeness, translator export of missing keys; the `en` credit in `locales.json` names BAIM instead of the old Imagus author (other locales keep their translators) | Unit: 0 dead `en` keys, and `locales.json` matches `_locales` names and percentages. The `en` translators list has no `deathamns` entry, and the non-`en` translator lists are unchanged. Pages set `lang` and `dir` |
-| N29 | Header adapter for rules that need custom headers (only if U6 passes) | Per spike S4. Optional permission off by default. With it denied, no `webRequest` listener exists. E2E on a loopback fixture that requires `Referer` |
+| N29 | Header adapter for rules that need custom headers (only if spike S4 says go) | Per spike S4. Optional permission off by default, requested when the user turns the adapter on (U6, §11.1). With it denied, no `webRequest` listener exists. E2E on a loopback fixture that requires `Referer` |
 | N30 | Sieve upstream bump and diff tool (`npm run sieve:bump`); site gaps (LinkedIn `media.licdn.com/dms/image/`, Mastodon, Misskey, Substack, Telegram, Catbox); anchored `ShutterStock` | Dry run prints added, changed and removed rules and the validator results. Each added rule has a unit URL-match test, and the T-U14 gate stays green |
 | N31 | Sieve storage compaction: `sieveBase` and backup are not stored as full copies when they equal the bundled snapshot (stored as a reference by `sha256`). Lib defines the format in `sieve.mjs`, and Core applies it where `sieveBase` is seeded (`main.mjs`, migration) | Unit: a fresh install stores at most one full sieve copy. Undo and C1 merge behave as in v1 |
 | MD5 | Mass Download file names: `md.filename` template with `{index:03}`-style padding, `saveRules`, conflict mode (`uniquify`/`overwrite`/`prompt`) | Unit for the filename builder. E2E: MD2 saves `001_…`, `002_…` in order |
@@ -687,7 +718,7 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 
 | ID | Item | Acceptance |
 |---|---|---|
-| R1 | Unlisted release procedure | `docs/RELEASE.md` (architect) lists the steps: gates, `test:release` (Q3), version bump (U11), `CHANGELOG.md`, `web-ext sign --channel=unlisted`, upload of the XPI and `updates.json` (U8). `src/.amo-upload-uuid` is in `.gitignore`. The procedure is followed for 0.2.0 |
+| R1 | Unlisted release procedure | `docs/RELEASE.md` (architect) lists the steps: gates, `test:release` (Q3), version bump (U11), `CHANGELOG.md`, `web-ext sign --channel=unlisted`, publishing the signed XPI and `updates.json` on the update site (U8), an update test from the previous version, and the optional `full` sieve pack (U10). `src/.amo-upload-uuid` is in `.gitignore`. The procedure is followed for 0.2.0 |
 | R2 | Vendored-library provenance for **every** file in `src/lib/` (`ace/*`, `acorn.min.js`, `beautify.min.js`, `videojs_mod.{js,css}`): unmodified releases with recorded URL and SHA-256; BAIM behaviour moved into BAIM-owned adapters (for example the S1 `cloneInto` adapter) | Spike S3 (`docs/spikes/S3-vendor-provenance.md`) hash-checks every vendored file and lists every difference between `videojs_mod.*` and Video.js 8.23.9, with where each one moves. Then `src/lib/PROVENANCE.md` lists each file with its upstream URL, version and SHA-256. A unit test checks that every file under `src/lib/` (except `PROVENANCE.md`) is listed and matches its hash. K2, S1 §4, N6, N16 and the options Ace editor pass on Firefox 161 and 140 ESR |
-| R3 | Manifest release hygiene: no permission the release build does not use (`alarms` only with C3, or optional), `homepage_url`, `developer`, scalable toolbar icon | `test:release` asserts the release manifest. Lint stays within §9 |
-| R4 | Listed AMO package: `LICENSE` (U5), reviewer notes (`docs/release/AMO-REVIEWER-NOTES.md`: CSP, `DANGEROUS_EVAL`, minified libraries and their provenance, the sieve model), store texts, scripted screenshots | Only if U3 and U5 are settled. A scripted screenshot run produces the 8 README screenshots from fixtures. The manual checklist passes on 161 and 140 ESR |
+| R3 | Manifest release hygiene: permissions exactly as in §11.1 (U6; `alarms` leaves the release manifest), `homepage_url`, `developer`, scalable toolbar icon | `test:release` asserts the release manifest, including the §11.1 permission sets. Lint stays within §9 |
+| R4 | Listed AMO package (U3 and U5 settled on 2026-12-08; `LICENSE` lands earlier, in V2-W1-D): reviewer notes (`docs/release/AMO-REVIEWER-NOTES.md`: CSP, `DANGEROUS_EVAL`, minified libraries and their provenance, the sieve model), store texts with the U1 name, scripted screenshots; the listed package without `update_url` (U11) | Lint without `--self-hosted` on the listed package: 0 errors. A scripted screenshot run produces the 8 README screenshots from fixtures. The manual checklist passes on 161 and 140 ESR |

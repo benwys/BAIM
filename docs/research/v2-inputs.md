@@ -83,7 +83,7 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 | UI5 | Accessibility: headings, tablist, modal focus traps, contrast 4.29:1 and 4.36:1; popup toast and gallery ARIA; no `aria-expanded` on sieve editor rows | Planned | N24, V2-W2-C (options) and V2-W2-B (popup) | WCAG AA. Popup files belong to Feat. Sieve rows toggle `.opened` (`SieveUI.js:733`) with no state for assistive tech |
 | UI6 | Onboarding: `hz.deactivate`, import from a fork export, reopen link | Planned | N26, V2-W2-C | Small; settings import already exists |
 | UI7 | i18n: 12 locales at 40.3 %, static `lang`, no `dir`, 12 dead keys, `locales.json` mismatch; old Imagus credit for `en` in `locales.json` | Planned (tooling, `en` credit); translations deferred | N28, V2-W2-C | Human translations come in as contributions. No machine fill (UIN1). The `en` entry credits the Imagus author for strings BAIM has since rewritten; other locales keep their translators |
-| UI8 | Release blockers: licence, stale `r/imagus` link, `homepage_url`, icons, release-unused `alarms`, reviewer notes, screenshots | Planned | B14 (link, V2-W1-D), R3 (V2-W2-A), R4 (V2-W4), U5 | Required for the listed AMO release |
+| UI8 | Release blockers: licence, stale `r/imagus` link, `homepage_url`, icons, release-unused `alarms`, reviewer notes, screenshots | Planned | B14 (link, V2-W1-D), licence (U5, V2-W1-D), R3 (V2-W2-A), R4 (V2-W4) | Required for the listed AMO release |
 | UIN1 | No machine translations or English copies | Accepted | — | Hides untranslated text |
 | UIN2 | No framework or bundler for Options | Accepted | — | Zero-build reviewable source; SPEC §8 contracts |
 | UIN3 | No port of the mod's static themes; no full per-site profile UI yet | Accepted | U7 | CSS variables already cover themes |
@@ -93,9 +93,9 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 | ID | Item | Disposition | v2 ID / WP | Reason |
 |---|---|---|---|---|
 | L1 | Sieve index: 420/674 rules (62.3 %) in the catch-all bucket | Planned | PF1, V2-W2-E | Linear work on every hover. T-U7 guards equivalence |
-| L2 | Optional `webRequest` header adapter for 34 SMH-dependent rules | Decision | U6 (default: spike S4 in V2-W2, then N29 in V2-W3 if the spike passes) | Real value. New optional permission and AMO review impact; how headers map from rules is not verified |
-| L3 | Sieve licence (U3), upstream bump/diff tool, signed C3 feed | Planned (bump tool); Decision (licence); Deferred (signing) | N30 (V2-W2-E), U3 | Signing only matters for C3, which release builds leave out (U2) |
-| L4 | Site gaps (LinkedIn, Mastodon, Misskey, Substack, Telegram, Catbox), unanchored ShutterStock; opt-in full-profile pack | Planned | N30, V2-W2-E; pack: U10 | The pack ships as a release asset for C2 import, never inside the XPI |
+| L2 | Optional `webRequest` header adapter for 34 SMH-dependent rules | Planned if spike S4 says go | S4 (V2-W2-A), then N29 (V2-W3-A/C) | Real value; how headers map from rules is not verified. Permission model decided by U6 (2026-12-08): optional, requested when the user turns the adapter on |
+| L3 | Sieve licence (U3), upstream bump/diff tool, signed C3 feed | Planned (bump tool); Settled (licence: U3, 2026-12-08, open source); Deferred (signing) | N30 (V2-W2-E), U3 | Signing only matters for C3, which release builds leave out (U2) |
+| L4 | Site gaps (LinkedIn, Mastodon, Misskey, Substack, Telegram, Catbox), unanchored ShutterStock; opt-in full-profile pack | Planned | N30, V2-W2-E; pack: U10 (decided 2026-12-08), R1 release step | The pack is published on the update site for C2 import, never inside the XPI |
 | L5 | N9 tester runs JS rules | Deferred | — | Needs an isolated execution context outside the options CSP; medium risk, low frequency |
 | L6 | C1 skipped after a newer C2 import; 3–4 sieve copies in storage; one-level Undo | Planned (date gate, compaction); Deferred (multi-step Undo) | B11 (V2-W1-C), N31 (V2-W2-E) | Skipped hygiene patches are a defect. Multi-step Undo is a feature with storage cost |
 | L7 | Sync XHR in a `to` rule (`[Google_Images]`) | Deferred | — | One rule; `to` must stay synchronous (SPEC §6) |
@@ -113,8 +113,8 @@ release readiness (V2-W2), then features (V2-W3), then the listed AMO release (V
 ## Conflicts resolved
 
 - **Per-site profiles** (FT4 for, UIN3 against): deferred by default (U7). V2 ships the cheaper wins (N18, N19, N23).
-- **`webRequest` header adapter** (L2 for; SPEC §7.3 and the v1 note in `sieve.md` against): decision U6, default
-  "spike first". The spike has to show a declarative header mapping that applies only to bundled rules marked as needing
-  headers, under an optional permission that is off by default.
+- **`webRequest` header adapter** (L2 for; SPEC §7.3 and the v1 note in `sieve.md` against): spike first. The spike
+  has to show a declarative header mapping that applies only to bundled rules marked as needing headers. U6 (decided
+  2026-12-08) fixes the permission model: optional, off by default, requested when the user turns the adapter on.
 - **Vendored Video.js**: E1 (provenance) and FT1/N16 (more player features) touch the same code. The spike S3 comes
   first, so the new player features are built on the unmodified library.
