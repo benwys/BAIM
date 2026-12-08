@@ -1,6 +1,7 @@
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { deflateSync } from 'node:zlib';
 
 const routes = {
   '/': ['index.html', 'text/html; charset=utf-8'],
@@ -11,9 +12,12 @@ const routes = {
   '/w1-media.html': ['w1-media.html', 'text/html; charset=utf-8'],
   '/w2-features.html': ['w2-features.html', 'text/html; charset=utf-8'],
   '/w3-features.html': ['w3-features.html', 'text/html; charset=utf-8'],
+  '/q4-isolation.html': ['q4-isolation.html', 'text/html; charset=utf-8'],
+  '/v2-w1.html': ['v2-w1.html', 'text/html; charset=utf-8'],
   '/mass-download.html': ['mass-download.html', 'text/html; charset=utf-8'],
   '/md4-retry.html': ['md4-retry.html', 'text/html; charset=utf-8'],
   '/md-fail-once.png': ['large.png', 'image/png'],
+  '/cookie-download.png': ['large.png', 'image/png'],
   '/album3.html': ['album3.html', 'text/html; charset=utf-8'],
   '/iframes.html': ['iframes.html', 'text/html; charset=utf-8'],
   '/iframe-inner.html': ['iframe-inner.html', 'text/html; charset=utf-8'],
@@ -30,6 +34,56 @@ const routes = {
   '/hls/clip0.ts': ['hls/clip0.ts', 'video/mp2t'],
   '/favicon.ico': ['thumb.png', 'image/png'],
 };
+
+const CRC_TABLE = (() => {
+  const tbl = new Uint32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+    tbl[n] = c >>> 0;
+  }
+  return tbl;
+})();
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i++) c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function pngChunk(type, data) {
+  const typeBuf = Buffer.from(type, 'ascii');
+  const len = Buffer.alloc(4);
+  len.writeUInt32BE(data.length, 0);
+  const crcInput = Buffer.concat([typeBuf, data]);
+  const crcBuf = Buffer.alloc(4);
+  crcBuf.writeUInt32BE(crc32(crcInput), 0);
+  return Buffer.concat([len, typeBuf, data, crcBuf]);
+}
+
+let cached120MpPng;
+function build120MpPng() {
+  if (cached120MpPng) return cached120MpPng;
+  const width = 12_000;
+  const height = 10_000;
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 1; // 1-bit grayscale
+  ihdr[9] = 0;
+  const rowBytes = 1 + Math.ceil(width / 8);
+  const raw = Buffer.alloc(rowBytes * height); // all zeros -> ~14.6 KB deflated
+  const idat = deflateSync(raw, { level: 6 });
+  cached120MpPng = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', idat),
+    pngChunk('IEND', Buffer.alloc(0)),
+  ]);
+  return cached120MpPng;
+}
+
+const wideSvgBody = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="70000" height="1"></svg>');
 
 const fixtureSieveFeed = Buffer.from(JSON.stringify({
   '2026-12-06': { link: '^sieve_date$' },
@@ -58,9 +112,18 @@ export async function serveFixtures() {
   files.set('/sieve-feed.json', { type: 'application/json; charset=utf-8', body: fixtureSieveFeed });
 
   const requests = [];
+  const openStreams = new Set();
   let albumRefresh;
+  let b3SlowGate;
   let mdFailGet = false;
   let mdFailUrl = '';
+  let b7ChunkedGets = 0;
+  let b7ChunkedBytesSent = 0;
+  let b7ChunkedAborted = false;
+  const clipWebm = files.get('/clip.webm').body;
+  const clipHeaderEnd = clipWebm.indexOf(Buffer.from([0x1f, 0x43, 0xb6, 0x75]));
+  const clipHeaderOnly = clipWebm.subarray(0, clipHeaderEnd > 0 ? clipHeaderEnd : 486);
+
   const server = createServer(async (request, response) => {
     const url = URL.parse(request.url, origin);
     if (!url || (url.origin !== origin && !virtualOrigins.has(url.origin))) {
@@ -72,11 +135,126 @@ export async function serveFixtures() {
       url: url.href,
       pathname: url.pathname,
       referer: request.headers.referer ?? '',
+      cookie: request.headers.cookie ?? '',
     });
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       response.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;
     }
+
+    // Q4 cookie routes.
+    if (url.pathname === '/set-cookie') {
+      const val = url.searchParams.get('val') || 'unset';
+      response.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Set-Cookie': `baim_jar=${encodeURIComponent(val)}; Path=/`,
+      }).end(`<!doctype html><meta charset="utf-8"><title>Cookie set</title><p id="cookie-val">${val}</p>`);
+      return;
+    }
+    if (url.pathname === '/cookie-resolve') {
+      const body = Buffer.from(request.headers.cookie || 'NO_COOKIE', 'utf8');
+      response.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Length': body.length,
+      }).end(request.method === 'HEAD' ? undefined : body);
+      return;
+    }
+
+    // B3 slow-resolve route.
+    if (url.pathname === '/b3-slow') {
+      if (b3SlowGate) {
+        b3SlowGate.onRequest?.();
+        await b3SlowGate.promise;
+        if (response.destroyed) return;
+      }
+      const body = Buffer.from('B3_PAGE_BODY', 'utf8');
+      response.writeHead(200, {
+        'Content-Type': 'text/plain; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'Content-Length': body.length,
+      }).end(request.method === 'HEAD' ? undefined : body);
+      return;
+    }
+
+    // B7 copy-image budget fixtures (#599).
+    if (url.pathname === '/b7-oversized-100mp.png') {
+      const png = build120MpPng();
+      response.writeHead(200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'no-store',
+        'Content-Length': png.length,
+      }).end(request.method === 'HEAD' ? undefined : png);
+      return;
+    }
+    if (url.pathname === '/b7-oversized-chunked.svg') {
+      if (request.method === 'HEAD') {
+        response.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'no-store' }).end();
+        return;
+      }
+      b7ChunkedGets++;
+      if (b7ChunkedGets === 1) {
+        response.writeHead(200, {
+          'Content-Type': 'image/svg+xml',
+          'Cache-Control': 'no-store',
+          'Content-Length': wideSvgBody.length,
+        }).end(wideSvgBody);
+        return;
+      }
+      // GET #2+: stream >50 MiB chunked with NO Content-Length header to exercise streaming cap.
+      response.writeHead(200, {
+        'Content-Type': 'image/png',
+        'Cache-Control': 'no-store',
+      });
+      openStreams.add(response);
+      response.on('close', () => {
+        openStreams.delete(response);
+        if (!response.writableEnded) b7ChunkedAborted = true;
+      });
+      const chunk = Buffer.alloc(1024 * 1024);
+      for (let i = 0; i < 60; i++) {
+        if (response.destroyed || response.writableEnded) {
+          b7ChunkedAborted = true;
+          break;
+        }
+        b7ChunkedBytesSent += chunk.length;
+        const ok = response.write(chunk);
+        if (!ok) await new Promise(r => response.once('drain', r));
+        else await new Promise(r => setImmediate(r));
+      }
+      if (!response.destroyed && !response.writableEnded) response.end();
+      openStreams.delete(response);
+      return;
+    }
+    if (url.pathname === '/b7-stalled-video.webm') {
+      // Serve WebM metadata header (tracks/dimensions) and stall before first video frame cluster.
+      response.writeHead(200, {
+        'Content-Type': 'video/webm',
+        'Cache-Control': 'no-store',
+        'Content-Length': clipWebm.length,
+      });
+      if (request.method === 'HEAD') {
+        response.end();
+        return;
+      }
+      openStreams.add(response);
+      response.on('close', () => openStreams.delete(response));
+      response.write(clipHeaderOnly);
+      return;
+    }
+
+    // B6 preload candidate images (/b6-img/<n>.png).
+    if (url.pathname.startsWith('/b6-img/')) {
+      const thumb = files.get('/thumb.png');
+      response.writeHead(200, {
+        'Content-Type': thumb.type,
+        'Cache-Control': 'no-store',
+        'Content-Length': thumb.body.length,
+      }).end(request.method === 'HEAD' ? undefined : thumb.body);
+      return;
+    }
+
     const file = files.get(url.pathname);
     if (!file) {
       response.writeHead(404).end();
@@ -145,6 +323,26 @@ export async function serveFixtures() {
     setMdFailUrl(substring) {
       mdFailUrl = String(substring || '');
     },
+    resetB7() {
+      b7ChunkedGets = 0;
+      b7ChunkedBytesSent = 0;
+      b7ChunkedAborted = false;
+    },
+    getB7Stats() {
+      return {
+        gets: b7ChunkedGets,
+        bytesSent: b7ChunkedBytesSent,
+        aborted: b7ChunkedAborted,
+      };
+    },
+    deferB3Resolve(onRequest) {
+      const gate = { ...Promise.withResolvers(), onRequest };
+      b3SlowGate = gate;
+      return () => {
+        if (b3SlowGate === gate) b3SlowGate = undefined;
+        gate.resolve();
+      };
+    },
     deferAlbumRefresh() {
       const gate = { ...Promise.withResolvers(), initialRequestSeen: false };
       albumRefresh = gate;
@@ -155,6 +353,9 @@ export async function serveFixtures() {
     },
     async close() {
       albumRefresh?.resolve();
+      b3SlowGate?.resolve();
+      for (const stream of openStreams) stream.destroy();
+      openStreams.clear();
       const closed = once(server, 'close');
       server.close();
       server.closeAllConnections();

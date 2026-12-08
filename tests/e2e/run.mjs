@@ -94,7 +94,12 @@ function inspectPopup() {
     playerFrame: (() => {
       const frame = popup.querySelector('iframe[src*="player/player.html"]');
       if (!frame) return null;
-      return { src: frame.getAttribute('src') || '', visible: visible(frame) };
+      const r = frame.getBoundingClientRect();
+      return {
+        src: frame.getAttribute('src') || '',
+        visible: visible(frame),
+        rect: { left: r.left, top: r.top, width: r.width, height: r.height },
+      };
     })(),
     video: video && {
       url: video.currentSrc,
@@ -257,34 +262,54 @@ async function checkGallerySelection(t, page, origin, releaseRefresh, allowLegac
     `The second gallery image should stay selected. ${observed}`);
 }
 
-async function readPlayerFrameTime(browser) {
+async function findPlayerFrameContext(browser) {
   // Firefox 161 can leave Puppeteer's page.frames() URL at about:blank for extension iframes (#362).
   const { result: { contexts } } = await browser.connection.send('browsingContext.getTree', {});
   const stack = [...(contexts || [])];
-  let playerCtx;
   while (stack.length > 0) {
     const ctx = stack.pop();
     if (typeof ctx.url === 'string' && ctx.url.includes('/player/player.html')) {
-      playerCtx = ctx.context;
-      break;
+      return ctx.context;
     }
     if (Array.isArray(ctx.children)) stack.push(...ctx.children);
   }
-  if (!playerCtx) return 0;
+  return null;
+}
+
+async function inspectPlayerFrameVideo(browser) {
+  const playerCtx = await findPlayerFrameContext(browser);
+  if (!playerCtx) return null;
   try {
     const { result } = await browser.connection.send('script.callFunction', {
       target: { context: playerCtx },
       functionDeclaration: (() => {
         const v = document.querySelector('video');
-        return v ? v.currentTime : 0;
+        if (!v) return '';
+        return JSON.stringify({
+          currentTime: v.currentTime,
+          playbackRate: v.playbackRate,
+          loop: Boolean(v.loop),
+          volume: v.volume,
+          muted: Boolean(v.muted),
+          paused: Boolean(v.paused),
+          readyState: v.readyState,
+          width: v.videoWidth,
+          height: v.videoHeight,
+        });
       }).toString(),
       arguments: [],
       awaitPromise: false,
     });
-    return result?.type === 'success' ? Number(result.result?.value) || 0 : 0;
+    if (result?.type !== 'success' || !result.result?.value) return null;
+    return JSON.parse(result.result.value);
   } catch {
-    return 0;
+    return null;
   }
+}
+
+async function readPlayerFrameTime(browser) {
+  const info = await inspectPlayerFrameVideo(browser);
+  return Number(info?.currentTime) || 0;
 }
 
 async function openFixture(page, url) {
@@ -506,7 +531,7 @@ const directory = resolve(explicitExt ?? fileURLToPath(
 const hasOnboardingPage = existsSync(join(directory, 'options/onboarding.html'));
 
 if (!freshProfile) {
-  test(`Firefox add-on at ${directory}`, { timeout: 240_000 }, async t => {
+  test(`Firefox add-on at ${directory}`, { timeout: 300_000 }, async t => {
     const extension = await readExtension(directory);
     if (!explicitExt) {
       assert(extension.id, 'src/manifest.json must declare browser_specific_settings.gecko.id.');
@@ -2911,6 +2936,620 @@ if (!freshProfile) {
       await patchPrefs(browser, optionsUrl, { hz: prev.hz, keys: prev.keys });
     });
 
+    await t.test('B7: copy image enforces 50 MiB chunked cap, 100 MP pixel cap, and 3 s stalled video seek deadline with localized COPY_IMG_FAIL toast', baimFeatureOptions, async () => {
+      const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
+      const copyFailText = enMessages.COPY_IMG_FAIL?.message || '';
+      assert(copyFailText.length > 0, 'B7: en locale must define COPY_IMG_FAIL.');
+
+      try {
+        await openFixture(page, `${fixtures.origin}/v2-w1.html`);
+
+        // 1. >50 MiB chunked stream with no Content-Length (70000x1 SVG falls through canvas.toBlob to fetchImageBlob).
+        fixtures.resetB7();
+        await clearClipboard(browser, optionsUrl);
+        await page.bringToFront();
+        await page.hover('#b7-chunked-link');
+        await waitForPopup(page, 'B7: 70000x1 SVG fixture should open before copy attempt',
+          s => s.visible && s.image?.visible && s.image.url.includes('/b7-oversized-chunked.svg'));
+        await page.keyboard.press('i');
+        const chunkedToast = await waitForPopup(page,
+          `B7: >50 MiB chunked copy must show localized COPY_IMG_FAIL (${copyFailText})`,
+          s => Boolean(s.toast && s.toast.includes(copyFailText)),
+          8_000);
+        assert(chunkedToast.toast.includes(copyFailText),
+          `B7: Expected COPY_IMG_FAIL toast, got ${JSON.stringify(chunkedToast.toast)}`);
+        const b7Stats = fixtures.getB7Stats();
+        assert(b7Stats.gets >= 2, `B7: Expected fallback fetch GET #2 for chunked fixture, got ${JSON.stringify(b7Stats)}`);
+        assert(b7Stats.bytesSent >= 50 * 1024 * 1024,
+          `B7: Expected server to stream at least 50 MiB before abort, got ${JSON.stringify(b7Stats)}`);
+        assert.equal(b7Stats.aborted, true,
+          `B7: Client must abort oversized chunked stream before 60 MiB completion, got ${JSON.stringify(b7Stats)}`);
+        const clipAfterChunked = await readClipboard(browser, optionsUrl);
+        assert.equal(clipAfterChunked.pngMagic, false, 'B7: Over-50 MiB copy must not place a PNG on the clipboard.');
+        await page.bringToFront();
+        await page.hover('#outside');
+        await waitForPopup(page, 'B7: Popup and toast should clear after chunked check',
+          s => !s.visible && s.toast === '', 8_000);
+
+        // 2. 120 MP PNG (12000x10000 1-bit PNG, ~14.6 KB) fails fast with COPY_IMG_FAIL and no hang.
+        await clearClipboard(browser, optionsUrl);
+        await page.bringToFront();
+        await page.hover('#b7-100mp-link');
+        await waitForPopup(page, 'B7: 120 MP PNG fixture should load metadata/popup before copy attempt',
+          s => s.visible && s.image?.visible && s.image.url.includes('/b7-oversized-100mp.png'),
+          8_000);
+        const mpStart = performance.now();
+        await page.keyboard.press('i');
+        await waitForPopup(page,
+          `B7: 120 MP PNG copy must show localized COPY_IMG_FAIL (${copyFailText}) quickly`,
+          s => Boolean(s.toast && s.toast.includes(copyFailText)),
+          5_000);
+        const mpElapsed = performance.now() - mpStart;
+        assert(mpElapsed < 4_500, `B7: 120 MP PNG copy should fail promptly without hanging, took ${mpElapsed.toFixed(0)}ms`);
+        const clipAfter100Mp = await readClipboard(browser, optionsUrl);
+        assert.equal(clipAfter100Mp.pngMagic, false, 'B7: Over-100 MP copy must not place a PNG on the clipboard.');
+        await page.bringToFront();
+        await page.hover('#outside');
+        await waitForPopup(page, 'B7: Popup and toast should clear after 100 MP check',
+          s => !s.visible && s.toast === '', 8_000);
+
+        // 3. Stalled WebM video (readyState === 1 < 2) hits 3 s offscreen seek deadline and shows COPY_IMG_FAIL.
+        await clearClipboard(browser, optionsUrl);
+        await page.bringToFront();
+        await page.hover('#b7-stalled-vid');
+        await waitForPopup(page, 'B7: Stalled WebM fixture should open video popup with metadata only (readyState < 2)',
+          s => s.visible && s.video?.visible && s.video.readyState < 2,
+          8_000);
+        const seekStart = performance.now();
+        await page.keyboard.press('i');
+        await waitForPopup(page,
+          `B7: Stalled video seek must fail after 3 s deadline with localized COPY_IMG_FAIL (${copyFailText})`,
+          s => Boolean(s.toast && s.toast.includes(copyFailText)),
+          7_000);
+        const seekElapsed = performance.now() - seekStart;
+        assert(seekElapsed >= 2_500 && seekElapsed <= 6_500,
+          `B7: Stalled video seek should hit ~3 s deadline (2.5-6.5 s), took ${seekElapsed.toFixed(0)}ms`);
+        const clipAfterSeek = await readClipboard(browser, optionsUrl);
+        assert.equal(clipAfterSeek.pngMagic, false, 'B7: Stalled video seek failure must not place a PNG on the clipboard.');
+      } finally {
+        await page.bringToFront().catch(() => {});
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after B7 check', s => !s.visible).catch(() => {});
+      }
+    });
+
+    await t.test('B8: custom hz.toolbarButtons containing K and U renders those buttons in custom order', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      await patchPrefs(browser, optionsUrl, {
+        hz: { ...prev.hz, toolbarButtons: 'XUKSOZ' },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/w3-features.html`);
+        await page.hover('#video-link-1');
+        await waitForPopup(page, 'B8: Video popup should open before FZ',
+          s => s.visible && s.video?.visible && s.video.readyState >= 2 && !s.video.error);
+        await page.keyboard.press('Enter');
+        await delay(200);
+
+        const barInfo = await page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const tbar = root?.querySelector('#imagus-toolbar');
+          const buttons = Array.from(tbar?.querySelectorAll('button, [data-action], [role="button"]') || [])
+            .map(el => ({
+              action: el.dataset.action || '',
+              title: el.getAttribute('title') || '',
+              ariaLabel: el.getAttribute('aria-label') || '',
+              hidden: getComputedStyle(el).display === 'none',
+            }))
+            .filter(b => !b.hidden);
+          return {
+            pipSupported: Boolean(document.pictureInPictureEnabled && HTMLVideoElement.prototype?.requestPictureInPicture),
+            buttons,
+          };
+        });
+        const actions = barInfo.buttons.map(b => b.action);
+        const loopIdx = actions.findIndex(a => /loop/i.test(a));
+        const pipIdx = actions.findIndex(a => /pip/i.test(a));
+        const saveIdx = actions.findIndex(a => /save/i.test(a));
+        const openIdx = actions.findIndex(a => /open/i.test(a));
+        assert(loopIdx > 0, `B8: Custom layout XUKSOZ must render U (videoLoop) button, got ${JSON.stringify(barInfo.buttons)}`);
+        assert(saveIdx > loopIdx && openIdx > saveIdx,
+          `B8: Custom layout XUKSOZ must preserve button order (U before S before O), got ${JSON.stringify(actions)}`);
+        if (barInfo.pipSupported) {
+          assert(pipIdx > loopIdx && pipIdx < saveIdx,
+            `B8: Where PiP is supported, custom layout XUKSOZ must render K (pip) between U and S, got ${JSON.stringify(actions)}`);
+        }
+        // Unrequested letters from the full 21-letter bar (e.g. rotL/rotR/flipH/flipV/gallery) must not appear.
+        assert(!actions.some(a => /rot|flip|gallery|info/i.test(a)),
+          `B8: Custom layout XUKSOZ must not render unrequested buttons, got ${JSON.stringify(actions)}`);
+      } finally {
+        await page.bringToFront().catch(() => {});
+        await page.keyboard.press('Escape').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after B8 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
+    await t.test('B10: pressing I on HLS video in strict-CSP S1 player frame copies a non-zero PNG to clipboard', baimFeatureOptions, async () => {
+      await clearClipboard(browser, optionsUrl);
+      try {
+        await openFixture(page, `${fixtures.origin}/s1-default-none.html`);
+        const deadline = performance.now() + 6_000;
+        await page.hover('#hls-link');
+        await waitForPopup(page, 'B10: Strict-CSP HLS link should open S1 player frame',
+          s => s.visible && Boolean(s.playerFrame?.visible), 5_000);
+        let currentTime = 0;
+        while (performance.now() < deadline) {
+          currentTime = await readPlayerFrameTime(browser);
+          if (currentTime > 0.5) break;
+          await delay(100);
+        }
+        assert(currentTime > 0.5, `B10: Expected S1 player video currentTime > 0.5 before capture, got ${currentTime}`);
+
+        await page.bringToFront();
+        await page.keyboard.press('i');
+        const clip = await waitForClipboard(
+          browser,
+          'B10: Pressing I on S1 player frame video must put a non-zero PNG on the clipboard',
+          c => c.pngMagic === true && c.pngBytes > 0,
+          8_000,
+          optionsUrl,
+        );
+        assert.equal(clip.pngMagic, true, 'B10: Clipboard must contain a valid PNG signature.');
+        assert(clip.pngBytes > 0, `B10: Clipboard PNG must be non-zero size, got ${clip.pngBytes}`);
+      } finally {
+        await page.bringToFront().catch(() => {});
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after B10 check', s => !s.visible).catch(() => {});
+      }
+    });
+
+    await t.test('B12: Options Clear/Escape rebind, Reset shortcuts (keys-only), unblurred beforeunload guard, advanced search + empty state, and invalid grant save block', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys', 'grants']);
+      try {
+        await withOptions(browser, optionsUrl, async options => {
+          // 1. Clear hz_reset with the Clear button, then bind it to Escape again.
+          await options.click('nav#nav_menu a[href="#tools"]');
+          const clearResetSel = 'button[data-shortcut-action="clear"][data-shortcut-target="keys_hz-reset"]';
+          await options.waitForSelector(clearResetSel, { visible: true });
+          await options.click(clearResetSel);
+          await waitForCondition(options, () => document.getElementById('keys_hz-reset')?.value === '');
+
+          await options.click('#keys_hz-reset');
+          await options.keyboard.press('Escape');
+          await waitForCondition(options, () => document.getElementById('keys_hz-reset')?.value === 'Escape');
+
+          // Also clear another shortcut so Reset shortcuts has a visible key delta to restore.
+          const clearFlipSel = 'button[data-shortcut-action="clear"][data-shortcut-target="keys_flipH"]';
+          await options.click(clearFlipSel);
+          await waitForCondition(options, () => document.getElementById('keys_flipH')?.value === '');
+
+          // 2. Unblurred edit on #hz_delay triggers #save_button.alert and cancelable beforeunload (F62).
+          await options.click('nav#nav_menu a[href="#settings"]');
+          await options.waitForSelector('#hz_delay', { visible: true });
+          await options.click('#hz_delay');
+          await options.keyboard.down('Control');
+          await options.keyboard.press('a');
+          await options.keyboard.up('Control');
+          await options.keyboard.type('750');
+          await waitForCondition(options, () =>
+            document.getElementById('hz_delay')?.value === '750' &&
+            document.getElementById('save_button')?.classList.contains('alert'));
+          const beforeUnloadDirty = await options.evaluate(() => {
+            const ev = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(ev);
+            return ev.defaultPrevented;
+          });
+          assert.equal(beforeUnloadDirty, true,
+            'B12/F62: Unblurred edit to #hz_delay must trigger beforeunload unsaved-changes guard.');
+
+          // 3. "Reset shortcuts" restores only keys while keeping #hz_delay and dirty state (F63).
+          await options.click('nav#nav_menu a[href="#tools"]');
+          await options.waitForSelector('#shortcuts_reset_all', { visible: true });
+          await options.click('#shortcuts_reset_all');
+          await waitForCondition(options, () => Boolean(document.getElementById('keys_flipH')?.value));
+          const afterResetState = await options.evaluate(() => {
+            const ev = new Event('beforeunload', { cancelable: true });
+            window.dispatchEvent(ev);
+            return {
+              flipH: document.getElementById('keys_flipH')?.value || '',
+              hzReset: document.getElementById('keys_hz-reset')?.value || '',
+              hzDelay: document.getElementById('hz_delay')?.value || '',
+              saveDirty: Boolean(document.getElementById('save_button')?.classList.contains('alert')),
+              beforeUnloadPrevented: ev.defaultPrevented,
+            };
+          });
+          assert.equal(afterResetState.hzReset, 'Escape', 'B12: Reset shortcuts must keep hz_reset at Escape.');
+          assert(afterResetState.flipH.length > 0, `B12: Reset shortcuts must restore cleared flipH, got ${JSON.stringify(afterResetState)}`);
+          assert.equal(afterResetState.hzDelay, '750', 'B12/F63: Reset shortcuts must not alter non-key setting #hz_delay.');
+          assert.equal(afterResetState.saveDirty, true, 'B12/F63: Reset shortcuts must preserve Save dirty indicator for #hz_delay.');
+          assert.equal(afterResetState.beforeUnloadPrevented, true, 'B12/F63: Reset shortcuts must preserve beforeunload dirty guard.');
+
+          // 4. Search finds an advanced row (#hz_scrollDelay) and shows localized empty state on no match.
+          await options.click('nav#nav_menu a[href="#settings"]');
+          const scrollLabel = await options.evaluate(() =>
+            document.querySelector('label[for="hz_scrollDelay"]')?.textContent?.trim() || 'scroll');
+          const searchWord = scrollLabel.split(/\s+/).find(w => w.length >= 4) || 'scroll';
+          await options.click('#options_search');
+          await options.keyboard.down('Control');
+          await options.keyboard.press('a');
+          await options.keyboard.up('Control');
+          await options.keyboard.type(searchWord);
+          await waitForCondition(options, () => {
+            const input = document.getElementById('hz_scrollDelay');
+            return Boolean(input && input.getClientRects().length > 0);
+          });
+          const emptyHiddenOnMatch = await options.evaluate(() => {
+            const empty = document.getElementById('options_search_empty');
+            return !empty || getComputedStyle(empty).display === 'none';
+          });
+          assert.equal(emptyHiddenOnMatch, true, 'B12: Empty search banner must stay hidden when advanced row matches.');
+
+          await options.click('#options_search');
+          await options.keyboard.down('Control');
+          await options.keyboard.press('a');
+          await options.keyboard.up('Control');
+          await options.keyboard.type('zzz-baim-no-such-option-999');
+          await waitForCondition(options, () => {
+            const empty = document.getElementById('options_search_empty');
+            return Boolean(empty && getComputedStyle(empty).display !== 'none' && empty.textContent.trim().length > 0);
+          });
+          await options.click('#clear_options_search');
+          await waitForCondition(options, () => (document.getElementById('options_search')?.value || '') === '');
+
+          // 5. Invalid ~~: regex grant highlights textarea with localized error and blocks Save (D16/F64).
+          await options.click('nav#nav_menu a[href="#grants"]');
+          await options.waitForSelector('#grants_rules', { visible: true });
+          await options.evaluate(() => {
+            const area = document.getElementById('grants_rules');
+            area.value = '~~:[unclosed';
+            area.dispatchEvent(new Event('input', { bubbles: true }));
+            area.dispatchEvent(new Event('change', { bubbles: true }));
+          });
+          await waitForCondition(options, () => {
+            const err = document.getElementById('grants_rules_error');
+            return Boolean(err && getComputedStyle(err).display !== 'none' && err.textContent.trim().length > 0);
+          });
+          const grantUi = await options.evaluate(() => {
+            const area = document.getElementById('grants_rules');
+            const err = document.getElementById('grants_rules_error');
+            return {
+              invalidAttr: area?.getAttribute('aria-invalid') === 'true',
+              invalidClass: area?.classList.contains('grant-invalid') || area?.classList.contains('invalid') || area?.classList.contains('error'),
+              errText: err?.textContent?.trim() || '',
+            };
+          });
+          assert(grantUi.invalidAttr || grantUi.invalidClass,
+            `B12: Invalid grant textarea must be highlighted (aria-invalid or invalid class), got ${JSON.stringify(grantUi)}`);
+          assert(!/SyntaxError|Unterminated character class/i.test(grantUi.errText),
+            `B12/F64: Grant validation error must be localized without raw JS SyntaxError text, got ${JSON.stringify(grantUi.errText)}`);
+
+          await options.click('#save_button');
+          await delay(300);
+          const blockedSave = await options.evaluate(async () => ({
+            saveStillDirty: Boolean(document.getElementById('save_button')?.classList.contains('alert')),
+            stored: await window.browser.storage.local.get('grants'),
+          }));
+          assert.equal(blockedSave.saveStillDirty, true, 'B12: Clicking Save with an invalid grant must be blocked.');
+          assert(!JSON.stringify(blockedSave.stored.grants || []).includes('[unclosed'),
+            `B12: Invalid grant must not be written to storage, got ${JSON.stringify(blockedSave.stored.grants)}`);
+        });
+      } finally {
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz, keys: prev.keys, grants: prev.grants ?? [] });
+      }
+    });
+
+    await t.test('Q5: S1 player frame full-zoom key and wheel relay (speed, loop, volume)', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys']);
+      await patchPrefs(browser, optionsUrl, {
+        hz: { ...prev.hz, wheelVolume: true, mediaVolume: 40 },
+        keys: { ...prev.keys, videoLoop: 'Alt+Shift+V' },
+      });
+      try {
+        await openFixture(page, `${fixtures.origin}/s1-default-none.html`);
+        const deadline = performance.now() + 6_000;
+        await page.hover('#hls-link');
+        await waitForPopup(page, 'Q5: Strict-CSP HLS should open S1 player frame',
+          s => s.visible && Boolean(s.playerFrame?.visible), 5_000);
+        let ready = null;
+        while (performance.now() < deadline) {
+          ready = await inspectPlayerFrameVideo(browser);
+          if (ready && ready.currentTime > 0.3) break;
+          await delay(100);
+        }
+        assert(ready && ready.currentTime > 0.3, `Q5: S1 player video should advance before FZ, got ${JSON.stringify(ready)}`);
+
+        // Enter Full Zoom and focus inside the extension player iframe so input originates in-frame.
+        await page.keyboard.press('Enter');
+        await delay(250);
+        const fzState = await page.evaluate(inspectPopup);
+        const rect = fzState.playerFrame?.rect;
+        assert(rect && rect.width > 50 && rect.height > 50,
+          `Q5: Expected visible player frame rect in FZ, got ${JSON.stringify(fzState.playerFrame)}`);
+        const clickX = rect.left + rect.width * 0.5;
+        const clickY = rect.top + rect.height * 0.3;
+        await page.mouse.click(clickX, clickY);
+        await delay(150);
+
+        const before = await inspectPlayerFrameVideo(browser);
+        assert(before, 'Q5: Could not inspect video inside S1 player frame.');
+
+        // Speed up (]) -> 1.25x, reset (\) -> 1.0x.
+        await page.keyboard.press(']');
+        let afterUp = null;
+        const speedUpDeadline = performance.now() + 3_000;
+        while (performance.now() < speedUpDeadline) {
+          afterUp = await inspectPlayerFrameVideo(browser);
+          if (afterUp && Math.abs(afterUp.playbackRate - 1.25) <= 0.02) break;
+          await delay(80);
+        }
+        assert(afterUp && Math.abs(afterUp.playbackRate - 1.25) <= 0.02,
+          `Q5: Speed key ] inside S1 FZ frame must set playbackRate=1.25, got ${JSON.stringify(afterUp)}`);
+
+        await page.keyboard.press('\\');
+        let afterReset = null;
+        const speedResetDeadline = performance.now() + 3_000;
+        while (performance.now() < speedResetDeadline) {
+          afterReset = await inspectPlayerFrameVideo(browser);
+          if (afterReset && Math.abs(afterReset.playbackRate - 1) <= 0.02) break;
+          await delay(80);
+        }
+        assert(afterReset && Math.abs(afterReset.playbackRate - 1) <= 0.02,
+          `Q5: Speed reset \\ inside S1 FZ frame must restore playbackRate=1, got ${JSON.stringify(afterReset)}`);
+
+        // Volume up key (ArrowUp) inside focused S1 FZ frame raises volume.
+        const volBeforeKey = afterReset.volume;
+        await page.keyboard.press('ArrowUp');
+        let afterVolKey = null;
+        const volKeyDeadline = performance.now() + 3_000;
+        while (performance.now() < volKeyDeadline) {
+          afterVolKey = await inspectPlayerFrameVideo(browser);
+          if (afterVolKey && afterVolKey.volume > volBeforeKey) break;
+          await delay(80);
+        }
+        assert(afterVolKey && afterVolKey.volume > volBeforeKey,
+          `Q5: Volume key ArrowUp inside S1 FZ frame must raise volume (${volBeforeKey} -> ${afterVolKey?.volume})`);
+
+        // Loop toggle (Alt+Shift+V).
+        await page.keyboard.down('Alt');
+        await page.keyboard.down('Shift');
+        await page.keyboard.press('V');
+        await page.keyboard.up('Shift');
+        await page.keyboard.up('Alt');
+        let afterLoop = null;
+        const loopDeadline = performance.now() + 3_000;
+        while (performance.now() < loopDeadline) {
+          afterLoop = await inspectPlayerFrameVideo(browser);
+          if (afterLoop && afterLoop.loop === !before.loop) break;
+          await delay(80);
+        }
+        assert.equal(afterLoop?.loop, !before.loop,
+          `Q5: Loop shortcut inside S1 FZ frame must toggle video.loop (${before.loop} -> ${!before.loop}), got ${JSON.stringify(afterLoop)}`);
+
+        // Wheel relay in FZ over S1 player frame: Ctrl+wheel raises volume, plain wheel zooms popup.
+        const volBefore = afterLoop.volume;
+        await page.mouse.move(clickX, clickY);
+        await page.keyboard.down('Control');
+        await page.mouse.wheel({ deltaY: -120 });
+        await page.keyboard.up('Control');
+        let afterWheel = null;
+        const wheelDeadline = performance.now() + 3_000;
+        while (performance.now() < wheelDeadline) {
+          afterWheel = await inspectPlayerFrameVideo(browser);
+          if (afterWheel && afterWheel.volume > volBefore) break;
+          await delay(80);
+        }
+        assert(afterWheel && afterWheel.volume > volBefore,
+          `Q5: Ctrl+wheel-up over S1 FZ frame must relay and raise volume (${volBefore} -> ${afterWheel?.volume})`);
+
+        const popupWBefore = (await page.evaluate(inspectPopup)).popupRect.width;
+        await page.mouse.move(clickX, clickY);
+        await page.mouse.wheel({ deltaY: -120 });
+        await waitForPopup(page,
+          'Q5: Plain wheel-up over S1 FZ frame must relay and zoom the popup',
+          s => s.visible && s.popupRect.width > popupWBefore,
+          3_000);
+      } finally {
+        await page.bringToFront().catch(() => {});
+        await page.keyboard.press('Escape').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after Q5 FZ relay check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz, keys: prev.keys });
+      }
+    });
+
+    await t.test('Q5 (F50): hz.delay=1500 delays video hover cleanly and plays native WebM and S1 HLS without error', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, delay: 1500 } });
+      try {
+        // 1. Native WebM video hover with 1500 ms delay.
+        await openFixture(page, `${fixtures.origin}/w3-features.html`);
+        const t0 = performance.now();
+        await page.hover('#video-link-1');
+        await delay(700);
+        const midNative = await page.evaluate(inspectPopup);
+        assert.equal(midNative.visible, false, 'Q5/F50: Video popup must stay hidden during hz.delay=1500.');
+        const nativePlaying = await waitForPopup(page,
+          'Q5/F50: Native WebM video should open and play cleanly after hz.delay=1500',
+          s => s.visible && s.video?.visible && s.video.readyState >= 2 && !s.video.error,
+          6_000);
+        const nativeElapsed = performance.now() - t0;
+        assert(nativeElapsed >= 1_100, `Q5/F50: Native video opened too early for hz.delay=1500 (${nativeElapsed.toFixed(0)}ms)`);
+        assert.equal(nativePlaying.toast, '', `Q5/F50: Native video with hz.delay=1500 must show no error toast, got ${JSON.stringify(nativePlaying.toast)}`);
+        await page.hover('#outside');
+        await waitForPopup(page, 'Popup should hide after Q5/F50 native video check', s => !s.visible);
+
+        // 2. Strict-CSP S1 HLS video hover with 1500 ms delay.
+        await openFixture(page, `${fixtures.origin}/s1-default-none.html`);
+        const t1 = performance.now();
+        await page.hover('#hls-link');
+        await delay(700);
+        const midS1 = await page.evaluate(inspectPopup);
+        assert.equal(midS1.visible, false, 'Q5/F50: S1 HLS popup must stay hidden during hz.delay=1500.');
+        await waitForPopup(page,
+          'Q5/F50: S1 HLS player frame should open after hz.delay=1500',
+          s => s.visible && Boolean(s.playerFrame?.visible),
+          6_000);
+        const s1OpenElapsed = performance.now() - t1;
+        assert(s1OpenElapsed >= 1_100, `Q5/F50: S1 HLS frame opened too early for hz.delay=1500 (${s1OpenElapsed.toFixed(0)}ms)`);
+        const s1PlayDeadline = performance.now() + 5_000;
+        let s1Time = 0;
+        while (performance.now() < s1PlayDeadline) {
+          s1Time = await readPlayerFrameTime(browser);
+          if (s1Time > 0.2) break;
+          await delay(100);
+        }
+        assert(s1Time > 0.2, `Q5/F50: S1 HLS video must play after hz.delay=1500, got currentTime=${s1Time}`);
+        const s1State = await page.evaluate(inspectPopup);
+        assert.equal(s1State.toast, '', `Q5/F50: S1 HLS with hz.delay=1500 must show no error toast, got ${JSON.stringify(s1State.toast)}`);
+        await page.hover('#outside');
+        await waitForPopup(page, 'Popup should hide after Q5/F50 S1 check', s => !s.visible);
+      } finally {
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after Q5/F50 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
+    await t.test('B2: synthetic (isTrusted=false) keys trigger no save, open, copy, history, or grant mutation while trusted input still works', {
+      ...baimFeatureOptions,
+      todo: 'B2: awaiting synced V2-W1-A + Feat gallery/fzClickAct trusted-input guards',
+    }, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['grants']);
+      try {
+        await openFixture(page, `${fixtures.origin}/v2-w1.html`);
+        await clearClipboard(browser, optionsUrl);
+        const beforeDownloads = new Set(await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id))));
+        const beforePages = (await browser.pages()).length;
+
+        await page.bringToFront();
+        await page.hover('#thumbnail');
+        await waitForImage(page, fixtures.origin, largeImage, 'B2: Popup should open before synthetic input');
+
+        await page.evaluate(() => {
+          const dispatches = [
+            new KeyboardEvent('keydown', { key: 's', ctrlKey: true, bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'o', bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'i', bubbles: true, cancelable: true }),
+            new KeyboardEvent('keydown', { key: 'h', bubbles: true, cancelable: true }),
+          ];
+          for (const ev of dispatches) window.dispatchEvent(ev);
+        });
+        await delay(400);
+
+        const afterDownloads = await withOptions(browser, optionsUrl, opt =>
+          opt.evaluate(async () => (await window.browser.downloads.search({})).map(d => d.id)));
+        const newDownloads = afterDownloads.filter(id => !beforeDownloads.has(id));
+        const afterPages = (await browser.pages()).length;
+        const clip = await readClipboard(browser, optionsUrl);
+        const afterGrants = (await getPrefs(browser, optionsUrl, ['grants'])).grants || [];
+
+        assert.equal(newDownloads.length, 0, 'B2: Synthetic Ctrl+S must trigger 0 downloads.');
+        assert.equal(afterPages, beforePages, 'B2: Synthetic O must open 0 new tabs.');
+        assert.equal(clip.text, '', 'B2: Synthetic Ctrl+C must not write URL to clipboard.');
+        assert.equal(clip.pngMagic, false, 'B2: Synthetic I must not write PNG to clipboard.');
+        assert.deepEqual(afterGrants, prev.grants ?? [], 'B2: Synthetic keys must not mutate grants.');
+
+        // Trusted Ctrl+C still works.
+        await page.bringToFront();
+        await page.keyboard.down('Control');
+        await page.keyboard.press('c');
+        await page.keyboard.up('Control');
+        await waitForClipboard(browser, 'B2: Trusted Ctrl+C must still copy image URL',
+          c => c.text === `${fixtures.origin}/large.png`, timeout, optionsUrl);
+      } finally {
+        await page.bringToFront().catch(() => {});
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after B2 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { grants: prev.grants ?? [] });
+      }
+    });
+
+    await t.test('B3: sieve reorder during an in-flight resolve never resolves through another rule', {
+      ...baimFeatureOptions,
+      todo: 'B3: awaiting V2-W1-A sieveRev/stale_sieve handling',
+    }, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['sieve']);
+      let release = null;
+      try {
+        await openFixture(page, `${fixtures.origin}/v2-w1.html`);
+        let reqSeenResolve;
+        const reqSeen = new Promise(r => { reqSeenResolve = r; });
+        release = fixtures.deferB3Resolve(() => reqSeenResolve());
+
+        await page.hover('#b3-slow-link');
+        await Promise.race([
+          reqSeen,
+          delay(5_000).then(() => assert.fail('B3: Timed out waiting for in-flight /b3-slow request')),
+        ]);
+
+        // Swap order of _BAIM_E2E_B3_A and _BAIM_E2E_B3_B while resolve is in flight.
+        const entries = Object.entries(prev.sieve);
+        const idxA = entries.findIndex(([k]) => k === '_BAIM_E2E_B3_A');
+        const idxB = entries.findIndex(([k]) => k === '_BAIM_E2E_B3_B');
+        assert(idxA >= 0 && idxB >= 0, 'B3: Fixture sieve rules _BAIM_E2E_B3_A/B must exist.');
+        [entries[idxA], entries[idxB]] = [entries[idxB], entries[idxA]];
+        await patchPrefs(browser, optionsUrl, { sieve: Object.fromEntries(entries) });
+
+        release();
+        release = null;
+        await page.bringToFront();
+        const shown = await waitForPopup(page,
+          'B3: Reordering sieve during in-flight resolve must still resolve through _BAIM_E2E_B3_A (never B)',
+          s => s.visible && s.image?.visible && s.image.url.includes('/album-one.png?rule=A'),
+          8_000);
+        assert(!shown.image.url.includes('rule=B'),
+          `B3: Stale rule index must never execute _BAIM_E2E_B3_B, got ${shown.image.url}`);
+      } finally {
+        release?.();
+        await page.bringToFront().catch(() => {});
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after B3 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { sieve: prev.sieve });
+      }
+    });
+
+    await t.test('B6: preload-all queue stays <= 500 unique nodes with visible first under 3x2000 DOM churn', {
+      ...baimFeatureOptions,
+      todo: 'B6: awaiting V2-W1-A bounded preload-all queue',
+    }, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, preload: 3 } });
+      try {
+        await openFixture(page, `${fixtures.origin}/v2-w1.html`);
+        await page.evaluate(() => {
+          const box = document.getElementById('b6-container');
+          for (let round = 0; round < 3; round++) {
+            box.textContent = '';
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < 2000; i++) {
+              const a = document.createElement('a');
+              a.href = `/b6-img/${round}-${i}.png`;
+              a.textContent = `img-${i}`;
+              if (i >= 10) a.style.cssText = 'position:absolute;top:5000px;left:0';
+              frag.appendChild(a);
+            }
+            box.appendChild(frag);
+          }
+        });
+        await delay(250);
+        await page.hover('#b6-probe-link');
+        await waitForImage(page, fixtures.origin, largeImage, 'B6: Probe rule should resolve /large.png');
+        const probeRaw = await page.evaluate(() => document.documentElement.dataset.baimB6Queue || '');
+        assert(probeRaw.length > 0, 'B6: Probe rule did not record dataset.baimB6Queue.');
+        const probe = JSON.parse(probeRaw);
+        assert.equal(typeof probe.total, 'number',
+          `B6: Expected structured { visible, deferred, total } preload queue, got ${probeRaw}`);
+        assert(probe.total <= 500, `B6: Preload queue must be bounded to <= 500 nodes, got ${probeRaw}`);
+        assert(probe.visible > 0, `B6: Visible candidates must be prioritized first, got ${probeRaw}`);
+      } finally {
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after B6 check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+
     await t.test('no uncaught add-on script errors across options tabs, onboarding, and fixture pages', {
       skip: !extensionOrigin ? 'add-on did not install' : false,
     }, async st => {
@@ -3109,6 +3748,17 @@ if (!freshProfile && !explicitExt) {
 
       const page = (await browser.pages())[0] ?? await browser.newPage();
       page.setDefaultTimeout(timeout);
+
+      // Open options helper BEFORE hovering so observing tabs.onCreated never steals focus from page.
+      const opt = await openOptions(browser, new URL(ext.options, extOrigin).href);
+      await opt.evaluate(() => {
+        window.__baimCreatedTabs = [];
+        window.__baimOnCreated = tab => {
+          window.__baimCreatedTabs.push({ id: tab.id, url: tab.url || tab.pendingUrl || '' });
+        };
+        window.browser.tabs.onCreated.addListener(window.__baimOnCreated);
+      });
+
       await openFixture(page, `${fixtures.origin}/s1-worker-none.html`);
       const deadline = performance.now() + 5_000;
       await page.hover('#hls-link');
@@ -3121,6 +3771,33 @@ if (!freshProfile && !explicitExt) {
       assert(failed.toast.includes(blockedText),
         `S1 §4.2: Toast must contain VIDEO_BLOCKED_BY_SITE (${JSON.stringify(blockedText)}), got ${JSON.stringify(failed.toast)}`);
       assert.equal(failed.loaderVisible, false, 'S1 §4.2: Spinner must not remain visible after fallback error.');
+
+      // Q5: Pressing O after the 5 s S1 error still opens the stream URL (tab creation + /hls/clip.m3u8 request).
+      fixtures.clearRequests();
+      await opt.evaluate(() => { window.__baimCreatedTabs.length = 0; });
+      await page.bringToFront();
+      await page.keyboard.press('o');
+      const openDeadline = performance.now() + 5_000;
+      let openedMatch = false;
+      while (performance.now() < openDeadline) {
+        const created = await opt.evaluate(() => window.__baimCreatedTabs.slice());
+        const requested = fixtures.requests.some(r => r.pathname === '/hls/clip.m3u8');
+        if (created.length > 0 && (requested || created.some(tb => tb.url.includes('/hls/clip.m3u8')))) {
+          openedMatch = true;
+          for (const tb of created) {
+            await opt.evaluate(id => window.browser.tabs.remove(id).catch(() => {}), tb.id);
+          }
+          break;
+        }
+        await delay(100);
+      }
+      assert.equal(openedMatch, true,
+        `Q5: Pressing O after S1 5 s fallback error must open ${fixtures.origin}/hls/clip.m3u8.`);
+      await opt.evaluate(() => {
+        if (window.__baimOnCreated) window.browser.tabs.onCreated.removeListener(window.__baimOnCreated);
+      });
+      await opt.close();
+
       if (await hasChromeScope(browser)) {
         const errors = await getScriptErrors(browser, extOrigin);
         assert.equal(errors.length, 0, `S1 §4.2: Uncaught errors with frame disabled:\n${errors.join('\n')}`);
@@ -3130,6 +3807,277 @@ if (!freshProfile && !explicitExt) {
       await fixtures.close();
       await rm(tempExt, { recursive: true, force: true });
       await rm(profile, { recursive: true, force: true });
+    }
+  });
+
+  test(`Q4 & B1: private-window and container isolation for resolve, downloads, history_add, and open modes at ${directory}`, {
+    timeout: 120_000,
+  }, async t => {
+    const ext = await readExtension(directory);
+    if (ext.id) ext.uuid = randomUUID();
+    const profile = await mkdtemp(join(tmpdir(), 'baim-q4-profile-'));
+    const fixtures = await serveFixtures();
+    let browser;
+    t.after(async () => {
+      try {
+        await browser?.close();
+      } finally {
+        await Promise.all([fixtures.close(), rm(profile, { force: true, recursive: true })]);
+      }
+    });
+
+    browser = await launchFirefox(profile, ext, fixtures, {
+      seedStorage: true,
+      allowPrivateBrowsing: true,
+      extraPermissions: ['history'],
+    });
+    const { id: installedId } = await browser.installExtension(ext.directory);
+    const extOrigin = await getExtensionOrigin(browser, installedId, ext.uuid);
+    const optionsUrl = new URL(ext.options, extOrigin).href;
+    await closeOnboardingTabs(browser, extOrigin);
+
+    const opt = await openOptions(browser, optionsUrl);
+    const queryTabs = () => opt.evaluate(async () =>
+      (await window.browser.tabs.query({})).map(tb => ({
+        id: tb.id,
+        windowId: tb.windowId,
+        url: tb.url || tb.pendingUrl || '',
+        cookieStoreId: tb.cookieStoreId || '',
+        incognito: Boolean(tb.incognito),
+        active: Boolean(tb.active),
+      })));
+    const getWindowType = winId => opt.evaluate(async id => {
+      const w = await window.browser.windows.get(id);
+      return { id: w.id, type: w.type, incognito: Boolean(w.incognito) };
+    }, winId);
+    const getDownloadList = () => opt.evaluate(async () =>
+      (await window.browser.downloads.search({})).map(d => ({
+        id: d.id, url: d.url, state: d.state, filename: d.filename,
+      })));
+
+    async function waitForNewTab(beforeIds, urlMatch, description) {
+      const deadline = performance.now() + 6_000;
+      let tabs = [];
+      while (performance.now() < deadline) {
+        tabs = await queryTabs();
+        const found = tabs.find(tb => !beforeIds.has(tb.id) && urlMatch(tb.url));
+        if (found) return found;
+        await delay(80);
+      }
+      assert.fail(`${description}. Tabs: ${JSON.stringify(tabs)}`);
+    }
+
+    async function assertB1OpenModes(targetPage, expectedStoreId, expectedIncognito, label) {
+      const modes = [
+        ['O (active tab)', async () => { await targetPage.keyboard.press('o'); }],
+        ['Shift+O (background tab)', async () => {
+          await targetPage.keyboard.down('Shift');
+          await targetPage.keyboard.press('O');
+          await targetPage.keyboard.up('Shift');
+        }],
+        ['Ctrl+O (popup window)', async () => {
+          await targetPage.keyboard.down('Control');
+          await targetPage.keyboard.press('o');
+          await targetPage.keyboard.up('Control');
+        }],
+      ];
+      for (const [modeLabel, trigger] of modes) {
+        await targetPage.bringToFront();
+        await targetPage.hover('#outside');
+        await waitForPopup(targetPage, `${label} ${modeLabel}: popup should reset before hover`, s => !s.visible);
+        await targetPage.hover('#thumbnail');
+        await waitForImage(targetPage, fixtures.origin, largeImage,
+          `${label} ${modeLabel}: hovering thumbnail should display /large.png`);
+        const beforeIds = new Set((await queryTabs()).map(tb => tb.id));
+        await trigger();
+        const created = await waitForNewTab(beforeIds, u => u === `${fixtures.origin}/large.png`,
+          `B1 (${label} ${modeLabel}): expected new tab/window for /large.png`);
+        assert.equal(created.cookieStoreId, expectedStoreId,
+          `B1 (${label} ${modeLabel}): expected cookieStoreId=${expectedStoreId}, got ${JSON.stringify(created)}`);
+        assert.equal(created.incognito, expectedIncognito,
+          `B1 (${label} ${modeLabel}): expected incognito=${expectedIncognito}, got ${JSON.stringify(created)}`);
+        if (modeLabel.startsWith('Ctrl+O')) {
+          const win = await getWindowType(created.windowId);
+          assert.equal(win.incognito, expectedIncognito,
+            `B1 (${label} ${modeLabel}): created window must preserve incognito=${expectedIncognito}, got ${JSON.stringify(win)}`);
+        }
+        await opt.evaluate(id => window.browser.tabs.remove(id).catch(() => {}), created.id);
+      }
+      await targetPage.bringToFront();
+      await targetPage.hover('#outside');
+      await waitForPopup(targetPage, `${label}: popup should hide after B1 modes`, s => !s.visible);
+    }
+
+    // 1. Seed a distinct cookie in the default container.
+    const defaultPage = (await browser.pages()).find(p => p !== opt) ?? await browser.newPage();
+    defaultPage.setDefaultTimeout(timeout);
+    await defaultPage.goto(`${fixtures.origin}/set-cookie?val=default`);
+    await defaultPage.waitForSelector('#cookie-val');
+
+    // 2. Real Container Tab (created via BiDi BrowserContext BEFORE opening any Private Window).
+    const containerBrowserCtx = await browser.createBrowserContext();
+    const containerPage = await containerBrowserCtx.newPage();
+    containerPage.setDefaultTimeout(timeout);
+    await containerPage.goto(`${fixtures.origin}/set-cookie?val=container`);
+    await containerPage.waitForSelector('#cookie-val');
+
+    const containerTabs = (await queryTabs()).filter(tb => tb.url === `${fixtures.origin}/set-cookie?val=container`);
+    assert.equal(containerTabs.length, 1, `Q4: Expected 1 container tab, found ${JSON.stringify(containerTabs)}`);
+    const containerTab = containerTabs[0];
+    assert(containerTab.cookieStoreId.startsWith('firefox-container-'),
+      `Q4: BiDi userContext tab must have firefox-container-* cookieStoreId, got ${JSON.stringify(containerTab)}`);
+    assert.equal(containerTab.incognito, false, 'Q4: Container tab must not be incognito.');
+
+    await openFixture(containerPage, `${fixtures.origin}/q4-isolation.html`);
+
+    // Q4 container resolve: sends baim_jar=container and NEVER baim_jar=default.
+    fixtures.clearRequests();
+    await containerPage.hover('#cookie-resolve');
+    const cResolved = await waitForPopup(containerPage,
+      'Q4 container: resolving #cookie-resolve should show echoed container cookie image',
+      s => s.visible && s.image?.visible && s.image.url.includes('/large.png?echo='));
+    const cResolveReqs = fixtures.requests.filter(r => r.pathname === '/cookie-resolve');
+    assert(cResolveReqs.length >= 1, 'Q4 container: Expected at least one /cookie-resolve request.');
+    assert(cResolveReqs.every(r => !r.cookie.includes('baim_jar=default')),
+      `Q4 container: /cookie-resolve must NEVER send default-store cookie, saw ${JSON.stringify(cResolveReqs)}`);
+    assert(cResolveReqs.some(r => r.cookie.includes('baim_jar=container')),
+      `Q4 container: /cookie-resolve should use container cookie jar, saw ${JSON.stringify(cResolveReqs)}`);
+    assert(!decodeURIComponent(cResolved.image.url).includes('baim_jar=default'),
+      `Q4 container: Resolved echo URL leaked default cookie: ${cResolved.image.url}`);
+    await containerPage.hover('#outside');
+    await waitForPopup(containerPage, 'Q4 container: popup should hide after resolve', s => !s.visible);
+
+    // Q4 container download: sends baim_jar=container and NEVER baim_jar=default.
+    fixtures.clearRequests();
+    const beforeContainerDls = new Set((await getDownloadList()).map(d => d.id));
+    await containerPage.hover('#cookie-dl-link');
+    await waitForPopup(containerPage, 'Q4 container: hover #cookie-dl-link should show image',
+      s => s.visible && s.image?.visible && s.image.url.includes('/cookie-download.png'));
+    await containerPage.keyboard.down('Control');
+    await containerPage.keyboard.press('s');
+    await containerPage.keyboard.up('Control');
+    const dlDeadlineC = performance.now() + 8_000;
+    let cDl = null;
+    while (performance.now() < dlDeadlineC) {
+      const list = await getDownloadList();
+      cDl = list.find(d => !beforeContainerDls.has(d.id) && d.url.includes('/cookie-download.png') && d.state === 'complete');
+      if (cDl) break;
+      await delay(100);
+    }
+    assert(cDl, 'Q4 container: Ctrl+S download of /cookie-download.png must complete.');
+    const cDlReqs = fixtures.requests.filter(r => r.pathname === '/cookie-download.png');
+    assert(cDlReqs.length >= 1 && cDlReqs.every(r => !r.cookie.includes('baim_jar=default')),
+      `Q4 container: download must NEVER send default-store cookie, saw ${JSON.stringify(cDlReqs)}`);
+    assert(cDlReqs.some(r => r.cookie.includes('baim_jar=container')),
+      `Q4 container: download should carry container cookie, saw ${JSON.stringify(cDlReqs)}`);
+
+    // B1 open modes from container tab.
+    await assertB1OpenModes(containerPage, containerTab.cookieStoreId, false, 'container');
+    await containerPage.close();
+    await containerBrowserCtx.close();
+
+    // 3. Real Private Window (incognito: true, cookieStoreId: firefox-private).
+    const privWin = await opt.evaluate(url =>
+      window.browser.windows.create({ url, incognito: true }), `${fixtures.origin}/q4-isolation.html`);
+    const privTab = privWin.tabs[0];
+    assert.equal(privTab.incognito, true, `Q4: Private window tab must be incognito, got ${JSON.stringify(privTab)}`);
+    assert.equal(privTab.cookieStoreId, 'firefox-private',
+      `Q4: Private window tab must have cookieStoreId=firefox-private, got ${JSON.stringify(privTab)}`);
+
+    const privPage = await waitForPageMatching(
+      browser,
+      url => url === `${fixtures.origin}/q4-isolation.html`,
+      'Q4: Puppeteer must attach to the private window page',
+    );
+    privPage.setDefaultTimeout(timeout);
+    await privPage.bringToFront();
+    await privPage.mouse.move(8, 8);
+    await privPage.hover('#outside');
+    await waitForPopup(privPage, 'Q4 private: content script must initialize in private window', s => s.initialized);
+
+    // Q4 private resolve: NEVER sends default or container cookies.
+    fixtures.clearRequests();
+    await privPage.hover('#cookie-resolve');
+    const pResolved = await waitForPopup(privPage,
+      'Q4 private: resolving #cookie-resolve should succeed without leaking cookies',
+      s => s.visible && s.image?.visible && s.image.url.includes('/large.png?echo='));
+    const pResolveReqs = fixtures.requests.filter(r => r.pathname === '/cookie-resolve');
+    assert(pResolveReqs.length >= 1, 'Q4 private: Expected at least one /cookie-resolve request.');
+    assert(pResolveReqs.every(r => !r.cookie.includes('baim_jar=default') && !r.cookie.includes('baim_jar=container')),
+      `Q4 private: /cookie-resolve must NEVER send default or container cookies, saw ${JSON.stringify(pResolveReqs)}`);
+    assert(!decodeURIComponent(pResolved.image.url).includes('baim_jar='),
+      `Q4 private: Echoed resolve URL leaked cookie: ${pResolved.image.url}`);
+    await privPage.hover('#outside');
+    await waitForPopup(privPage, 'Q4 private: popup should hide after resolve', s => !s.visible);
+
+    // Q4 private download: NEVER sends default or container cookies.
+    fixtures.clearRequests();
+    const beforePrivDls = new Set((await getDownloadList()).map(d => d.id));
+    await privPage.hover('#cookie-dl-link');
+    await waitForPopup(privPage, 'Q4 private: hover #cookie-dl-link should show image',
+      s => s.visible && s.image?.visible && s.image.url.includes('/cookie-download.png'));
+    await privPage.keyboard.down('Control');
+    await privPage.keyboard.press('s');
+    await privPage.keyboard.up('Control');
+    const dlDeadlineP = performance.now() + 8_000;
+    let pDl = null;
+    while (performance.now() < dlDeadlineP) {
+      const list = await getDownloadList();
+      pDl = list.find(d => !beforePrivDls.has(d.id) && d.url.includes('/cookie-download.png') && d.state === 'complete');
+      if (pDl) break;
+      await delay(100);
+    }
+    assert(pDl, 'Q4 private: Ctrl+S download of /cookie-download.png must complete.');
+    const pDlReqs = fixtures.requests.filter(r => r.pathname === '/cookie-download.png');
+    assert(pDlReqs.length >= 1 && pDlReqs.every(r => !r.cookie.includes('baim_jar=default') && !r.cookie.includes('baim_jar=container')),
+      `Q4 private: download must NEVER send default or container cookies, saw ${JSON.stringify(pDlReqs)}`);
+    await privPage.hover('#outside');
+    await waitForPopup(privPage, 'Q4 private: popup should hide after download', s => !s.visible);
+
+    // Q4 private history_add: returns { error: 'incognito' } and writes 0 history entries even with history permission granted.
+    const histProbeUrl = `${fixtures.origin}/large.png?q4-private-history=1`;
+    const largeUrl = `${fixtures.origin}/large.png`;
+    // Clear any visits recorded by the earlier non-private container B1 tab-open checks.
+    await opt.evaluate(async urls => {
+      for (const u of urls) await window.browser.history.deleteUrl({ url: u });
+    }, [histProbeUrl, largeUrl]);
+    const prevHz = (await opt.evaluate(() => window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] }))).hz;
+    await opt.evaluate(hz => window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch: { hz: { ...hz, history: true } } }), prevHz);
+    const histReply = await opt.evaluate(async (tabId, url) => {
+      const [res] = await window.browser.tabs.executeScript(tabId, {
+        code: `browser.runtime.sendMessage({ cmd: 'history_add', url: ${JSON.stringify(url)} });`,
+      });
+      return res;
+    }, privTab.id, histProbeUrl);
+    assert.deepEqual(histReply, { error: 'incognito' },
+      `Q4 private: history_add from private tab must return { error: "incognito" }, got ${JSON.stringify(histReply)}`);
+
+    // Also press H while hovering #thumbnail in private window and verify 0 visits written.
+    await privPage.bringToFront();
+    await privPage.hover('#thumbnail');
+    await waitForImage(privPage, fixtures.origin, largeImage, 'Q4 private: hover thumbnail before H');
+    await privPage.keyboard.press('h');
+    await delay(250);
+    const visits = await opt.evaluate(async urls => {
+      const out = [];
+      for (const u of urls) {
+        const list = await window.browser.history.getVisits({ url: u });
+        out.push({ url: u, count: list.length });
+      }
+      return out;
+    }, [histProbeUrl, largeUrl]);
+    assert(visits.every(v => v.count === 0),
+      `Q4 private: history_add from private tab must write 0 history entries, got ${JSON.stringify(visits)}`);
+
+    // B1 open modes from private window.
+    await assertB1OpenModes(privPage, 'firefox-private', true, 'private');
+
+    await opt.evaluate(id => window.browser.windows.remove(id).catch(() => {}), privWin.id);
+    await opt.close();
+
+    if (await hasChromeScope(browser)) {
+      const errors = await getScriptErrors(browser, extOrigin);
+      assert.equal(errors.length, 0, `Q4 & B1: Uncaught add-on script errors:\n${errors.join('\n')}`);
     }
   });
 }

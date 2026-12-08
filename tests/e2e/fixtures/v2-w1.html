@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM V2-W1 defect E2E fixtures</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+  a { display: inline-block; padding: 8px 12px; border: 1px solid #888; }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<main>
+  <a id="thumbnail-link" href="/large.png"><img id="thumbnail" src="/thumb.png" width="64" height="48" alt="Normal image"></a>
+  <a id="b7-chunked-link" href="/b7-oversized-chunked.svg">B7 >50 MiB chunked image</a>
+  <a id="b7-100mp-link" href="/b7-oversized-100mp.png">B7 120 MP PNG</a>
+  <a id="b7-stalled-vid" href="/b7-stalled-video.webm">B7 stalled video seek</a>
+  <a id="b3-slow-link" href="/b3-slow">B3 slow resolve</a>
+  <a id="b6-probe-link" href="/b6-probe">B6 preload queue probe</a>
+</main>
+<div id="b6-container"></div>
+<button id="outside" type="button">Move away from the media</button>
+</html>

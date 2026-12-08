@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>BAIM Q4 private and container isolation fixture</title>
+<style>
+  body { margin: 32px; font: 16px sans-serif; }
+  main { display: flex; flex-wrap: wrap; gap: 24px; align-items: center; }
+  a { display: inline-block; padding: 8px 12px; border: 1px solid #888; }
+  #outside { position: fixed; left: 32px; bottom: 32px; padding: 16px; }
+</style>
+<main>
+  <a id="cookie-resolve" href="/cookie-resolve?id=1">Cookie echo resolve</a>
+  <a id="cookie-dl-link" href="/cookie-download.png"><img id="cookie-dl-thumb" src="/thumb.png" width="64" height="48" alt="Cookie download"></a>
+  <a id="open-link" href="/large.png"><img id="thumbnail" src="/thumb.png" width="64" height="48" alt="Open image"></a>
+</main>
+<button id="outside" type="button">Move away from the media</button>
+</html>

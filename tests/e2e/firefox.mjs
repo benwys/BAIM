@@ -204,6 +204,40 @@ this.TRG.IMGS_ext_data = [
 return 'imagus://extension';`,
       loop: 1,
     },
+    _BAIM_E2E_COOKIE_ECHO: {
+      link: `^${host}/cookie-resolve\\?id=(\\w+)$`,
+      res: `:
+return '${origin}/large.png?echo=' + encodeURIComponent($._.trim());`,
+    },
+    _BAIM_E2E_B3_A: {
+      link: `^${host}/b3-slow$`,
+      res: `:
+return '${origin}/album-one.png?rule=A';`,
+    },
+    _BAIM_E2E_B3_B: {
+      link: `^${host}/b3-other$`,
+      res: `:
+return '${origin}/album-two.png?rule=B';`,
+    },
+    _BAIM_E2E_B6_PROBE: {
+      link: `^${host}/b6-probe$`,
+      to: `:
+const q = this.preloading;
+if (q && q.visible instanceof Set && q.deferred instanceof Set) {
+  document.documentElement.dataset.baimB6Queue = JSON.stringify({
+    visible: q.visible.size,
+    deferred: q.deferred.size,
+    total: q.visible.size + q.deferred.size,
+    visibleConnected: [...q.visible].every(el => el.isConnected),
+    deferredConnected: [...q.deferred].every(el => el.isConnected),
+  });
+} else {
+  document.documentElement.dataset.baimB6Queue = JSON.stringify({
+    legacyLength: Array.isArray(q) ? q.length : -1,
+  });
+}
+return '${origin}/large.png';`,
+    },
     _BAIM_E2E_COMPAT_WRAP: {
       link: `^${host}/compat-wrap$`,
       to: `:
@@ -220,12 +254,18 @@ return '${origin}/large.png';`,
   };
 }
 
-export async function seedProfile(profile, extension, fixtures, seedStorage) {
+export async function seedProfile(profile, extension, fixtures, seedStorage, {
+  allowPrivateBrowsing = false,
+  extraPermissions = [],
+} = {}) {
   const { directory, id, usesUserScripts, hasSeedData } = extension;
-  if (usesUserScripts) {
-    // Firefox 161 imports MV3 optional permissions from this file in a fresh profile.
+  const preGrants = [...extraPermissions];
+  if (usesUserScripts) preGrants.push('userScripts');
+  if (allowPrivateBrowsing) preGrants.push('internal:privateBrowsingAllowed');
+  if (preGrants.length > 0 && id) {
+    // Firefox imports pre-granted optional/internal permissions from extension-preferences.json.
     await writeFile(join(profile, 'extension-preferences.json'), JSON.stringify({
-      [id]: { permissions: ['userScripts'], origins: [], data_collection: [] },
+      [id]: { permissions: [...new Set(preGrants)], origins: [], data_collection: [] },
     }));
   }
 
@@ -279,8 +319,15 @@ export async function hasChromeScope(browser) {
   return supported;
 }
 
-export async function launchFirefox(profile, extension, fixtures, { seedStorage = true } = {}) {
-  const { seededStorage } = await seedProfile(profile, extension, fixtures, seedStorage);
+export async function launchFirefox(profile, extension, fixtures, {
+  seedStorage = true,
+  allowPrivateBrowsing = false,
+  extraPermissions = [],
+} = {}) {
+  const { seededStorage } = await seedProfile(profile, extension, fixtures, seedStorage, {
+    allowPrivateBrowsing,
+    extraPermissions,
+  });
   const downloadsDir = join(profile, 'downloads');
   await mkdir(downloadsDir, { recursive: true });
   const executablePath = process.env.BAIM_FIREFOX || '/usr/bin/firefox';
