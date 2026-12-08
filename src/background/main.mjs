@@ -1,4 +1,4 @@
-import { onChange, patch } from "./store.mjs";
+import { onChange, patch, preferenceGroups } from "./store.mjs";
 import {
     compileSieve, loadBundledMeta, onAddonUpdate, onSieveAlarm,
     sieveApply, sieveCheck, sievePreview, sieveUndo, validateSieve,
@@ -70,14 +70,15 @@ async function asset(path, type = "json") {
     return response[type]();
 }
 
-function mergeSettings(before, partial) {
+function mergeSettings(before, partial, replace) {
     const settings = {};
-    for (const [key, fallback] of Object.entries(defaults)) {
-        if (["hz", "keys", "tls", "sieveUpdate", "sieveMeta", "ui", "onboarding", "md"].includes(key)) {
+    const keys = replace ? Object.keys(defaults) : Object.keys(partial).filter(key => Object.hasOwn(defaults, key));
+    for (const key of keys) {
+        const fallback = defaults[key];
+        if (preferenceGroups.includes(key)) {
             settings[key] = { ...fallback, ...before[key], ...partial[key] };
         } else {
-            settings[key] = Object.hasOwn(partial, key) ? partial[key]
-                : Object.hasOwn(before, key) ? before[key] : fallback;
+            settings[key] = Object.hasOwn(partial, key) ? partial[key] : fallback;
         }
     }
     return settings;
@@ -125,10 +126,13 @@ async function applyPrefs(partial, sender, replace = false) {
         if (!suppliedSieve) partial.sieveMeta = bundledPrefsMeta();
     }
     await patch(before => {
-        const next = mergeSettings(replace ? {} : before, partial);
-        if (next.tls.sieveRepository !== before.tls?.sieveRepository) {
+        const next = mergeSettings(replace ? {} : before, partial, replace);
+        if (next.tls && next.tls.sieveRepository !== before.tls?.sieveRepository) {
             next.tls.sieveConsent = false;
-            Object.assign(next.sieveUpdate, { etag: "", lastModified: "", available: false, lastCheck: 0 });
+            next.sieveUpdate = {
+                ...defaults.sieveUpdate, ...(replace ? {} : before.sieveUpdate), ...next.sieveUpdate,
+                etag: "", lastModified: "", available: false, lastCheck: 0,
+            };
         }
         return next;
     }, {
