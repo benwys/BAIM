@@ -142,6 +142,9 @@ export async function download(message, sender, prefs) {
 
     let headerFilename = parseContentDispositionFilename(message.disposition || "");
     let mime = message.mime || message.blob?.type || mimeFromDataUrl(message.url);
+    if (message.blob && isHtmlDownload("", mime)) {
+        return { error: "html_response", message: "The server returned an HTML page" };
+    }
 
     const needsName = !initialCandidate.stem && !headerFilename;
     const needsExt = !message.priorityExt && !initialCandidate.ext && !urlExt && !filename.extFromMime(mime);

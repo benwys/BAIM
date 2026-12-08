@@ -11,6 +11,7 @@
     const CAPTION_LINE_PX = 18;
     const LONG_CAPTION_PX = CAPTION_LINE_PX * 2 + 2;
     const LONG_CAPTION_VIEWPORT_SHARE = 0.3;
+    const MAX_WIDTH_RELAYOUTS = 3;
     let relayoutPending = false;
 
     function captionSide() {
@@ -34,14 +35,17 @@
         }
     }
 
-    function relayout() {
+    // keepSize: in full zoom only re-place the popup (as rotation does), so a
+    // caption change caused by the user's own zoom does not undo that zoom.
+    function relayout(keepSize) {
         if (relayoutPending) return;
         relayoutPending = true;
         runtime.lifecycle.animationFrame(() => {
             relayoutPending = false;
             if (PVI.state !== 4 || PVI.galleryState === 2 || !PVI.CAP) return;
-            if (PVI.fullZm) PVI.resize(PVI.resizeMode || false);
-            else PVI.show();
+            if (!PVI.fullZm) PVI.show();
+            else if (keepSize) PVI.m_move();
+            else PVI.resize(PVI.resizeMode || false);
         });
     }
 
@@ -50,8 +54,13 @@
         const span = c.lastChild;
         const text = span.style.display === "none" ? "" : span.textContent;
         const key = [text, c.style.whiteSpace, runtime.state.winH, captionSide()].join("\n");
-        if (c.longKey === key) return;
+        // The wrap depends on the popup width too (zoom, fit modes, F123).
+        const width = Math.round(parseFloat(PVI.DIV.style.width) || PVI.DIV.clientWidth || 0);
+        const sameText = c.longKey === key;
+        if (sameText && c.longWidth === width) return;
+        if (!sameText) c.longRelayouts = 0;
         c.longKey = key;
+        c.longWidth = width;
         const previous = c.longReserve || 0;
         c.classList.remove("long");
         c.style.maxHeight = "";
@@ -66,7 +75,16 @@
             c.style.maxHeight = c.longReserve + "px";
             placeCaption(c, true);
         }
-        if (c.longReserve !== previous) relayout();
+        if (c.longReserve === previous) return;
+        if (!sameText) {
+            relayout(false);
+            return;
+        }
+        // In hover mode a relayout refits the popup, which changes the width
+        // again; bound that feedback. Full zoom only re-places the popup.
+        if (!PVI.fullZm && c.longRelayouts >= MAX_WIDTH_RELAYOUTS) return;
+        c.longRelayouts++;
+        relayout(true);
     }
 
     function updateBadge(c) {

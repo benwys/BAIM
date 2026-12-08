@@ -6,6 +6,7 @@
     const { url, msg: commands } = BAIM.lib;
 
     const MAX_FALLBACK_BYTES = 100 * 1024 * 1024;
+    const HTML_MIME_RE = /^\s*(?:text\/html|application\/xhtml\+xml)\s*(?:;|$)/i;
 
     async function readCappedBlob(response, contentType) {
         const declared = Number(response.headers.get("Content-Length"));
@@ -46,7 +47,9 @@
                 const response = await fetch(message.url, { credentials: "include" });
                 if (!response.ok) throw new Error(`HTTP ${response.status}`);
                 const contentType = response.headers.get("Content-Type") || "";
-                if (/^text\/html\b/i.test(contentType)) {
+                // Same HTML test as background/downloads.mjs: a page served in
+                // place of the media must not be saved under its media name.
+                if (HTML_MIME_RE.test(contentType)) {
                     await response.body?.cancel();
                     throw new Error("The server returned an HTML page");
                 }
