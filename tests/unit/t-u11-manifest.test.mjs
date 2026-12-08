@@ -67,10 +67,32 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
     assert(!perms.has('userScripts') && !optPerms.has('userScripts'),
       'MV2 manifest must not declare userScripts.');
     assert(!perms.has('notifications'), 'MV2 manifest drops notifications permission.');
+    assert(!perms.has('alarms') && !optPerms.has('alarms'),
+      'R3 (§11.1): Release manifest must not declare alarms permission.');
     assert.equal(manifest.host_permissions, undefined, 'MV2 uses permissions, not host_permissions.');
 
-    assert.deepEqual(perms, new Set(['<all_urls>', 'storage', 'downloads', 'menus', 'clipboardWrite', 'cookies']));
+    const expectedPerms = ['<all_urls>', 'storage', 'downloads', 'menus', 'clipboardWrite', 'cookies'];
+    assert.equal(manifest.permissions?.length, expectedPerms.length,
+      `R3 (§11.1): Manifest permissions must have no duplicates, got ${JSON.stringify(manifest.permissions)}`);
+    assert.deepEqual(perms, new Set(expectedPerms));
     assert.deepEqual(manifest.optional_permissions, ['history']);
+
+    // R3 (SPEC §1.5 v2 changes): release metadata and self-contained SVG toolbar icon.
+    assert.equal(manifest.homepage_url, 'https://github.com/benwys/BAIM',
+      'R3: Manifest homepage_url must point to https://github.com/benwys/BAIM.');
+    assert.deepEqual(manifest.developer, {
+      name: 'BAIM contributors',
+      url: 'https://github.com/benwys/BAIM',
+    }, 'R3: Manifest developer metadata must match SPEC §1.5.');
+    assert.equal(manifest.browser_action?.default_icon, 'common/img/icon-18.svg',
+      'R3: browser_action.default_icon must be common/img/icon-18.svg.');
+    const svgIconPath = join(SRC_DIR, 'common/img/icon-18.svg');
+    assert.equal(existsSync(svgIconPath), true, 'R3: src/common/img/icon-18.svg must exist.');
+    const svgText = readFileSync(svgIconPath, 'utf8');
+    assert.match(svgText, /<svg\b/i, 'R3: common/img/icon-18.svg must be a valid SVG document.');
+    assert.equal(/<script\b/i.test(svgText), false, 'R3: common/img/icon-18.svg must not contain <script>.');
+    assert.equal(/(?:href|src)\s*=\s*["']\s*https?:|url\(\s*["']?\s*https?:/i.test(svgText), false,
+      'R3: common/img/icon-18.svg must be self-contained with no external HTTP(S) references.');
 
     assert.deepEqual(manifest.background, {
       page: 'background/background.html',

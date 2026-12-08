@@ -3658,6 +3658,790 @@ if (!freshProfile) {
       }
     });
 
+    await t.test('N24 popup (F83): toast status live region, WCAG AA contrast, keyboard gallery pick, and Escape focus return', baimFeatureOptions, async () => {
+      const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
+      const galleryLabel = enMessages.GALLERY?.message || 'Gallery';
+      const prev = await getPrefs(browser, optionsUrl, ['ui']);
+
+      // In-page WCAG 2.1 contrast helper supporting shadow roots, linear-gradient backgrounds, and alpha compositing.
+      const measurePopupContrast = () => {
+        function parseRgba(str) {
+          const m = /rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/i.exec(str || '');
+          if (!m) return null;
+          let a = 1;
+          if (m[4] !== undefined) a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+          return [Number(m[1]), Number(m[2]), Number(m[3]), Number.isFinite(a) ? a : 1];
+        }
+        function parseGradientStops(bgImage) {
+          if (!bgImage || bgImage === 'none' || !bgImage.includes('gradient')) return [];
+          const out = [];
+          for (const m of bgImage.matchAll(/rgba?\(\s*[\d.]+\s*[,\s]\s*[\d.]+\s*[,\s]\s*[\d.]+(?:\s*[,/]\s*[\d.]+%?)?\s*\)/gi)) {
+            const c = parseRgba(m[0]);
+            if (c && c[3] > 0) out.push(c);
+          }
+          return out;
+        }
+        function composite(fg, bg) {
+          const a = fg[3];
+          return [
+            fg[0] * a + bg[0] * (1 - a),
+            fg[1] * a + bg[1] * (1 - a),
+            fg[2] * a + bg[2] * (1 - a),
+            1,
+          ];
+        }
+        function luminance([r, g, b]) {
+          const lin = c => {
+            const s = c / 255;
+            return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+          };
+          return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+        }
+        function effectiveBgs(el, fallback) {
+          const layerSets = [];
+          let cur = el;
+          while (cur) {
+            if (cur.nodeType === 1) {
+              const cs = getComputedStyle(cur);
+              const bg = parseRgba(cs.backgroundColor);
+              const stops = parseGradientStops(cs.backgroundImage);
+              if (stops.length > 0) {
+                layerSets.push(stops);
+                if (stops.every(c => c[3] >= 0.999)) break;
+              } else if (bg && bg[3] > 0) {
+                layerSets.push([bg]);
+                if (bg[3] >= 0.999) break;
+              }
+              cur = cur.parentElement || cur.getRootNode()?.host || null;
+            } else {
+              cur = null;
+            }
+          }
+          let acc = [fallback];
+          for (let i = layerSets.length - 1; i >= 0; i--) {
+            const next = [];
+            for (const base of acc) {
+              for (const top of layerSets[i]) next.push(composite(top, base));
+            }
+            acc = next.slice(0, 8);
+          }
+          return acc;
+        }
+        function contrastOf(el, fallbackBg) {
+          if (!el) return null;
+          const fgRaw = parseRgba(getComputedStyle(el).color);
+          if (!fgRaw) return null;
+          const bgs = effectiveBgs(el, fallbackBg);
+          let minRatio = Infinity;
+          for (const bg of bgs) {
+            const fg = composite(fgRaw, bg);
+            const l1 = luminance(fg);
+            const l2 = luminance(bg);
+            const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+            if (ratio < minRatio) minRatio = ratio;
+          }
+          return Number.isFinite(minRatio) ? minRatio : null;
+        }
+
+        const host = document.querySelector('div.imagus');
+        const root = host?.shadowRoot;
+        const isDark = host?.dataset?.theme === 'dark';
+        const fallbackBg = isDark ? [24, 24, 24, 1] : [255, 255, 255, 1];
+        const msgArea = root?.querySelector('#imagus-message-area');
+        const msgItem = msgArea?.querySelector('.imagus-message');
+        const caption = root?.querySelector('#imagus-caption');
+        const toolbarBtn = root?.querySelector('#imagus-toolbar button, #imagus-toolbar [data-action]');
+        const infoEl = root?.querySelector('#imagus-info, .imagus-info');
+        return {
+          theme: host?.dataset?.theme || '',
+          msgAreaAttrs: msgArea ? {
+            role: msgArea.getAttribute('role'),
+            ariaLive: msgArea.getAttribute('aria-live'),
+            ariaAtomic: msgArea.getAttribute('aria-atomic'),
+          } : null,
+          msgItemRole: msgItem?.getAttribute('role') ?? null,
+          toastContrast: contrastOf(msgItem, fallbackBg),
+          captionContrast: contrastOf(caption, fallbackBg),
+          toolbarContrast: contrastOf(toolbarBtn, fallbackBg),
+          infoContrast: contrastOf(infoEl, fallbackBg),
+        };
+      };
+
+      try {
+        for (const theme of ['light', 'dark']) {
+          await patchPrefs(browser, optionsUrl, { ui: { ...prev.ui, theme } });
+          await openFixture(page, `${fixtures.origin}/index.html`);
+          await page.hover('#album');
+          await waitForImage(page, fixtures.origin, firstImage, `N24 popup (${theme}): #album should open`);
+          await page.keyboard.press('Enter');
+          await waitForPopup(page, `N24 popup (${theme}): FZ toolbar buttons should be present`,
+            s => s.visible && s.toolbarButtons.length > 0);
+          // Expand collapsed toolbar by hovering it, then click the info toggle button and trigger a Ctrl+C toast.
+          const tbarCenter = await page.evaluate(() => {
+            const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
+            if (!tbar) return null;
+            const r = tbar.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          });
+          assert(tbarCenter && tbarCenter.x > 0, `N24 popup (${theme}): expected #imagus-toolbar rect in FZ.`);
+          await page.mouse.move(tbarCenter.x, tbarCenter.y);
+          await waitForCondition(page, () => {
+            const tbar = document.querySelector('div.imagus')?.shadowRoot?.querySelector('#imagus-toolbar');
+            return Boolean(tbar && tbar.getBoundingClientRect().width > 100);
+          });
+          const infoCenter = await page.evaluate(() => {
+            const root = document.querySelector('div.imagus')?.shadowRoot;
+            const btn = root?.querySelector('#imagus-toolbar [data-action="infoToggle"], #imagus-toolbar [data-action*="info"]');
+            if (!btn) return null;
+            const r = btn.getBoundingClientRect();
+            return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+          });
+          assert(infoCenter && infoCenter.x > 0, `N24 popup (${theme}): expected infoToggle button in FZ toolbar.`);
+          await page.mouse.click(infoCenter.x, infoCenter.y);
+          await waitForPopup(page, `N24 popup (${theme}): info panel should become visible`, s => s.infoVisible);
+
+          await page.keyboard.down('Control');
+          await page.keyboard.press('c');
+          await page.keyboard.up('Control');
+          await waitForPopup(page, `N24 popup (${theme}): Ctrl+C toast should appear`, s => Boolean(s.toast));
+
+          const a11y = await page.evaluate(measurePopupContrast);
+          assert.deepEqual(a11y.msgAreaAttrs, { role: 'status', ariaLive: 'polite', ariaAtomic: 'false' },
+            `N24 popup (${theme}): #imagus-message-area must be a polite status live region, got ${JSON.stringify(a11y.msgAreaAttrs)}`);
+          assert.equal(a11y.msgItemRole, null,
+            `N24 popup/F84 (${theme}): individual .imagus-message <p> must not carry nested role="status", got ${JSON.stringify(a11y.msgItemRole)}`);
+          for (const [label, ratio] of [
+            ['toast', a11y.toastContrast],
+            ['caption', a11y.captionContrast],
+            ['toolbar', a11y.toolbarContrast],
+            ['info', a11y.infoContrast],
+          ]) {
+            assert(typeof ratio === 'number' && ratio >= 4.5,
+              `N24 popup (${theme}): ${label} WCAG AA contrast must be >= 4.5:1, got ${ratio?.toFixed?.(2)}`);
+          }
+
+          await page.keyboard.press('Escape');
+          await waitForPopup(page, `N24 popup (${theme}): Escape should close popup`, s => !s.visible);
+        }
+
+        // Keyboard gallery navigation, picking, untrusted guard, and focus return (F83 / #696).
+        await patchPrefs(browser, optionsUrl, { ui: prev.ui });
+        await openFixture(page, `${fixtures.origin}/index.html`);
+        await page.evaluate(() => document.getElementById('outside')?.focus());
+        assert.equal(await page.evaluate(() => document.activeElement?.id), 'outside',
+          'N24 popup: #outside must hold focus before opening gallery.');
+
+        await page.hover('#album');
+        await waitForImage(page, fixtures.origin, firstImage, 'N24 popup: hovering #album should show image 1');
+        await page.keyboard.press('a');
+        await waitForPopup(page, 'N24 popup: pressing a should open gallery', s => s.galleryVisible && s.gallerySize === 2);
+
+        const getGalleryState = () => page.evaluate(() => {
+          const root = document.querySelector('div.imagus')?.shadowRoot;
+          const gallery = root?.querySelector('#imagus-gallery');
+          const active = root?.activeElement;
+          const tiles = Array.from(gallery?.querySelectorAll('[data-idx]') || []).map(el => ({
+            idx: el.dataset.idx,
+            role: el.getAttribute('role'),
+            tabIndex: el.getAttribute('tabindex'),
+            ariaLabel: el.getAttribute('aria-label') || '',
+          }));
+          return {
+            galleryRole: gallery?.getAttribute('role') || '',
+            galleryAriaLabel: gallery?.getAttribute('aria-label') || '',
+            focusedIdx: active?.dataset?.idx || '',
+            tiles,
+          };
+        });
+
+        const initial = await getGalleryState();
+        assert.equal(initial.galleryRole, 'region', 'N24 popup: #imagus-gallery must expose role="region".');
+        assert.equal(initial.galleryAriaLabel, galleryLabel,
+          `N24 popup: #imagus-gallery aria-label must match localized GALLERY (${galleryLabel}), got ${JSON.stringify(initial.galleryAriaLabel)}`);
+        assert.equal(initial.focusedIdx, '1',
+          `N24 popup: Opening gallery must focus active tile data-idx="1", got ${JSON.stringify(initial)}`);
+        assert.deepEqual(initial.tiles, [
+          { idx: '1', role: 'button', tabIndex: '0', ariaLabel: `${galleryLabel} 1 / 2: Orange` },
+          { idx: '2', role: 'button', tabIndex: '0', ariaLabel: `${galleryLabel} 2 / 2: Green` },
+        ], `N24 popup: Gallery tiles must expose button role, tabindex=0, and localized aria-labels, got ${JSON.stringify(initial.tiles)}`);
+
+        // ArrowRight -> 2, Home -> 1, End -> 2, ArrowLeft -> 1, Tab -> 2.
+        await page.keyboard.press('ArrowRight');
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '2');
+        await page.keyboard.press('Home');
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '1');
+        await page.keyboard.press('End');
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '2');
+        await page.keyboard.press('ArrowLeft');
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '1');
+        await page.keyboard.press('Tab');
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '2');
+
+        // Untrusted synthetic Enter on focused tile must be ignored.
+        await page.evaluate(() => {
+          const active = document.querySelector('div.imagus')?.shadowRoot?.activeElement;
+          active?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true }));
+        });
+        await delay(150);
+        const afterSynthetic = await page.evaluate(inspectPopup);
+        assert.equal(afterSynthetic.galleryVisible, true, 'N24 popup: Untrusted Enter must not pick gallery tile.');
+
+        // Trusted Enter picks tile 2 ("2 / 2", album-two.png).
+        await page.keyboard.press('Enter');
+        const pickedEnter = await waitForImage(page, fixtures.origin, secondImage,
+          'N24 popup: Trusted Enter on tile 2 should display album-two.png');
+        assert.equal(pickedEnter.galleryVisible, false, 'N24 popup: Picking with Enter should close gallery.');
+        assert.equal(pickedEnter.albumCount, '2 / 2', 'N24 popup: Picking tile 2 should update counter to 2 / 2.');
+
+        // Reopen gallery (focuses active tile 2), Home -> tile 1, Space picks tile 1 ("1 / 2").
+        await page.keyboard.press('a');
+        await waitForPopup(page, 'N24 popup: Reopening gallery with a', s => s.galleryVisible);
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '2');
+        await page.keyboard.press('Home');
+        await waitForCondition(page, () => document.querySelector('div.imagus')?.shadowRoot?.activeElement?.dataset?.idx === '1');
+        await page.keyboard.press('Space');
+        const pickedSpace = await waitForImage(page, fixtures.origin, firstImage,
+          'N24 popup: Trusted Space on tile 1 should display album-one.png');
+        assert.equal(pickedSpace.galleryVisible, false, 'N24 popup: Picking with Space should close gallery.');
+        assert.equal(pickedSpace.albumCount, '1 / 2', 'N24 popup: Picking tile 1 should update counter to 1 / 2.');
+
+        // Reopen gallery, then Escape closes popup and restores focus to #outside.
+        await page.keyboard.press('a');
+        await waitForPopup(page, 'N24 popup: Reopening gallery before Escape check', s => s.galleryVisible);
+        await page.keyboard.press('Escape');
+        await waitForPopup(page, 'N24 popup: Escape should close gallery and popup', s => !s.visible);
+        await waitForCondition(page, () => document.activeElement?.id === 'outside');
+      } finally {
+        await page.bringToFront().catch(() => {});
+        await page.keyboard.press('Escape').catch(() => {});
+        await page.hover('#outside').catch(() => {});
+        await waitForPopup(page, 'Popup should hide after N24 popup check', s => !s.visible).catch(() => {});
+        await patchPrefs(browser, optionsUrl, { ui: prev.ui });
+      }
+    });
+
+    await t.test('N24 options (F91): headings, tablist keyboard nav, modal Tab focus traps & return, sieve aria-expanded, and WCAG AA contrast', baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['ui']);
+
+      async function assertModalFocusTrap(options, modalId, openModal, verifyReturn, label) {
+        await openModal();
+        await waitForCondition(options, id => {
+          const el = document.getElementById(id);
+          if (!el) return false;
+          const s = getComputedStyle(el);
+          return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length > 0;
+        }, { timeout }, modalId);
+
+        const meta = await options.evaluate(id => {
+          const modal = document.getElementById(id);
+          const isVisible = el => {
+            if (!el || el.disabled || el.getAttribute('aria-hidden') === 'true') return false;
+            const s = getComputedStyle(el);
+            return s.display !== 'none' && s.visibility !== 'hidden' && el.getClientRects().length > 0;
+          };
+          const focusables = Array.from(modal.querySelectorAll(
+            'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])',
+          )).filter(isVisible);
+          return {
+            role: modal.getAttribute('role'),
+            ariaModal: modal.getAttribute('aria-modal'),
+            activeInside: modal.contains(document.activeElement),
+            count: focusables.length,
+          };
+        }, modalId);
+        assert.equal(meta.role, 'dialog', `N24 (${label}): #${modalId} must have role="dialog".`);
+        assert.equal(meta.ariaModal, 'true', `N24 (${label}): #${modalId} must have aria-modal="true".`);
+        assert.equal(meta.activeInside, true, `N24 (${label}): opening #${modalId} must move focus inside the modal.`);
+        assert(meta.count >= 2, `N24 (${label}): expected at least 2 focusable controls inside #${modalId}, got ${meta.count}`);
+
+        // Cycle forward with Tab across every control + 1 extra press to prove wrap-around inside modal.
+        const visited = [];
+        let wrapped = false;
+        for (let i = 0; i <= meta.count + 1; i++) {
+          await options.keyboard.press('Tab');
+          const step = await options.evaluate(id => {
+            const modal = document.getElementById(id);
+            const active = document.activeElement;
+            return {
+              inside: Boolean(modal && modal.contains(active)),
+              sig: active ? `${active.tagName}#${active.id || ''}.${active.className || ''}[${active.dataset?.action || active.name || ''}]` : 'null',
+            };
+          }, modalId);
+          assert.equal(step.inside, true,
+            `N24 (${label}): Tab #${i + 1} escaped #${modalId} to ${step.sig}`);
+          if (visited.includes(step.sig)) wrapped = true;
+          visited.push(step.sig);
+        }
+        assert(new Set(visited).size >= 2, `N24 (${label}): Tab cycle inside #${modalId} must visit multiple controls, saw ${JSON.stringify(visited)}`);
+        assert.equal(wrapped, true, `N24 (${label}): Tab cycle inside #${modalId} must wrap within modal, saw ${JSON.stringify(visited)}`);
+
+        // Verify Shift+Tab also stays trapped inside the modal.
+        for (let i = 0; i < 2; i++) {
+          await options.keyboard.down('Shift');
+          await options.keyboard.press('Tab');
+          await options.keyboard.up('Shift');
+          const inside = await options.evaluate(id => Boolean(document.getElementById(id)?.contains(document.activeElement)), modalId);
+          assert.equal(inside, true, `N24 (${label}): Shift+Tab #${i + 1} escaped #${modalId}.`);
+        }
+
+        // Escape closes modal and restores focus to opener.
+        await options.keyboard.press('Escape');
+        await waitForCondition(options, id => {
+          const el = document.getElementById(id);
+          return !el || getComputedStyle(el).display === 'none';
+        }, { timeout }, modalId);
+        const returned = await options.evaluate(verifyReturn);
+        assert.equal(returned.ok, true, `N24 (${label}): Escape from #${modalId} must restore focus to opener, active=${JSON.stringify(returned.active)}`);
+      }
+
+      try {
+        await withOptions(browser, optionsUrl, async options => {
+          // 1. Headings, skip link, and tablist ARIA structure.
+          const struct = await options.evaluate(() => {
+            const h1s = document.querySelectorAll('h1');
+            const skip = document.querySelector('a.skip_link');
+            const skipTarget = skip ? document.querySelector(skip.getAttribute('href') || '') : null;
+            const tablist = document.querySelector('nav#nav_menu [role="tablist"]');
+            const tabs = Array.from(tablist?.querySelectorAll('[role="tab"]') || []).map(tab => ({
+              id: tab.id,
+              controls: tab.getAttribute('aria-controls') || '',
+              panelExists: Boolean(document.getElementById(tab.getAttribute('aria-controls') || '')?.getAttribute('role') === 'tabpanel'),
+            }));
+            return { h1Count: h1s.length, hasSkipTarget: Boolean(skipTarget), hasTablist: Boolean(tablist), tabs };
+          });
+          assert.equal(struct.h1Count, 1, `N24 options: expected exactly 1 <h1>, got ${struct.h1Count}`);
+          assert.equal(struct.hasSkipTarget, true, 'N24 options: skip link must target an existing main landmark.');
+          assert.equal(struct.hasTablist, true, 'N24 options: nav#nav_menu must expose role="tablist".');
+          assert.equal(struct.tabs.length, 6, `N24 options: expected 6 tabs in tablist, got ${struct.tabs.length}`);
+          assert(struct.tabs.every(tb => tb.panelExists),
+            `N24 options: every role="tab" must reference a role="tabpanel", got ${JSON.stringify(struct.tabs)}`);
+
+          // 2. Tablist keyboard navigation (ArrowRight, End, Home, ArrowLeft) + roving tabindex.
+          await options.evaluate(() => document.getElementById('tab_settings')?.focus());
+          await options.keyboard.press('ArrowRight');
+          await waitForCondition(options, () =>
+            document.activeElement?.id === 'tab_tools' &&
+            document.getElementById('tab_tools')?.getAttribute('aria-selected') === 'true' &&
+            document.getElementById('tab_tools')?.tabIndex === 0 &&
+            document.getElementById('tab_settings')?.tabIndex === -1);
+          await options.keyboard.press('End');
+          await waitForCondition(options, () =>
+            document.activeElement?.id === 'tab_info' &&
+            document.getElementById('tab_info')?.getAttribute('aria-selected') === 'true');
+          await options.keyboard.press('Home');
+          await waitForCondition(options, () =>
+            document.activeElement?.id === 'tab_settings' &&
+            document.getElementById('tab_settings')?.getAttribute('aria-selected') === 'true');
+          await options.keyboard.press('ArrowLeft');
+          await waitForCondition(options, () =>
+            document.activeElement?.id === 'tab_info' &&
+            document.getElementById('tab_info')?.getAttribute('aria-selected') === 'true');
+          await options.keyboard.press('Home');
+          await waitForCondition(options, () => document.activeElement?.id === 'tab_settings');
+
+          // 3. Modal focus traps + Escape focus return across Export, Import, and Sieve Preview modals.
+          await assertModalFocusTrap(
+            options,
+            'exporter',
+            async () => {
+              await options.click('#menu_button');
+              await options.click('[data-action="prefs-export"]');
+            },
+            () => {
+              const a = document.activeElement;
+              return { ok: Boolean(a && (a.id === 'menu_button' || document.getElementById('menu_wrap')?.contains(a))), active: a?.id || a?.tagName };
+            },
+            'Export modal',
+          );
+
+          await assertModalFocusTrap(
+            options,
+            'importer',
+            async () => {
+              await options.click('#menu_button');
+              await options.click('[data-action="prefs-import"]');
+            },
+            () => {
+              const a = document.activeElement;
+              return { ok: Boolean(a && (a.id === 'menu_button' || document.getElementById('menu_wrap')?.contains(a))), active: a?.id || a?.tagName };
+            },
+            'Import modal',
+          );
+
+          await options.click('nav#nav_menu a[href="#sieve"]');
+          await waitForCondition(options, () => document.querySelectorAll('#sieve_container [data-action="rule"]').length > 0);
+          const tipsOpen = await options.evaluate(() => getComputedStyle(document.getElementById('sieve_tips')).display !== 'none');
+          if (!tipsOpen) {
+            await options.click('#sieve_sec [data-action="show-details"]');
+            await waitForCondition(options, () => getComputedStyle(document.getElementById('sieve_tips')).display !== 'none');
+          }
+          await assertModalFocusTrap(
+            options,
+            'sieve_update_modal',
+            async () => {
+              await options.click('#sieve_preview_bundled_btn');
+            },
+            () => {
+              const a = document.activeElement;
+              return { ok: a?.id === 'sieve_preview_bundled_btn', active: a?.id || a?.tagName };
+            },
+            'Sieve preview modal',
+          );
+
+          // 4. Expandable Sieve editor rows expose aria-expanded and toggle on Enter (F85) and Space.
+          const initialRule = await options.evaluate(() => {
+            const header = document.querySelector('#sieve_container [data-action="rule"]');
+            if (!header) return null;
+            header.scrollIntoView({ block: 'center' });
+            header.focus();
+            return {
+              role: header.getAttribute('role'),
+              tabIndex: header.tabIndex,
+              expanded: header.getAttribute('aria-expanded'),
+              focused: document.activeElement === header,
+            };
+          });
+          assert.deepEqual(initialRule, { role: 'button', tabIndex: 0, expanded: 'false', focused: true },
+            `N24 options: Sieve rule header must be a focusable collapsed button, got ${JSON.stringify(initialRule)}`);
+
+          await options.keyboard.press('Enter');
+          await waitForCondition(options, () =>
+            document.querySelector('#sieve_container [data-action="rule"]')?.getAttribute('aria-expanded') === 'true');
+          await options.keyboard.press('Enter');
+          await waitForCondition(options, () =>
+            document.querySelector('#sieve_container [data-action="rule"]')?.getAttribute('aria-expanded') === 'false');
+          await options.keyboard.press('Space');
+          await waitForCondition(options, () =>
+            document.querySelector('#sieve_container [data-action="rule"]')?.getAttribute('aria-expanded') === 'true');
+          await options.keyboard.press('Space');
+          await waitForCondition(options, () =>
+            document.querySelector('#sieve_container [data-action="rule"]')?.getAttribute('aria-expanded') === 'false');
+
+          // 5. Automated WCAG AA contrast (>= 4.5:1) in Options under both light and dark themes.
+          await options.click('nav#nav_menu a[href="#settings"]');
+          await options.waitForSelector('#hz_capWH', { visible: true });
+          // Dirty #save_button transiently without saving so its .alert contrast is also checked.
+          await options.evaluate(() => document.getElementById('save_button')?.classList.add('alert'));
+          for (const theme of ['light', 'dark']) {
+            await options.evaluate(nextUi =>
+              window.browser.runtime.sendMessage({ cmd: 'prefs_patch', patch: { ui: nextUi } }),
+            { ...prev.ui, theme });
+            await waitForCondition(options, expected => {
+              if (document.documentElement.dataset.theme !== expected &&
+                  getComputedStyle(document.body).colorScheme !== expected) return false;
+              const saveBtn = document.getElementById('save_button');
+              return !saveBtn?.getAnimations || saveBtn.getAnimations().length === 0;
+            }, { timeout }, theme);
+
+            const ratios = await options.evaluate(() => {
+              function parseRgba(str) {
+                const m = /rgba?\(\s*([\d.]+)\s*[,\s]\s*([\d.]+)\s*[,\s]\s*([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)/i.exec(str || '');
+                if (!m) return null;
+                let a = 1;
+                if (m[4] !== undefined) a = m[4].endsWith('%') ? parseFloat(m[4]) / 100 : parseFloat(m[4]);
+                return [Number(m[1]), Number(m[2]), Number(m[3]), Number.isFinite(a) ? a : 1];
+              }
+              function parseGradientStops(bgImage) {
+                if (!bgImage || bgImage === 'none' || !bgImage.includes('gradient')) return [];
+                const out = [];
+                for (const m of bgImage.matchAll(/rgba?\(\s*[\d.]+\s*[,\s]\s*[\d.]+\s*[,\s]\s*[\d.]+(?:\s*[,/]\s*[\d.]+%?)?\s*\)/gi)) {
+                  const c = parseRgba(m[0]);
+                  if (c && c[3] > 0) out.push(c);
+                }
+                return out;
+              }
+              function composite(fg, bg) {
+                const a = fg[3];
+                return [fg[0] * a + bg[0] * (1 - a), fg[1] * a + bg[1] * (1 - a), fg[2] * a + bg[2] * (1 - a), 1];
+              }
+              function lum([r, g, b]) {
+                const lin = c => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+                return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+              }
+              function contrast(sel) {
+                const el = document.querySelector(sel);
+                if (!el) return null;
+                const fgRaw = parseRgba(getComputedStyle(el).color);
+                if (!fgRaw) return null;
+                const layerSets = [];
+                let cur = el;
+                while (cur) {
+                  const cs = getComputedStyle(cur);
+                  const bg = parseRgba(cs.backgroundColor);
+                  const stops = parseGradientStops(cs.backgroundImage);
+                  if (stops.length > 0) {
+                    layerSets.push(stops);
+                    if (stops.every(c => c[3] >= 0.999)) break;
+                  } else if (bg && bg[3] > 0) {
+                    layerSets.push([bg]);
+                    if (bg[3] >= 0.999) break;
+                  }
+                  cur = cur.parentElement;
+                }
+                const isDark = document.documentElement.dataset.theme === 'dark';
+                let acc = [isDark ? [17, 22, 38, 1] : [255, 255, 255, 1]];
+                for (let i = layerSets.length - 1; i >= 0; i--) {
+                  const next = [];
+                  for (const base of acc) {
+                    for (const top of layerSets[i]) next.push(composite(top, base));
+                  }
+                  acc = next.slice(0, 8);
+                }
+                let minRatio = Infinity;
+                for (const bg of acc) {
+                  const fg = composite(fgRaw, bg);
+                  const l1 = lum(fg);
+                  const l2 = lum(bg);
+                  const ratio = (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                  if (ratio < minRatio) minRatio = ratio;
+                }
+                return Number.isFinite(minRatio) ? minRatio : null;
+              }
+              return {
+                settingLabel: contrast('label[for="hz_delay"]'),
+                activeTab: contrast('#tab_settings'),
+                inactiveTab: contrast('#tab_tools'),
+                saveDirty: contrast('#save_button.alert'),
+                appVersion: contrast('#app_version'),
+              };
+            });
+            for (const [name, ratio] of Object.entries(ratios)) {
+              assert(typeof ratio === 'number' && ratio >= 4.5,
+                `N24 options (${theme}): ${name} WCAG AA contrast must be >= 4.5:1, got ${ratio?.toFixed?.(2)}`);
+            }
+          }
+          await options.evaluate(() => document.getElementById('save_button')?.classList.remove('alert'));
+        });
+      } finally {
+        await patchPrefs(browser, optionsUrl, { ui: prev.ui });
+      }
+    });
+
+    await t.test('N25 & N28 (F91): zero horizontal overflow at 640px across Options/Onboarding/MD pages and runtime lang/dir', baimFeatureOptions, async () => {
+      // Open a dedicated 640px Firefox window (BiDi setViewport rejects privileged moz-extension:// contexts).
+      const helper = await openOptions(browser, optionsUrl);
+      let narrowWinId = null;
+      try {
+        const win = await helper.evaluate(url =>
+          window.browser.windows.create({ url, width: 640, height: 800 }), `${optionsUrl}?n25=1#settings`);
+        narrowWinId = win.id;
+        const narrowTabId = win.tabs?.[0]?.id;
+        assert(narrowTabId, 'N25: Failed to open 640px window for Options.');
+
+        const optPage = await waitForPageMatching(
+          browser,
+          url => url.includes('?n25=1'),
+          'N25: Puppeteer must attach to 640px Options window',
+        );
+        optPage.setDefaultTimeout(timeout);
+        await waitForCondition(optPage, () =>
+          Boolean(document.getElementById('save_button')?.getClientRects().length > 0 && document.getElementById('hz_capWH')));
+        await waitForCondition(optPage, () => window.innerWidth > 0 && window.innerWidth <= 640);
+
+        const optLangDir = await optPage.evaluate(() => ({
+          lang: document.documentElement.lang,
+          dir: document.documentElement.dir,
+          innerWidth: window.innerWidth,
+        }));
+        assert.match(optLangDir.lang, /^en\b/i, `N28: Options html[lang] must reflect UI locale, got ${JSON.stringify(optLangDir)}`);
+        assert.equal(optLangDir.dir, 'ltr', `N28: Options html[dir] must be ltr for en, got ${JSON.stringify(optLangDir)}`);
+
+        for (const hash of ['#settings', '#tools', '#sieve', '#grants', '#mass-download', '#info']) {
+          await optPage.click(`nav#nav_menu a[href="${hash}"]`);
+          await waitForCondition(optPage, h => location.hash === h, { timeout }, hash);
+          await delay(50);
+          const layout = await optPage.evaluate(() => ({
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+            hasCapWh: Boolean(document.getElementById('hz_capWH')),
+            hasSave: Boolean(document.getElementById('save_button')),
+            hasNav: Boolean(document.getElementById('nav_menu')),
+          }));
+          assert(layout.innerWidth <= 640, `N25: Expected narrow viewport <= 640px, got ${layout.innerWidth}`);
+          assert(layout.scrollWidth <= layout.innerWidth,
+            `N25: Options ${hash} must have no horizontal overflow at 640px, got ${JSON.stringify(layout)}`);
+          assert.equal(layout.hasCapWh && layout.hasSave && layout.hasNav, true,
+            `N25: SPEC §8 Options contracts must remain intact at 640px on ${hash}.`);
+        }
+
+        for (const [label, path, readySel] of [
+          ['onboarding.html', '/options/onboarding.html', '#onboard_deactivate'],
+          ['mass-download.html', '/options/mass-download.html', '#md-page-root, main, body'],
+          ['mass-download-progress.html', '/options/mass-download-progress.html', '#md-count-total'],
+        ]) {
+          const targetUrl = `${extensionOrigin}${path}`;
+          await helper.evaluate((tabId, url) => window.browser.tabs.update(tabId, { url }), narrowTabId, targetUrl);
+          await waitForCondition(optPage, (expectedPath, sel) =>
+            location.pathname === expectedPath && Boolean(document.querySelector(sel)),
+          { timeout }, path, readySel);
+          await delay(50);
+          const info = await optPage.evaluate(() => ({
+            lang: document.documentElement.lang,
+            dir: document.documentElement.dir,
+            scrollWidth: document.documentElement.scrollWidth,
+            innerWidth: window.innerWidth,
+          }));
+          assert.match(info.lang, /^en\b/i, `N28: ${label} html[lang] must reflect UI locale, got ${JSON.stringify(info)}`);
+          assert.equal(info.dir, 'ltr', `N28: ${label} html[dir] must be ltr for en, got ${JSON.stringify(info)}`);
+          assert(info.innerWidth <= 640, `N25: ${label} expected viewport <= 640px, got ${info.innerWidth}`);
+          assert(info.scrollWidth <= info.innerWidth,
+            `N25: ${label} must have no horizontal overflow at 640px, got ${JSON.stringify(info)}`);
+        }
+      } finally {
+        if (narrowWinId !== null) {
+          await helper.evaluate(id => window.browser.windows.remove(id).catch(() => {}), narrowWinId).catch(() => {});
+        }
+        await helper.close();
+      }
+    });
+
+    await t.test('N26 (F91/F92): Options Info reopen link, onboarding hz.deactivate & trigger guard, and Imagus/Reborn/mod import', baimFeatureOptions, async () => {
+      const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
+      const prev = await getPrefs(browser, optionsUrl, ['hz', 'keys', 'ui', 'grants']);
+      try {
+        // 1. Options -> Info exposes visible localized #reopen_onboarding link pointing to onboarding.html.
+        await withOptions(browser, optionsUrl, async options => {
+          await options.click('nav#nav_menu a[href="#info"]');
+          await options.waitForSelector('#reopen_onboarding', { visible: true });
+          const linkInfo = await options.evaluate(() => {
+            const a = document.getElementById('reopen_onboarding');
+            return {
+              href: a?.href || '',
+              text: a?.textContent?.trim() || '',
+            };
+          });
+          assert(linkInfo.href.endsWith('/options/onboarding.html'),
+            `N26: #reopen_onboarding must link to onboarding.html, got ${JSON.stringify(linkInfo)}`);
+          assert.equal(linkInfo.text, enMessages.INFO_REOPEN_ONBOARDING?.message,
+            `N26: #reopen_onboarding must use localized INFO_REOPEN_ONBOARDING label, got ${JSON.stringify(linkInfo)}`);
+        });
+
+        // 2. Onboarding page: hz.deactivate choice, F92 label & hold+none guard, and Imagus/Reborn/mod import.
+        const onb = await browser.newPage();
+        onb.setDefaultTimeout(timeout);
+        try {
+          await navigateOptions(onb, browser, `${extensionOrigin}/options/onboarding.html`);
+          await waitForCondition(onb, () =>
+            document.getElementById('onboard_deactivate')?.value === '1' &&
+            Boolean(document.getElementById('onboard_actTrigger_label')?.textContent?.trim()));
+
+          const initialLabel = await onb.$eval('#onboard_actTrigger_label', el => el.textContent.trim());
+          assert.equal(initialLabel, enMessages.ONBOARD_PAUSE_KEY?.message,
+            `N26/F92: Default pause mode must label trigger with ONBOARD_PAUSE_KEY, got ${JSON.stringify(initialLabel)}`);
+
+          // Switch to hold-to-activate (hz.deactivate = 0): persists, swaps label, disables "nothing" option.
+          await onb.select('#onboard_deactivate', '0');
+          await waitForCondition(onb, async () => {
+            const r = await window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] });
+            return r?.hz?.deactivate === 0;
+          });
+          const holdState = await onb.evaluate(() => ({
+            label: document.getElementById('onboard_actTrigger_label')?.textContent?.trim() || '',
+            noneDisabled: Boolean(document.querySelector('#onboard_actTrigger option[value="0"]')?.disabled),
+            warnHidden: Boolean(document.getElementById('activation-warning')?.hidden),
+          }));
+          assert.equal(holdState.label, enMessages.ONBOARD_HOLD_KEY?.message,
+            `N26/F92: Hold-to-activate mode must switch label to ONBOARD_HOLD_KEY, got ${JSON.stringify(holdState)}`);
+          assert.equal(holdState.noneDisabled, true,
+            'N26/F92: Hold-to-activate mode must disable option[value="0"] ("nothing").');
+          assert.equal(holdState.warnHidden, true, 'N26/F92: Warning must stay hidden when a trigger key is selected.');
+
+          // F92: pause + "nothing" -> hold-to-activate atomically switches actTrigger to "ctrl".
+          await onb.select('#onboard_deactivate', '1');
+          await waitForCondition(onb, () => !document.querySelector('#onboard_actTrigger option[value="0"]')?.disabled);
+          await onb.select('#onboard_actTrigger', '0');
+          await waitForCondition(onb, async () => {
+            const r = await window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] });
+            return r?.hz?.deactivate === 1 && r?.hz?.actTrigger === '0';
+          });
+          await onb.select('#onboard_deactivate', '0');
+          await waitForCondition(onb, async () => {
+            const r = await window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] });
+            return r?.hz?.deactivate === 0 && r?.hz?.actTrigger === 'ctrl';
+          });
+
+          // F92: external invalid combination (deactivate=0, actTrigger="0") shows role="alert" warning until fixed.
+          await onb.evaluate(async () => {
+            const r = await window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] });
+            await window.browser.runtime.sendMessage({
+              cmd: 'prefs_patch',
+              patch: { hz: { ...r.hz, deactivate: 0, actTrigger: '0' } },
+            });
+          });
+          await waitForCondition(onb, () => {
+            const w = document.getElementById('activation-warning');
+            return Boolean(w && !w.hidden && w.getAttribute('role') === 'alert' && w.textContent.trim().length > 0);
+          });
+          await onb.select('#onboard_actTrigger', 'alt');
+          await waitForCondition(onb, () => Boolean(document.getElementById('activation-warning')?.hidden));
+
+          // 3. Onboarding "Import settings from Imagus / Reborn / mod" (file button + paste migration + invalid JSON).
+          const hasFileControls = await onb.evaluate(() =>
+            Boolean(document.getElementById('onboard_import_file') && document.getElementById('onboard_import_btn')));
+          assert.equal(hasFileControls, true, 'N26: Onboarding must provide file import button and file input.');
+
+          await onb.click('#onboard_import_paste_details summary');
+          await onb.waitForSelector('#onboard_import_text', { visible: true });
+          const modExport = JSON.stringify({
+            hz: { maxw: 555, maxh: 444, cssdim: 0.4, zoomin: 1.35 },
+            grants: [{ op: '!', url: 'onboard-import.invalid/' }],
+          });
+          await onb.evaluate(text => {
+            const ta = document.getElementById('onboard_import_text');
+            ta.value = text;
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+          }, modExport);
+          await onb.click('#onboard_import_apply');
+          await waitForCondition(onb, async () => {
+            const r = await window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz', 'grants'] });
+            return r?.hz?.maxW === 555 && r?.hz?.maxH === 444 && r?.hz?.backdrop === 40 && r?.hz?.zoomStep === 35;
+          });
+          const importOutcome = await onb.evaluate(() => ({
+            status: document.getElementById('import-status')?.textContent?.trim() || '',
+            state: document.getElementById('import-status')?.dataset?.state || '',
+            notesVisible: !document.getElementById('import-notes-wrap')?.hidden,
+            noteCount: document.querySelectorAll('#import-notes li').length,
+          }));
+          assert(importOutcome.status.length > 0 && importOutcome.state === 'saved',
+            `N26: Onboarding import must show saved status message, got ${JSON.stringify(importOutcome)}`);
+          assert(importOutcome.notesVisible && importOutcome.noteCount > 0,
+            `N26: Importing Imagus mod JSON on onboarding must show migration notes, got ${JSON.stringify(importOutcome)}`);
+          const afterImport = await onb.evaluate(() =>
+            window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz', 'grants'] }));
+          assert.equal(afterImport.hz?.maxW, 555);
+          assert.equal(afterImport.hz?.maxH, 444);
+          assert.equal(afterImport.hz?.backdrop, 40);
+          assert.equal(afterImport.hz?.zoomStep, 35);
+          assert(JSON.stringify(afterImport.grants || []).includes('onboard-import.invalid/'),
+            `N26: Imported grants must persist, got ${JSON.stringify(afterImport.grants)}`);
+
+          // Invalid JSON shows localized error and does not clobber stored prefs.
+          await onb.evaluate(() => {
+            const ta = document.getElementById('onboard_import_text');
+            ta.value = '{not-valid-json';
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+          });
+          await onb.click('#onboard_import_apply');
+          await waitForCondition(onb, () => {
+            const el = document.getElementById('import-status');
+            return Boolean(el && el.dataset?.state === 'error' && el.textContent.trim().length > 0);
+          });
+          const afterBad = await onb.evaluate(() =>
+            window.browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] }));
+          assert.equal(afterBad.hz?.maxW, 555, 'N26: Failed onboarding import must leave stored settings unchanged.');
+        } finally {
+          await onb.close();
+        }
+      } finally {
+        await patchPrefs(browser, optionsUrl, {
+          hz: prev.hz,
+          keys: prev.keys,
+          ui: prev.ui,
+          grants: prev.grants ?? [],
+        });
+      }
+    });
+
     await t.test('no uncaught add-on script errors across options tabs, onboarding, and fixture pages', {
       skip: !extensionOrigin ? 'add-on did not install' : false,
     }, async st => {

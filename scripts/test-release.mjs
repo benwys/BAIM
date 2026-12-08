@@ -17,6 +17,11 @@ import { serveFixtures } from '../tests/e2e/fixtures.mjs';
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SRC_DIR = join(ROOT, 'src');
 const EXPECTED_UPDATE_URL = 'https://benwys.github.io/BAIM/updates.json';
+const EXPECTED_HOMEPAGE_URL = 'https://github.com/benwys/BAIM';
+const EXPECTED_DEVELOPER = { name: 'BAIM contributors', url: EXPECTED_HOMEPAGE_URL };
+const EXPECTED_REQUIRED_PERMS = ['<all_urls>', 'storage', 'downloads', 'menus', 'clipboardWrite', 'cookies'];
+const EXPECTED_OPTIONAL_PERMS = ['history'];
+const EXPECTED_ACTION_ICON = 'common/img/icon-18.svg';
 const S1_MV2_CSP = "script-src 'self'; object-src 'self'; worker-src 'self' blob:";
 const TIMEOUT = 6_000;
 
@@ -545,6 +550,30 @@ async function main() {
     assert.equal(xpiManifest.browser_specific_settings?.gecko?.id, 'baim@born-again-imagus');
     assert.equal(xpiManifest.browser_specific_settings?.gecko?.strict_min_version, '140.0');
 
+    // R3 (SPEC §1.5, §11.1, §12.6): release manifest permissions, metadata, and SVG toolbar icon.
+    const xpiPerms = Array.isArray(xpiManifest.permissions) ? xpiManifest.permissions : [];
+    const xpiOptPerms = Array.isArray(xpiManifest.optional_permissions) ? xpiManifest.optional_permissions : [];
+    assert.equal(xpiPerms.length, EXPECTED_REQUIRED_PERMS.length,
+      `R3: Release XPI permissions must have exactly ${EXPECTED_REQUIRED_PERMS.length} unique entries, got ${JSON.stringify(xpiPerms)}`);
+    assert.deepEqual(new Set(xpiPerms), new Set(EXPECTED_REQUIRED_PERMS),
+      `R3 (§11.1): Release XPI permissions mismatch: ${JSON.stringify(xpiPerms)}`);
+    assert.equal(xpiPerms.includes('alarms'), false, 'R3 (§11.1): Release XPI must not declare alarms permission.');
+    assert.deepEqual(xpiOptPerms, EXPECTED_OPTIONAL_PERMS,
+      `R3 (§11.1): Release XPI optional_permissions must be ${JSON.stringify(EXPECTED_OPTIONAL_PERMS)}, got ${JSON.stringify(xpiOptPerms)}`);
+    assert.equal(xpiManifest.homepage_url, EXPECTED_HOMEPAGE_URL,
+      `R3: Release XPI homepage_url must be ${EXPECTED_HOMEPAGE_URL}, got ${JSON.stringify(xpiManifest.homepage_url)}`);
+    assert.deepEqual(xpiManifest.developer, EXPECTED_DEVELOPER,
+      `R3: Release XPI developer must match SPEC §1.5, got ${JSON.stringify(xpiManifest.developer)}`);
+    assert.equal(xpiManifest.browser_action?.default_icon, EXPECTED_ACTION_ICON,
+      `R3: Release XPI browser_action.default_icon must be ${EXPECTED_ACTION_ICON}, got ${JSON.stringify(xpiManifest.browser_action?.default_icon)}`);
+    const xpiIconEntry = entries.find(e => e.name.replaceAll('\\', '/') === EXPECTED_ACTION_ICON);
+    assert(xpiIconEntry, `R3: Release XPI must contain ${EXPECTED_ACTION_ICON}.`);
+    const xpiIconSvg = readEntryData(xpiIconEntry).toString('utf8');
+    assert.match(xpiIconSvg, /<svg\b/i, `R3: Release XPI ${EXPECTED_ACTION_ICON} must be a valid SVG.`);
+    assert.equal(/<script\b/i.test(xpiIconSvg), false, `R3: Release XPI ${EXPECTED_ACTION_ICON} must not contain <script>.`);
+    assert.equal(/(?:href|src)\s*=\s*["']\s*https?:|url\(\s*["']?\s*https?:/i.test(xpiIconSvg), false,
+      `R3: Release XPI ${EXPECTED_ACTION_ICON} must not contain external HTTP(S) references.`);
+
     // U5: common/LICENSE.txt in XPI must equal repo LICENSE byte-for-byte.
     const repoLicensePath = join(ROOT, 'LICENSE');
     assert.equal(existsSync(repoLicensePath), true, 'U5: Repo root LICENSE must exist.');
@@ -566,7 +595,7 @@ async function main() {
     } else if (xpiManifest.version === '0.1.0') {
       console.log(`test:release: note — manifest version is 0.1.0 (U8 update_url enforced from 0.2.0 / once added)`);
     }
-    console.log(`test:release: XPI archive OK (${names.length} entries, 0 remote/dotfiles, LICENSE parity OK)`);
+    console.log(`test:release: XPI archive OK (${names.length} entries, 0 remote/dotfiles, R3 manifest/icon OK, LICENSE parity OK)`);
 
     // 3. Unpack XPI and lint the exact unpacked XPI contents against SPEC §9 allow-list.
     await mkdir(unpackedDir, { recursive: true });

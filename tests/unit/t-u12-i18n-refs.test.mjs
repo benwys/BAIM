@@ -109,6 +109,33 @@ describe('T-U12: every i18n key referenced in src/** exists in en and pl (SPEC Â
     assert.deepEqual(missing, [], `Missing i18n keys:\n${missing.join('\n')}`);
   });
 
+  test('N28 (F91): 0 dead en keys â€” every key in _locales/en/messages.json is referenced in src/**', () => {
+    const en = JSON.parse(readFileSync(join(SRC_DIR, '_locales/en/messages.json'), 'utf8'));
+    const referenced = new Set();
+
+    for (const file of walkSource(SRC_DIR)) {
+      const rel = relative(SRC_DIR, file).replaceAll('\\', '/');
+      if (rel === 'data/sieve.json' || rel === 'data/sieve-meta.json') continue;
+      if (!/\.(?:js|mjs|html|json|css)$/.test(file)) continue;
+      let text = readFileSync(file, 'utf8');
+      if (file.endsWith('.js') || file.endsWith('.mjs')) {
+        text = stripJsComments(text);
+        for (const m of text.matchAll(/["']([A-Z][A-Z0-9_]+)["']/g)) {
+          referenced.add(m[1]);
+        }
+      }
+      for (const m of text.matchAll(/\bdata-lng="([A-Za-z0-9_]+)"/g)) {
+        referenced.add(m[1]);
+      }
+      for (const m of text.matchAll(/__MSG_([A-Za-z0-9_]+)__/g)) {
+        referenced.add(m[1]);
+      }
+    }
+
+    const deadKeys = Object.keys(en).filter(k => !referenced.has(k)).sort();
+    assert.deepEqual(deadKeys, [], `N28: Found ${deadKeys.length} dead en locale key(s): ${deadKeys.join(', ')}`);
+  });
+
   test('B13 (F74): options/mass-download-progress.html localizes all four landmark aria-labels in en and pl with no hard-coded English aria-labels', () => {
     const htmlPath = join(SRC_DIR, 'options/mass-download-progress.html');
     const html = readFileSync(htmlPath, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
