@@ -6,9 +6,15 @@
 
     const LATEST_VERSION = 1;
     const DEFAULT_SIEVE_REPO = "https://raw.githubusercontent.com/kuzn123/Imagus-Sieve-RuBoard/master/update.txt";
-    const DEFAULT_TOOLBAR_BUTTONS = "XSOCTIG#RP";
+    const DEFAULT_TOOLBAR_BUTTONS = "X+-FHVLR?UKSOCTIG#BPZ";
+
+    const BAIM_V1_TOOLBAR_DEFAULTS = new Set([
+        "XSOCTIG#RP",
+        "X+-FHVLR?SOCTIG#PZ",
+    ]);
 
     const OLD_TOOLBAR_DEFAULTS = new Set([
+        ...BAIM_V1_TOOLBAR_DEFAULTS,
         "XSOCGIRP",
         "XSOGIRP",
         "XSOIGRP",
@@ -522,6 +528,13 @@
         }
     }
 
+    function migrateToolbarDefault(hz, oldDefaults, notes) {
+        const previous = hz.toolbarButtons;
+        if (!oldDefaults.has(previous)) return;
+        notes.push(`Updated hz.toolbarButtons from "${previous}" to "${DEFAULT_TOOLBAR_BUTTONS}"`);
+        hz.toolbarButtons = DEFAULT_TOOLBAR_BUTTONS;
+    }
+
     function runMigration1(input, notes, opts) {
         const def = defaults();
         const raw = {};
@@ -634,12 +647,8 @@
             }
         }
 
-        if (typeof rawHz.toolbarButtons === "string" && OLD_TOOLBAR_DEFAULTS.has(rawHz.toolbarButtons)) {
-            notes.push(`Updated hz.toolbarButtons from "${rawHz.toolbarButtons}" to "${DEFAULT_TOOLBAR_BUTTONS}"`);
-            rawHz.toolbarButtons = DEFAULT_TOOLBAR_BUTTONS;
-        }
-
         const hz = mergeTypedObject(def.hz, rawHz);
+        migrateToolbarDefault(hz, OLD_TOOLBAR_DEFAULTS, notes);
         hz.maxW = clampNumber(hz.maxW, 0, undefined, 0);
         hz.maxH = clampNumber(hz.maxH, 0, undefined, 0);
         hz.backdrop = clampNumber(hz.backdrop, 0, 90, 0);
@@ -817,6 +826,7 @@
     function normalizeCurrentVersion(input, notes, opts) {
         const def = defaults();
         const hz = mergeTypedObject(def.hz, input.hz);
+        migrateToolbarDefault(hz, BAIM_V1_TOOLBAR_DEFAULTS, notes);
         hz.maxW = clampNumber(hz.maxW, 0, undefined, 0);
         hz.maxH = clampNumber(hz.maxH, 0, undefined, 0);
         hz.backdrop = clampNumber(hz.backdrop, 0, 90, 0);
