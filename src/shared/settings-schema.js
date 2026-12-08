@@ -27,6 +27,9 @@
 
     const VALID_GRANT_OPS = new Set(["!", "!!", "~", "~~", ";"]);
     const VALID_FZ_EXIT = new Set(["close", "hover"]);
+    const VALID_FZ_PLACEMENT = new Set(["center", "cursor"]);
+    const VALID_FZ_ON_PRESS = new Set([0, 1, 2]);
+    const VALID_SAVE_CONVERT = new Set(["off", "png", "jpeg"]);
     const VALID_REDUCE_MOTION = new Set(["system", "on", "off"]);
     const VALID_THEME = new Set(["system", "light", "dark"]);
     const VALID_RESIZE_MODE = new Set(["orig", "fit", "fitw", "fith", "fitboth", "zoomlock"]);
@@ -35,7 +38,11 @@
     const VALID_VOL_ORIENT = new Set(["horizontal", "vertical"]);
     const VALID_ACT_TRIGGER = new Set(["0", "m2", "shift", "ctrl", "alt"]);
     const VALID_MD_ALBUM_MODE = new Set(["visible", "current", "all"]);
+    const VALID_MD_CONFLICT_ACTION = new Set(["uniquify", "overwrite", "prompt"]);
     const VALID_SIEVE_SOURCE = new Set(["bundled", "remote", "file"]);
+
+    const MIN_VIDEO_FRAME_STEP = 0.001;
+    const MAX_VIDEO_FRAME_STEP = 10;
 
     const LEGACY_KEY_MAP = Object.freeze({
         Esc: "Escape",
@@ -173,16 +180,23 @@
                 zoomStep: 25,
                 zoomInHover: false,
                 fzExitTo: "close",
+                fzPlacement: "center",
                 pixelated: false,
                 albumStep: 5,
                 toastMs: 2500,
                 reduceMotion: "system",
                 videoRememberVolume: true,
+                videoRememberRate: false,
                 videoRate: 1,
                 videoLoop: true,
+                videoFrameStep: 1 / 30,
                 slideshowSec: 4,
                 preloadAlbum: 1,
+                albumFilmstrip: false,
+                capMediaBadge: false,
                 saveFilename: "{name}.{ext}",
+                saveConvert: "off",
+                dragToSave: false,
                 resizeMode: "orig",
                 numpadAsNav: false,
                 wheelVolume: false,
@@ -291,6 +305,9 @@
             md: {
                 enabled: false,
                 saveDir: "",
+                filename: "{name}.{ext}",
+                conflictAction: "uniquify",
+                crossSessionDedup: false,
                 albumMode: "visible",
                 minImageSize: 0,
                 minVideoSize: 0,
@@ -561,6 +578,20 @@
         hz.toolbarButtons = DEFAULT_TOOLBAR_BUTTONS;
     }
 
+    function normalizeMediaOptions(hz, def) {
+        if (!VALID_FZ_PLACEMENT.has(hz.fzPlacement)) hz.fzPlacement = def.fzPlacement;
+        if (!VALID_FZ_ON_PRESS.has(hz.fzOnPress)) hz.fzOnPress = def.fzOnPress;
+        if (!VALID_SAVE_CONVERT.has(hz.saveConvert)) hz.saveConvert = def.saveConvert;
+        hz.videoFrameStep = clampNumber(hz.videoFrameStep, MIN_VIDEO_FRAME_STEP, MAX_VIDEO_FRAME_STEP, def.videoFrameStep);
+    }
+
+    function normalizeMassDownloadOptions(raw, def) {
+        const md = mergeTypedObject(def, raw);
+        if (!VALID_MD_ALBUM_MODE.has(md.albumMode)) md.albumMode = def.albumMode;
+        if (!VALID_MD_CONFLICT_ACTION.has(md.conflictAction)) md.conflictAction = def.conflictAction;
+        return md;
+    }
+
     function runMigration1(input, notes, opts) {
         const def = defaults();
         const raw = {};
@@ -675,6 +706,7 @@
 
         const hz = mergeTypedObject(def.hz, rawHz);
         migrateToolbarDefault(hz, OLD_TOOLBAR_DEFAULTS, notes);
+        normalizeMediaOptions(hz, def.hz);
         hz.maxW = clampNumber(hz.maxW, 0, undefined, 0);
         hz.maxH = clampNumber(hz.maxH, 0, undefined, 0);
         hz.backdrop = clampNumber(hz.backdrop, 0, 90, 0);
@@ -824,8 +856,7 @@
         // 8. saveRules, onboarding, md
         const saveRules = sanitizeSaveRules(raw.saveRules, notes);
         const onboarding = mergeTypedObject(def.onboarding, raw.onboarding);
-        const md = mergeTypedObject(def.md, raw.md);
-        if (!VALID_MD_ALBUM_MODE.has(md.albumMode)) md.albumMode = def.md.albumMode;
+        const md = normalizeMassDownloadOptions(raw.md, def.md);
 
         return {
             schemaVersion: LATEST_VERSION,
@@ -850,6 +881,7 @@
         const def = defaults();
         const hz = mergeTypedObject(def.hz, input.hz);
         migrateToolbarDefault(hz, BAIM_V1_TOOLBAR_DEFAULTS, notes);
+        normalizeMediaOptions(hz, def.hz);
         hz.maxW = clampNumber(hz.maxW, 0, undefined, 0);
         hz.maxH = clampNumber(hz.maxH, 0, undefined, 0);
         hz.backdrop = clampNumber(hz.backdrop, 0, 90, 0);
@@ -888,8 +920,7 @@
         const ui = mergeTypedObject(def.ui, input.ui);
         if (!VALID_THEME.has(ui.theme)) ui.theme = def.ui.theme;
         const onboarding = mergeTypedObject(def.onboarding, input.onboarding);
-        const md = mergeTypedObject(def.md, input.md);
-        if (!VALID_MD_ALBUM_MODE.has(md.albumMode)) md.albumMode = def.md.albumMode;
+        const md = normalizeMassDownloadOptions(input.md, def.md);
 
         return {
             schemaVersion: LATEST_VERSION,
@@ -1070,6 +1101,15 @@
                 if (hasOwn(hz, "fzExitTo") && !VALID_FZ_EXIT.has(hz.fzExitTo)) {
                     errors.push('hz.fzExitTo must be "close" or "hover"');
                 }
+                if (hasOwn(hz, "fzPlacement") && !VALID_FZ_PLACEMENT.has(hz.fzPlacement)) {
+                    errors.push('hz.fzPlacement must be "center" or "cursor"');
+                }
+                if (hasOwn(hz, "fzOnPress") && !VALID_FZ_ON_PRESS.has(hz.fzOnPress)) {
+                    errors.push("hz.fzOnPress must be 0, 1, or 2");
+                }
+                if (hasOwn(hz, "saveConvert") && !VALID_SAVE_CONVERT.has(hz.saveConvert)) {
+                    errors.push('hz.saveConvert must be "off", "png", or "jpeg"');
+                }
                 if (hasOwn(hz, "albumStep") && typeof hz.albumStep === "number" && hz.albumStep < 1) {
                     errors.push("hz.albumStep must be >= 1");
                 }
@@ -1081,6 +1121,10 @@
                 }
                 if (hasOwn(hz, "videoRate") && typeof hz.videoRate === "number" && (hz.videoRate <= 0 || hz.videoRate > 16)) {
                     errors.push("hz.videoRate must be > 0 and <= 16");
+                }
+                if (hasOwn(hz, "videoFrameStep") && typeof hz.videoFrameStep === "number" &&
+                    (hz.videoFrameStep < MIN_VIDEO_FRAME_STEP || hz.videoFrameStep > MAX_VIDEO_FRAME_STEP)) {
+                    errors.push(`hz.videoFrameStep must be between ${MIN_VIDEO_FRAME_STEP} and ${MAX_VIDEO_FRAME_STEP} seconds`);
                 }
                 if (hasOwn(hz, "slideshowSec") && typeof hz.slideshowSec === "number" && hz.slideshowSec <= 0) {
                     errors.push("hz.slideshowSec must be > 0");
@@ -1279,6 +1323,15 @@
                 }
                 if (hasOwn(data.md, "albumMode") && !VALID_MD_ALBUM_MODE.has(data.md.albumMode)) {
                     errors.push('md.albumMode must be "visible", "current", or "all"');
+                }
+                if (hasOwn(data.md, "filename") && typeof data.md.filename !== "string") {
+                    errors.push("md.filename must be a string");
+                }
+                if (hasOwn(data.md, "conflictAction") && !VALID_MD_CONFLICT_ACTION.has(data.md.conflictAction)) {
+                    errors.push('md.conflictAction must be "uniquify", "overwrite", or "prompt"');
+                }
+                if (hasOwn(data.md, "crossSessionDedup") && typeof data.md.crossSessionDedup !== "boolean") {
+                    errors.push("md.crossSessionDedup must be a boolean");
                 }
             }
         }
