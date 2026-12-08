@@ -11,9 +11,11 @@
     "check": "node scripts/check.mjs",
     "lint": "node scripts/lint.mjs",
     "test:e2e": "node tests/e2e/run.mjs",
+    "test:e2e:esr": "node scripts/test-esr.mjs",
     "test:release": "node scripts/test-release.mjs",
     "test:unit": "node --test tests/unit",
     "build:sieve": "node scripts/build-sieve.mjs",
+    "sieve:bump": "node scripts/sieve-bump.mjs",
     "build": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest --ignore-files background/sieve-remote.mjs --filename baim-{version}.xpi",
     "build:dev": "web-ext build --source-dir src --artifacts-dir dist --overwrite-dest --filename baim-{version}-dev.xpi"
   },

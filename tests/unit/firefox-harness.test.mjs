@@ -61,6 +61,8 @@ test('MV2 add-on uses gecko id, skips userScripts, and supports optional v0 stor
   assert.equal(JSON.parse(rawStore.tls).autoUpdateSieve, false);
   const sieve = JSON.parse(rawStore.sieve);
   assert.equal(sieve._BAIM_E2E.link, '^127\\.0\\.0\\.1:43210/album\\.html$');
+  assert.equal(sieve._BAIM_E2E_S1_EXT_VJS_WEBM.link, '^127\\.0\\.0\\.1:43210/s1-ext-vjs-webm$');
+  assert.match(sieve._BAIM_E2E_S1_EXT_VJS_WEBM.res, /type="videojs" url="http:\/\/127\.0\.0\.1:43210\/clip\.webm"/);
   assert.deepEqual(sieve.SAMPLE_RULE, { link: '^https://example\\.invalid/' });
 
   const unseededProfile = await mkdtemp(join(tmpdir(), 'baim-profile-mv2-fresh-'));

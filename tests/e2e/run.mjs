@@ -312,6 +312,11 @@ async function readPlayerFrameTime(browser) {
   return Number(info?.currentTime) || 0;
 }
 
+async function browserSupportsH264Mse(targetPage) {
+  return targetPage.evaluate(() =>
+    Boolean(window.MediaSource?.isTypeSupported('video/mp4; codecs="avc1.42E01E"')));
+}
+
 async function openFixture(page, url) {
   await page.bringToFront();
   const response = await page.goto(url);
@@ -2005,40 +2010,57 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('K2 & S1 §4.3: local HLS fixture (.m3u8 + .ts) plays in-page on no-CSP page without player frame and replays after reinit', baimFeatureOptions, async () => {
+    await t.test('K2 & S1 §4.3: local Video.js fixture (VP8/VP9 WebM and HLS when H.264 MSE is present) plays in-page on no-CSP page without player frame and replays after reinit', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       try {
         await openFixture(page, `${fixtures.origin}/w3-features.html`);
-        fixtures.clearRequests();
-        await page.hover('#hls-link');
-        const playing = await waitForPopup(
-          page,
-          'K2: Hovering local HLS .m3u8 link should load and play via Video.js',
-          s => s.visible && s.video?.visible && s.video.readyState >= 2 &&
-            s.video.width > 0 && s.video.time > 0.05 && !s.video.error,
-          10_000,
-        );
-        assert.equal(playing.video.width, 320);
-        assert.equal(playing.video.height, 180);
-        assert.equal(playing.playerFrame, null, 'S1 §4.3: No-CSP page must play HLS in-page without creating player/player.html iframe.');
-        assert(fixtures.requests.some(r => r.pathname === '/hls/clip.m3u8'),
-          'K2: Expected /hls/clip.m3u8 request in fixture log.');
-        assert(fixtures.requests.some(r => r.pathname === '/hls/clip0.ts'),
-          'K2: Expected /hls/clip0.ts segment request in fixture log.');
+        const hasH264 = await browserSupportsH264Mse(page);
+        const cases = [
+          {
+            selector: '#ext-vjs-webm-link',
+            label: 'VP8/VP9 WebM Video.js',
+            expectedPaths: ['/clip.webm'],
+          },
+          ...(hasH264 ? [{
+            selector: '#hls-link',
+            label: 'HLS .m3u8 Video.js',
+            expectedPaths: ['/hls/clip.m3u8', '/hls/clip0.ts'],
+          }] : []),
+        ];
 
-        await page.hover('#outside');
-        await waitForPopup(page, 'K2: Popup should hide after initial HLS playback', s => !s.visible);
+        for (const item of cases) {
+          fixtures.clearRequests();
+          await page.hover(item.selector);
+          const playing = await waitForPopup(
+            page,
+            `K2: Hovering ${item.label} should load and play via Video.js`,
+            s => s.visible && s.video?.visible && s.video.readyState >= 2 &&
+              s.video.width > 0 && s.video.time > 0.05 && !s.video.error,
+            10_000,
+          );
+          assert.equal(playing.video.width, 320);
+          assert.equal(playing.video.height, 180);
+          assert.equal(playing.playerFrame, null, `S1 §4.3: No-CSP page must play ${item.label} in-page without creating player/player.html iframe.`);
+          for (const path of item.expectedPaths) {
+            assert(fixtures.requests.some(r => r.pathname === path),
+              `K2: Expected ${path} request in fixture log for ${item.label}.`);
+          }
 
-        // Trigger a non-runtime pref change that invokes reinit, then verify HLS still plays with a single player.
+          await page.hover('#outside');
+          await waitForPopup(page, `K2: Popup should hide after initial ${item.label} playback`, s => !s.visible);
+        }
+
+        // Trigger a non-runtime pref change that invokes reinit, then verify Video.js still plays with a single player.
         await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, maxW: 640 } });
         await patchPrefs(browser, optionsUrl, { hz: { ...prev.hz, maxW: prev.hz.maxW } });
         await page.bringToFront();
         await page.hover('#outside');
         await delay(200);
-        await page.hover('#hls-link');
+        const replaySelector = hasH264 ? '#hls-link' : '#ext-vjs-webm-link';
+        await page.hover(replaySelector);
         const replayed = await waitForPopup(
           page,
-          'K2: HLS should play cleanly after reinit without duplicate videojs injection',
+          `K2: ${replaySelector} should play cleanly after reinit without duplicate videojs injection`,
           s => s.visible && s.video?.visible && s.video.readyState >= 2 &&
             s.video.width > 0 && s.video.time > 0.05 && !s.video.error,
           10_000,
@@ -2046,7 +2068,7 @@ if (!freshProfile) {
         assert(replayed.video.vjsCount <= 1, `K2: Expected at most 1 Video.js container after reinit, got ${replayed.video.vjsCount}`);
         assert.equal(replayed.playerFrame, null, 'S1 §4.3: No-CSP replay after reinit must stay in-page.');
         await page.hover('#outside');
-        await waitForPopup(page, 'K2: Popup should hide after post-reinit HLS check', s => !s.visible);
+        await waitForPopup(page, 'K2: Popup should hide after post-reinit Video.js check', s => !s.visible);
       } finally {
         await patchPrefs(browser, optionsUrl, { hz: prev.hz });
       }
@@ -2391,7 +2413,7 @@ if (!freshProfile) {
       await waitForPopup(page, 'Popup should hide after MD1 probe', s => !s.visible);
     });
 
-    await t.test('S1 §4.1 (D15): strict-CSP pages play HLS and [EXT] videojs in extension player frame', baimFeatureOptions, async () => {
+    await t.test('S1 §4.1 (D15): strict-CSP pages play VP8/VP9 and HLS [EXT] videojs in extension player frame', baimFeatureOptions, async () => {
       const videoPath = join(directory, 'content', 'media', 'video.js');
       assert.equal(existsSync(join(directory, 'player', 'player.html')), true,
         'S1 §4.1: src/player/player.html must exist.');
@@ -2400,7 +2422,11 @@ if (!freshProfile) {
 
       for (const cspPath of ['/s1-worker-none.html', '/s1-default-none.html']) {
         await openFixture(page, `${fixtures.origin}${cspPath}`);
-        for (const selector of ['#hls-link', '#ext-vjs-link']) {
+        const hasH264 = await browserSupportsH264Mse(page);
+        const selectors = hasH264
+          ? ['#ext-vjs-webm-link', '#hls-link', '#ext-vjs-link']
+          : ['#ext-vjs-webm-link'];
+        for (const selector of selectors) {
           // Single 5s deadline starting before hover per S1 §4.1 and #362.
           const deadline = performance.now() + 5_000;
           await page.hover(selector);
@@ -3071,12 +3097,13 @@ if (!freshProfile) {
       }
     });
 
-    await t.test('B10: pressing I on HLS video in strict-CSP S1 player frame copies a non-zero PNG to clipboard', baimFeatureOptions, async () => {
+    await t.test('B10: pressing I on video in strict-CSP S1 player frame copies a non-zero PNG to clipboard', baimFeatureOptions, async () => {
       await clearClipboard(browser, optionsUrl);
       try {
         await openFixture(page, `${fixtures.origin}/s1-default-none.html`);
+        const s1Selector = (await browserSupportsH264Mse(page)) ? '#hls-link' : '#ext-vjs-webm-link';
         const deadline = performance.now() + 6_000;
-        await page.hover('#hls-link');
+        await page.hover(s1Selector);
         await waitForPopup(page, 'B10: Strict-CSP HLS link should open S1 player frame',
           s => s.visible && Boolean(s.playerFrame?.visible), 5_000);
         let currentTime = 0;
@@ -3248,8 +3275,9 @@ if (!freshProfile) {
       });
       try {
         await openFixture(page, `${fixtures.origin}/s1-default-none.html`);
+        const s1Selector = (await browserSupportsH264Mse(page)) ? '#hls-link' : '#ext-vjs-webm-link';
         const deadline = performance.now() + 6_000;
-        await page.hover('#hls-link');
+        await page.hover(s1Selector);
         await waitForPopup(page, 'Q5: Strict-CSP HLS should open S1 player frame',
           s => s.visible && Boolean(s.playerFrame?.visible), 5_000);
         let ready = null;
@@ -3379,10 +3407,11 @@ if (!freshProfile) {
         await page.hover('#outside');
         await waitForPopup(page, 'Popup should hide after Q5/F50 native video check', s => !s.visible);
 
-        // 2. Strict-CSP S1 HLS video hover with 1500 ms delay.
+        // 2. Strict-CSP S1 video hover with 1500 ms delay.
         await openFixture(page, `${fixtures.origin}/s1-default-none.html`);
+        const s1Selector = (await browserSupportsH264Mse(page)) ? '#hls-link' : '#ext-vjs-webm-link';
         const t1 = performance.now();
-        await page.hover('#hls-link');
+        await page.hover(s1Selector);
         await delay(700);
         const midS1 = await page.evaluate(inspectPopup);
         assert.equal(midS1.visible, false, 'Q5/F50: S1 HLS popup must stay hidden during hz.delay=1500.');

@@ -213,7 +213,7 @@ export async function serveFixtures() {
         if (!response.writableEnded) b7ChunkedAborted = true;
       });
       const chunk = Buffer.alloc(1024 * 1024);
-      for (let i = 0; i < 60; i++) {
+      for (let i = 0; i < 128; i++) {
         if (response.destroyed || response.writableEnded) {
           b7ChunkedAborted = true;
           break;
@@ -221,7 +221,7 @@ export async function serveFixtures() {
         b7ChunkedBytesSent += chunk.length;
         const ok = response.write(chunk);
         if (!ok) await new Promise(r => response.once('drain', r));
-        else await new Promise(r => setImmediate(r));
+        else await new Promise(r => setTimeout(r, 2));
       }
       if (!response.destroyed && !response.writableEnded) response.end();
       openStreams.delete(response);
