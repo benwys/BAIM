@@ -514,6 +514,14 @@
         return trimmed;
     }
 
+    function clearReservedBindings(keys, notes) {
+        for (const [key, binding] of Object.entries(keys)) {
+            if (!lib.shortcuts.isReserved(binding)) continue;
+            notes.push(`Cleared reserved shortcut "${binding}" for ${key}`);
+            keys[key] = "";
+        }
+    }
+
     function runMigration1(input, notes, opts) {
         const def = defaults();
         const raw = {};
@@ -722,18 +730,13 @@
             rawKeys.hz_grants = "";
         }
 
-        // Guard MD's reserved Ctrl+Q shortcut
-        if (typeof rawKeys.downloadAll === "string" && rawKeys.downloadAll.trim().toLowerCase() === "ctrl+q") {
-            notes.push('Cleared reserved shortcut "Ctrl+Q" for downloadAll');
-            rawKeys.downloadAll = "";
-        }
-
         const keys = mergeTypedObject(def.keys, rawKeys);
         const keyNames = Object.keys(keys);
         for (let i = 0; i < keyNames.length; i++) {
             const k = keyNames[i];
             keys[k] = normalizeKeyString(keys[k]);
         }
+        clearReservedBindings(keys, notes);
 
         // 4. Grants & grantUrls
         const grants = sanitizeGrantsList(raw.grants, "grants", notes);
@@ -839,6 +842,7 @@
             tls.sendToHosts = sanitizeSendToHosts(input.tls.sendToHosts, def.tls.sendToHosts);
         }
         const keys = mergeTypedObject(def.keys, input.keys);
+        clearReservedBindings(keys, notes);
         const grants = sanitizeGrantsList(input.grants, "grants", notes);
         const grantUrls = sanitizeGrantsList(input.grantUrls, "grantUrls", notes);
         const sieve = sanitizeSieveObject(input.sieve, notes);
@@ -1102,8 +1106,11 @@
                 const keyNames = Object.keys(data.keys);
                 for (let i = 0; i < keyNames.length; i++) {
                     const k = keyNames[i];
-                    if (typeof data.keys[k] !== "string") {
+                    const binding = data.keys[k];
+                    if (typeof binding !== "string") {
                         errors.push(`keys.${k} must be a string`);
+                    } else if (lib.shortcuts.isReserved(binding)) {
+                        errors.push(`keys.${k} uses reserved shortcut "${binding}"`);
                     }
                 }
             }
