@@ -184,6 +184,7 @@
         },
 
         galleryClick: function (ev) {
+            if (!ev?.isTrusted) return;
             if (ev.target.localName !== "img" && ev.target.localName !== "video") return;
             ev.preventDefault();
             PVI.album(String(ev.target.dataset.idx), true);

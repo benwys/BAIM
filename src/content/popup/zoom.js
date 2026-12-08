@@ -169,7 +169,7 @@
         },
 
         fzClickAct: function (e) {
-            if (e.button !== 0) return;
+            if (!e?.isTrusted || e.button !== 0) return;
 
             // clicked inside the root element but handler is attached to the window
             if (PVI.ROOT === e.target) {
@@ -190,7 +190,11 @@
             if (PVI.VIDEOJS?.contains(e.target)) {
                 if (e.target.matches("video, .vjs-poster, .vjs-poster *")) {
                     if ((e.offsetY || e.layerY || 0) < Math.min(PVI.CNT.clientHeight - 40, (2 * PVI.CNT.clientHeight) / 3)) {
-                        PVI.DIV.click();
+                        if (PVI.GLR.childElementCount > 0) {
+                            PVI.gallery();
+                        } else {
+                            PVI.reset(true);
+                        }
 
                     } else if (
                         (e.offsetY || e.layerY || 0) < PVI.CNT.clientHeight - 40 &&
