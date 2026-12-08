@@ -1705,6 +1705,12 @@ if (!freshProfile) {
       }
     });
 
+    const { registerZoomTests } = await import('./suites/zoom.mjs');
+    await registerZoomTests(t, {
+      page, browser, optionsUrl, origin: fixtures.origin, testOptions: baimFeatureOptions,
+      getPrefs, patchPrefs, openFixture, waitForImage, largeImage, waitForCondition, clearClipboard, waitForClipboard,
+    });
+
     await t.test('P5: hz.fzExitTo switches between hover and close when leaving Full Zoom', baimFeatureOptions, async () => {
       const prev = await getPrefs(browser, optionsUrl, ['hz']);
       try {

@@ -43,6 +43,7 @@
     let documentCursor;
     let pointerFrame;
     let queuedPointer;
+    let captionGesture = false;
 
     function cancelPointerMove() {
         if (pointerFrame !== undefined) runtime.lifecycle.cancelFrame(pointerFrame);
@@ -93,8 +94,26 @@
         cursorWait = null;
     }
 
+    function isCaptionClick(event) {
+        const target = event.composedPath?.()[0] ?? event.target;
+        // A selection released outside the caption can still produce a click on the popup.
+        return PVI.CAP?.contains(target) || (event.isTrusted && event.detail > 0 && captionGesture);
+    }
+
+    function hasCaptionSelection() {
+        if (!PVI.fullZm || !PVI.CAP) return false;
+        const root = PVI.CAP.getRootNode();
+        const selection = root.getSelection?.() ?? win.getSelection();
+        if (!selection || selection.isCollapsed) return false;
+        const range = selection.getComposedRanges?.({ shadowRoots: [root] })[0];
+        return PVI.CAP.contains(range?.startContainer ?? selection.anchorNode) ||
+            PVI.CAP.contains(range?.endContainer ?? selection.focusNode);
+    }
+
     var onMouseDown = function (e) {
-        if (!runtime.cfg.current || !e.isTrusted || e.target === PVI.ROOT || PVI.state < 0) return;
+        if (!runtime.cfg.current || !e.isTrusted || PVI.state < 0) return;
+        if (e.button === 0) captionGesture = false;
+        if (e.target === PVI.ROOT) return;
         const root = doc.compatMode && doc.compatMode[0] === "B" ? doc.body : doc.documentElement;
         if (e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) return;
 
@@ -110,7 +129,11 @@
             if (PVI.isVideo() && e.target?.closest(".vjs-control-bar")) return;
 
             if (PVI.fullZm) {
-                if (PVI.CAP?.contains(e.target)) return;
+                if (PVI.CAP?.contains(e.target)) {
+                    captionGesture = true;
+                    cancelPointerMove();
+                    return;
+                }
                 if (e.ctrlKey || PVI.fullZm === 2) {
                     runtime.state.mdownstart = true;
                     runtime.dom.pdsp(e);
@@ -255,6 +278,7 @@
 
     Object.assign(runtime.mouse, {
         savePointerPos, releaseFreeze, onMouseDown, onContextMenu, restoreCursor, restoreDocumentCursor, cancelPointerMove,
+        isCaptionClick, hasCaptionSelection,
     });
 
     Object.assign(PVI, {
@@ -512,6 +536,7 @@
 
         m_move: function (e, onAnimationFrame = false) {
             if (!PVI.DIV || doc.fullscreenElement || PVI.state < 0) return;
+            if (PVI.fullZm && captionGesture && e?.type === "mousemove" && (e.buttons & 1)) return;
             if (e?.type === "mousemove" && !onAnimationFrame) {
                 queuePointerMove(e);
                 return;
@@ -560,15 +585,23 @@
                         y = parseFloat(w.top) + e[1];
                     } else x = null;
                 } else {
+                    const box = PVI.DBOX;
+                    const anchor = PVI.fzPlacementPoint;
                     if (PVI.BOX === PVI.DIV) {
                         if (PVI.TRG?.IMGS_SVG) {
                             const dimensions = PVI.stack[PVI.IMG.src];
                             if (dimensions?.[0]) h = dimensions[1] / dimensions[0];
                         }
                         w = e[2] || parseInt(PVI.DIV.style.width, 10);
-                        h = parseInt(w * (h || PVI.CNT.naturalHeight / PVI.CNT.naturalWidth), 10);
-                        w += PVI.DBOX["hpb"];
-                        h += PVI.DBOX["wpb"];
+                        if (anchor) {
+                            h = e[3] ?? parseInt(PVI.DIV.style.height, 10);
+                            w += box.wpb;
+                            h += box.hpb;
+                        } else {
+                            h = parseInt(w * (h || PVI.CNT.naturalHeight / PVI.CNT.naturalWidth), 10);
+                            w += box.hpb;
+                            h += box.wpb;
+                        }
                     } else {
                         w = PVI.LDR.wh[0];
                         h = PVI.LDR.wh[1];
@@ -579,11 +612,25 @@
                         shift = (w - h) / 2;
                     }
                     const { winW, winH } = runtime.state;
-                    const anchor = PVI.fzPlacementPoint;
-                    const left = anchor ? Math.max(0, Math.min(winW - w, anchor.x - w / 2)) : (winW - w) / 2;
-                    const top = anchor ? Math.max(0, Math.min(winH - h, anchor.y - h / 2)) : (winH - h) / 2;
-                    x = (w - PVI.DBOX["wpb"] > winW ? 40 - PVI.x * (w - winW + 80) / winW : left) + shift - PVI.DBOX["ml"];
-                    y = (h - PVI.DBOX["hpb"] > winH ? 40 - PVI.y * (h - winH + 80) / winH : top) - shift - PVI.DBOX["mt"] + PVI.getCapHeight() / 2;
+                    const caption = PVI.getCapHeight();
+                    let left = (winW - w) / 2;
+                    let top = (winH - h + caption) / 2;
+                    if (anchor) {
+                        const above = runtime.cfg.current.hz.capPos === 0 ? caption : 0;
+                        const below = caption - above;
+                        const minTop = above ? above + box.mt : 0;
+                        const maxTop = winH - h - (below ? below + box.mb : 0);
+                        if (w <= winW) left = Math.max(0, Math.min(winW - w, anchor.x - w / 2));
+                        top = maxTop >= minTop
+                            ? Math.max(minTop, Math.min(maxTop, anchor.y - (h + below - above) / 2))
+                            : (minTop + maxTop) / 2;
+                    }
+                    const widthPadding = anchor && rot ? box.hpb : box.wpb;
+                    const heightPadding = anchor && rot ? box.wpb : box.hpb;
+                    x = (w - widthPadding > winW ? 40 - PVI.x * (w - winW + 80) / winW : left) + shift - box.ml;
+                    y = (h - heightPadding > winH
+                        ? 40 - PVI.y * (h - winH + 80) / winH + caption / 2
+                        : top) - shift - box.mt;
                 }
                 if (e[2] !== undefined) {
                     w = Math.floor(e[2]);

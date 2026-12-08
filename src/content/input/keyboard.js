@@ -402,6 +402,7 @@
                 ? { ...event, key: syntheticKeys[event.which] }
                 : event;
             const combo = comboFrom(keyEvent, cfg.hz);
+            if ((combo === "Ctrl+C" || combo === "Meta+C") && runtime.mouse.hasCaptionSelection()) return;
             const stoppedWithShortcut = (stoppedSlideshow || stoppingChord) && shortcuts.matches(combo, cfg.keys.slideshow);
             if (stoppedWithShortcut || dispatch(combo, event, cfg.keys)) runtime.dom.pdsp(event);
         },

@@ -5,14 +5,17 @@
     const { win, doc } = runtime.state;
 
     let hoverWidth;
+    let hoverFitMode;
 
     function hoverSize(width, height) {
-        if (hoverWidth === undefined || !(width > 0) || !(height > 0)) return null;
-        return [hoverWidth, hoverWidth * height / width];
+        if (!(width > 0) || !(height > 0)) return null;
+        if (hoverFitMode !== undefined) return hoverFitSize(width, height);
+        return hoverWidth === undefined ? null : [hoverWidth, hoverWidth * height / width];
     }
 
     function clearHoverSize() {
         hoverWidth = undefined;
+        hoverFitMode = undefined;
     }
 
     function keyboardZoomFactor(direction) {
@@ -24,23 +27,28 @@
         if (!runtime.cfg.current.hz.zoomInHover || (direction !== "+" && direction !== "-")) return false;
         const width = parseFloat(PVI.DIV.style.width);
         if (!(width > 0)) return false;
+        hoverFitMode = undefined;
         hoverWidth = Math.max(16, width * keyboardZoomFactor(direction));
         runtime.show.transitionOnce();
         PVI.show();
         return true;
     }
 
-    function resizeHoverFit(mode) {
-        const { RESIZE_MODE } = runtime.state;
-        const dimensions = PVI.TRG?.IMGS_SVG ? PVI.stack[PVI.IMG.src] : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
-        if (!(dimensions?.[0] > 0) || !(dimensions[1] > 0)) return false;
-        const [width, height] = dimensions;
+    function hoverFitSize(width, height) {
+        const { RESIZE_MODE, winW, winH } = runtime.state;
+        const { hz } = runtime.cfg.current;
         const rotated = PVI.DIV.curdeg % 180 !== 0;
-        runtime.geometry.viewportDimensions();
-        const { winW, winH } = runtime.state;
         const box = PVI.DBOX;
-        const fitWidth = (winW - box.wpb - box.wm) / (rotated ? height : width);
-        const fitHeight = (winH - box.hpb - box.hm - PVI.getCapHeight()) / (rotated ? width : height);
+        const viewW = rotated ? height : width;
+        const viewH = rotated ? width : height;
+        const wPad = rotated ? box.hpb : box.wpb;
+        const hPad = rotated ? box.wpb : box.hpb;
+        const fitWidth = (winW - wPad - box.wm) / viewW;
+        const fitHeight = (winH - hPad - box.hm - PVI.getCapHeight()) / viewH;
+        const maxW = hz.maxW > 0 ? Math.floor(hz.maxW - wPad) : Infinity;
+        const maxH = hz.maxH > 0 ? Math.floor(hz.maxH - hPad) : Infinity;
+        // The regular hover sizing path supports limits below the zoom minimum.
+        if (maxW < 16 || maxH < 16) return null;
         const scales = {
             [RESIZE_MODE.ORIG]: 1,
             [RESIZE_MODE.FIT]: Math.min(1, fitWidth, fitHeight),
@@ -48,9 +56,20 @@
             [RESIZE_MODE.FITW]: fitWidth,
             [RESIZE_MODE.FITH]: fitHeight,
         };
-        const scale = scales[mode];
-        if (!(scale > 0)) return false;
-        hoverWidth = width * scale;
+        const scale = Math.min(scales[hoverFitMode], maxW / viewW, maxH / viewH);
+        if (!(scale > 0)) return null;
+        return [
+            Math.min(width * scale, rotated ? maxH : maxW),
+            Math.min(height * scale, rotated ? maxW : maxH),
+        ];
+    }
+
+    function resizeHoverFit(mode) {
+        const dimensions = PVI.TRG?.IMGS_SVG ? PVI.stack[PVI.IMG.src] : [PVI.CNT.naturalWidth, PVI.CNT.naturalHeight];
+        if (!(dimensions?.[0] > 0) || !(dimensions[1] > 0)) return false;
+        runtime.geometry.viewportDimensions();
+        hoverWidth = undefined;
+        hoverFitMode = mode;
         runtime.show.transitionOnce();
         PVI.show();
         return true;

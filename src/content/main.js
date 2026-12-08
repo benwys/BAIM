@@ -66,7 +66,9 @@
         frames.delete(id);
     }
 
-    const fullZoomClick = event => PVI.fzClickAct(event);
+    function fullZoomClick(event) {
+        if (!runtime.mouse.isCaptionClick(event)) PVI.fzClickAct(event);
+    }
 
     function onAttributeChanges(mutations) {
         for (const mutation of mutations) {
