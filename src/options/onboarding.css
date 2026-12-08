@@ -341,3 +341,20 @@ button:focus-visible {
 		transition: none;
 	}
 }
+
+@media (forced-colors: active) {
+	.card,
+	kbd,
+	select,
+	.btn-primary,
+	.consent-warning {
+		border: 1px solid CanvasText;
+		box-shadow: none;
+	}
+	a:focus-visible,
+	input:focus-visible,
+	select:focus-visible,
+	button:focus-visible {
+		outline: 2px solid Highlight;
+	}
+}

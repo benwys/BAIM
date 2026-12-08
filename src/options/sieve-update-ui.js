@@ -9,6 +9,7 @@
     let activePreview = null;
     let activeChoices = {};
     let activeFilter = "all";
+    let openerEl = null;
 
     function getMsgCmd(key, fallback) {
         return (root.BAIM?.lib?.msg && root.BAIM.lib.msg[key]) || fallback;
@@ -129,12 +130,17 @@
         }
     }
 
-    function closePreview() {
+    function closePreview({ restoreFocus = true } = {}) {
         const modal = $("sieve_update_modal");
+        const wasOpen = Boolean(modal && modal.style.display === "block");
         if (modal) modal.style.display = "none";
         activePreview = null;
         activeChoices = {};
         activeFilter = "all";
+        openerEl = null;
+        if (wasOpen) {
+            options.modal?.deactivate(modal, { restoreFocus });
+        }
     }
 
     function renderChangesList() {
@@ -453,12 +459,14 @@
         const modal = $("sieve_update_modal");
         if (modal) {
             modal.style.display = "block";
+            options.modal?.activate(modal, openerEl);
             (applyBtn && !applyBtn.disabled ? applyBtn : $("sieve_preview_cancel"))?.focus();
         }
     }
 
-    async function openPreview({ source, text } = {}) {
+    async function openPreview({ source, text, triggerEl } = {}) {
         clearOptionsError();
+        openerEl = triggerEl || document.activeElement;
         try {
             const payload = { cmd: getMsgCmd("SIEVE_PREVIEW", "sieve_preview"), source };
             if (text !== undefined) payload.text = text;
@@ -626,6 +634,7 @@
         document.addEventListener("keydown", function (e) {
             const modal = $("sieve_update_modal");
             if (e.key === "Escape" && modal && modal.style.display === "block") {
+                e.preventDefault();
                 closePreview();
             }
         });

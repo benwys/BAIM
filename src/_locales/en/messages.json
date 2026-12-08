@@ -1930,5 +1930,11 @@
         "content": "$2"
       }
     }
+  },
+  "NAV_TABS_LABEL": {
+    "message": "Options sections"
+  },
+  "SKIP_TO_CONTENT": {
+    "message": "Skip to settings"
   }
 }

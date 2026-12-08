@@ -47,23 +47,30 @@
         return payload;
     }
 
-    async function openExportDialog() {
+    async function openExportDialog(triggerEl) {
         const exporter = getExporter();
         if (!exporter) return;
+        const opener = triggerEl || document.activeElement;
         const importer = $("importer");
         if (importer && typeof importer.visible === "function") {
-            importer.visible(false);
+            importer.visible(false, { restoreFocus: false });
         }
         const chk = $("export_include_sieve");
         if (chk) chk.checked = false;
         exporter.style.display = "block";
+        options.modal?.activate(exporter, opener);
         await refreshExportPreview();
         $("exprt_download")?.focus();
     }
 
-    function closeExportDialog() {
+    function closeExportDialog({ restoreFocus = true } = {}) {
         const exporter = getExporter();
-        if (exporter) exporter.style.display = "none";
+        if (!exporter) return;
+        const wasOpen = exporter.style.display === "block";
+        exporter.style.display = "none";
+        if (wasOpen) {
+            options.modal?.deactivate(exporter, { restoreFocus });
+        }
     }
 
     async function importSettings(rawData, opts) {
@@ -150,6 +157,7 @@
 
         document.addEventListener("keydown", function (e) {
             if (e.key === "Escape" && exporter.style.display === "block") {
+                e.preventDefault();
                 closeExportDialog();
             }
         });

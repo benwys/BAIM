@@ -121,7 +121,7 @@
 
     function buildFieldsNodes(isStandalone) {
         return [
-            { tag: "h4", attrs: { "data-lng": "MD_TITLE" } },
+            { tag: "h2", attrs: { class: "md_section_title", "data-lng": "MD_TITLE" } },
             { tag: "p", attrs: { class: "md_intro", "data-lng": "MD_INTRO" } },
             {
                 tag: "div",
@@ -143,7 +143,7 @@
                 tag: "div",
                 attrs: { id: "md_dependent_group", class: "md_dependent md_inactive" },
                 nodes: [
-                    { tag: "h4", attrs: { "data-lng": "MD_SECTION_GENERAL" } },
+                    { tag: "h3", attrs: { "data-lng": "MD_SECTION_GENERAL" } },
                     {
                         tag: "div",
                         attrs: { class: "prow tiptop" },
@@ -180,7 +180,7 @@
                             },
                         ],
                     },
-                    { tag: "h4", attrs: { "data-lng": "MD_SECTION_FILTERS" } },
+                    { tag: "h3", attrs: { "data-lng": "MD_SECTION_FILTERS" } },
                     numberRow("md_minImageSize", "MD_MIN_IMAGE_SIZE", "MD_MIN_IMAGE_SIZE_TIP", {
                         min: "0", max: "1048576", step: "1", value: "0",
                     }),
@@ -230,7 +230,7 @@
                         ],
                     },
                     checkboxRow("md_downloadOnUnknown", "MD_DOWNLOAD_UNKNOWN", "MD_DOWNLOAD_UNKNOWN_TIP", true),
-                    { tag: "h4", attrs: { "data-lng": "MD_SECTION_QUEUE" } },
+                    { tag: "h3", attrs: { "data-lng": "MD_SECTION_QUEUE" } },
                     numberRow("md_concurrency", "MD_CONCURRENCY", "MD_CONCURRENCY_TIP", {
                         min: "1", max: "10", step: "1", value: "3",
                     }),

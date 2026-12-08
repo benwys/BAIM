@@ -28,19 +28,24 @@
 	<script src="../lib/beautify.min.js"></script>
 </head>
 <body spellcheck="false" style="display: none;">
+	<a href="#options_main" class="skip_link" data-lng="SKIP_TO_CONTENT"></a>
+	<h1 id="options_heading" class="sr_only" data-lng="APP_NAME"></h1>
 	<nav id="nav_menu">
-		<a href="#settings" data-lng="SC_PREFS"></a>
-		<a href="#tools" data-lng="SHORTCUTS"></a>
-		<a href="#sieve" data-lng="NAV_SIEVE"></a>
-		<a href="#grants" data-lng="NAV_GRANTS"></a>
-		<a href="#mass-download" data-lng="NAV_MD"></a>
-		<a href="#info" data-lng="NAV_INFO"></a>
+		<div class="nav_tabs" role="tablist" data-lng="NAV_TABS_LABEL" data-lngattr="aria-label">
+			<a id="tab_settings" href="#settings" role="tab" aria-controls="settings_sec" aria-selected="true" tabindex="0" data-lng="SC_PREFS"></a>
+			<a id="tab_tools" href="#tools" role="tab" aria-controls="tools_sec" aria-selected="false" tabindex="-1" data-lng="SHORTCUTS"></a>
+			<a id="tab_sieve" href="#sieve" role="tab" aria-controls="sieve_sec" aria-selected="false" tabindex="-1" data-lng="NAV_SIEVE"></a>
+			<a id="tab_grants" href="#grants" role="tab" aria-controls="grants_sec" aria-selected="false" tabindex="-1" data-lng="NAV_GRANTS"></a>
+			<a id="tab_mass-download" href="#mass-download" role="tab" aria-controls="mass-download_sec" aria-selected="false" tabindex="-1" data-lng="NAV_MD"></a>
+			<a id="tab_info" href="#info" role="tab" aria-controls="info_sec" aria-selected="false" tabindex="-1" data-lng="NAV_INFO"></a>
+		</div>
 		<div class="options_search">
 			<input id="options_search" type="text" class="searchinput" maxlength="255" data-lng="SEARCH" data-lngattr="placeholder,aria-label">
 			<button type="button" id="clear_options_search" class="clear_options_search" title="[Esc]" data-lng="CLEAR" data-lngattr="aria-label">×</button>
 		</div>
 	</nav>
 
+	<main id="options_main" tabindex="-1">
 	<form action="#" method="post" autocomplete="off">
 		<section id="options_error" class="warning error" role="alert" style="display: none;"></section>
 		<section id="options_notice" class="notice" role="status" style="display: none;"></section>
@@ -74,8 +79,9 @@
 			</aside>
 		</div>
 
-		<section id="settings_sec" class="" style="display: none;">
-			<h4 data-lng="HZ_GENERAL"></h4>
+		<section id="settings_sec" class="" role="tabpanel" aria-labelledby="tab_settings" style="display: none;">
+			<h2 class="sr_only" data-lng="SC_PREFS"></h2>
+			<h3 data-lng="HZ_GENERAL"></h3>
 			<div class="prow tiptop">
 				<label for="hz_deactivate" data-lng="HZ_ACTIVATION"></label>
 				<div class="tip" data-lng="HZ_ENDIS_TIP"></div>
@@ -260,7 +266,7 @@
 				</div>
 			</div>
 
-			<h4 data-lng="HZ_MEDIA"></h4>
+			<h3 data-lng="HZ_MEDIA"></h3>
 
 			<div class="prow">
 				<label for="hz_autoplay" data-lng="HZ_AUTOPLAY"></label>
@@ -342,7 +348,7 @@
 				</span>
 			</div>
 
-			<h4 data-lng="HZ_CAPTION"></h4>
+			<h3 data-lng="HZ_CAPTION"></h3>
 
 			<div class="prow">
 				<label for="hz_capText" data-lng="HZ_CAP_TEXT"></label>
@@ -404,7 +410,7 @@
 				</span>
 			</div>
 
-			<h4 data-lng="HZ_FULLZOOM"></h4>
+			<h3 data-lng="HZ_FULLZOOM"></h3>
 
 			<div class="prow advanced">
 				<label for="hz_fzDefault" data-lng="HZ_FZDEFAULT"></label>
@@ -501,7 +507,7 @@
 				</span>
 			</div>
 
-			<h4 data-lng="HZ_APPEARANCE"></h4>
+			<h3 data-lng="HZ_APPEARANCE"></h3>
 
 			<div class="prow">
 				<label for="ui_theme" data-lng="UI_THEME"></label>
@@ -711,7 +717,7 @@
 				<textarea id="hz_customCssOptions" name="hz_customCssOptions" rows="4" class="cb expand"></textarea>
 			</div>
 
-			<h4 data-lng="HZ_ACTIONS"></h4>
+			<h3 data-lng="HZ_ACTIONS"></h3>
 			<div class="prow wrap">
 				<label data-lng="TLS_SENDIMGTO" for="tls_sendToHosts" class="advanced"></label>
 				<textarea id="tls_sendToHosts" name="tls_sendToHosts" rows="8" class="advanced expand"></textarea>
@@ -723,8 +729,9 @@
 			</details>
 		</section>
 
-		<section id="tools_sec" class="" style="display: none;">
-			<h4 data-lng="SHORTCUTS"></h4>
+		<section id="tools_sec" class="" role="tabpanel" aria-labelledby="tab_tools" style="display: none;">
+			<h2 class="sr_only" data-lng="SHORTCUTS"></h2>
+			<h3 data-lng="SHORTCUTS"></h3>
 			<div class="prow left advanced">
 				<span>
 					<input id="hz_scOffInInput" name="hz_scOffInInput" type="checkbox" checked>
@@ -812,7 +819,7 @@
 					<li><label for="keys_toolbarHide"><input id="keys_toolbarHide" name="keys_toolbarHide" value=""> <span data-lng="HIDE_TOOLBAR"></span></label></li>
 				</div>
 
-				<div><h4 data-lng="SC_IN_ALBUM"></h4></div>
+				<div><h3 data-lng="SC_IN_ALBUM"></h3></div>
 				<li><label for="keys_albumNext"><input id="keys_albumNext" name="keys_albumNext" value="ArrowRight" data-sc-context="album"> <span data-lng="SC_ALBUM_NEXT_KEY"></span></label></li>
 				<li><label for="keys_albumPrev"><input id="keys_albumPrev" name="keys_albumPrev" value="ArrowLeft" data-sc-context="album"> <span data-lng="SC_ALBUM_PREV_KEY"></span></label></li>
 				<li>
@@ -828,7 +835,7 @@
 				<li><label for="keys_albumGoto"><input id="keys_albumGoto" name="keys_albumGoto" value="Shift+End" data-sc-context="album"> <span data-lng="SC_ALBUM_GOTO_KEY"></span></label></li>
 				<li><label for="keys_slideshow"><input id="keys_slideshow" name="keys_slideshow" value="Shift+S" data-sc-context="album"> <span data-lng="SC_ALBUM_SLIDESHOW"></span></label></li>
 
-				<div><h4 data-lng="SC_ON_MEDIA"></h4></div>
+				<div><h3 data-lng="SC_ON_MEDIA"></h3></div>
 				<li data-lng="SC_MEDIA_CLOSE"></li>
 				<li data-lng="SC_MEDIA_CLICKPLAY"></li>
 				<li><label for="keys_pause"><input id="keys_pause" name="keys_pause" value="Space" data-sc-context="media"><span data-lng="SC_MEDIA_PAUSE"></span></label></li>
@@ -860,7 +867,7 @@
 					<label for="hz_singleArrowTimeJumpInAlbum" data-lng="HZ_SINGLE_ARROW_ALBUM"></label>
 				</li>
 
-				<div><h4 data-lng="SC_FZ_MODE"></h4></div>
+				<div><h3 data-lng="SC_FZ_MODE"></h3></div>
 				<li data-lng="SC_FZ_WHEEL_ZOOM"></li>
 				<ul>
 					<li data-lng="SC_FZ_WHEEL_ZOOM_OVER"></li>
@@ -883,7 +890,8 @@
 			</ul>
 		</section>
 
-		<section id="sieve_sec" style="display: none;">
+		<section id="sieve_sec" role="tabpanel" aria-labelledby="tab_sieve" style="display: none;">
+			<h2 class="sr_only" data-lng="NAV_SIEVE"></h2>
 			<div class="inpbutt">
 				<div class="sieve_search tiptop">
 					<input id="sieve_search" type="text" class="searchinput" maxlength="255" data-lng="SEARCH" data-lngattr="placeholder,aria-label">
@@ -977,7 +985,8 @@
 			<h3 class="container_info" data-lng="LOADING"></h3>
 		</section>
 
-		<section id="grants_sec" class="" style="display: none;">
+		<section id="grants_sec" class="" role="tabpanel" aria-labelledby="tab_grants" style="display: none;">
+			<h2 class="sr_only" data-lng="NAV_GRANTS"></h2>
 			<div class="inpbutt">
 				<div class="action_buttons">
 					<button type="button" data-action="show-details" class="button" data-lng="DETAILS" data-lngattr="title,aria-label">?</button>
@@ -1009,15 +1018,15 @@
 			<div id="grants_help" data-lng="GRNT_HELP"></div>
 		</section>
 
-		<section id="mass-download_sec" style="display: none;"></section>
+		<section id="mass-download_sec" role="tabpanel" aria-labelledby="tab_mass-download" style="display: none;"></section>
 
-		<section id="info_sec" class="" style="display: none;">
+		<section id="info_sec" class="" role="tabpanel" aria-labelledby="tab_info" style="display: none;">
 			<!-- <div class="action_buttons">
 				<span data-action="prefs-import" data-lng="PREF_IMPORT" data-lngattr="title">&darr;</span>
 				<span data-action="prefs-export" data-lng="PREF_EXPORT" data-lngattr="title">&uarr;</span>
 			</div> -->
 
-			<h3></h3>
+			<h2></h2>
 			<p data-lng="APP_DESCRIPTION"></p>
 			<pre id="app_installed" data-lng="APP_INSTALLED"></pre>
 			<pre id="app_updated" data-lng="APP_UPDATED"></pre>
@@ -1027,6 +1036,7 @@
 				<h3 data-lng="TRANSLATIONS"></h3>
 			</div>
 
+			<div class="locales_table_wrap">
 			<table id="locales_table">
 				<thead>
 					<tr>
@@ -1035,11 +1045,13 @@
 					</tr>
 				</thead>
 			</table>
+			</div>
 		</section>
 	</form>
+	</main>
 
-	<div id="importer" role="dialog" aria-labelledby="imprt_title">
-		<h3 id="imprt_title"></h3>
+	<div id="importer" role="dialog" aria-modal="true" aria-labelledby="imprt_title" tabindex="-1">
+		<h2 id="imprt_title"></h2>
 		<button type="button" id="imprt_close" class="modal_close" title="[Esc]" data-lng="CLOSE" data-lngattr="aria-label">×</button>
 
 		<div class="op_buttons">
@@ -1061,8 +1073,8 @@
 		<span class="hint" data-lng="IMPR_HINT"></span>
 	</div>
 
-	<div id="exporter" role="dialog" aria-labelledby="exprt_title">
-		<h3 id="exprt_title" data-lng="PREF_EXPORT"></h3>
+	<div id="exporter" role="dialog" aria-modal="true" aria-labelledby="exprt_title" tabindex="-1">
+		<h2 id="exprt_title" data-lng="PREF_EXPORT"></h2>
 		<button type="button" id="exprt_close" class="modal_close" title="[Esc]" data-lng="CLOSE" data-lngattr="aria-label">×</button>
 
 		<div class="op_buttons">
@@ -1082,9 +1094,9 @@
 		<span class="hint" data-lng="EXPR_HINT"></span>
 	</div>
 
-	<div id="sieve_update_modal" role="dialog" aria-labelledby="sieve_upd_title" style="display: none;">
+	<div id="sieve_update_modal" role="dialog" aria-modal="true" aria-labelledby="sieve_upd_title" tabindex="-1" style="display: none;">
 		<div class="sieve_modal_header">
-			<h3 id="sieve_upd_title" data-lng="SIV_PREVIEW_TITLE"></h3>
+			<h2 id="sieve_upd_title" data-lng="SIV_PREVIEW_TITLE"></h2>
 			<button type="button" id="sieve_preview_close" class="modal_close" title="[Esc]" data-lng="CLOSE" data-lngattr="aria-label">×</button>
 		</div>
 		<div id="sieve_preview_meta" class="sieve_preview_meta"></div>

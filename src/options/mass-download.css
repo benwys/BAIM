@@ -94,3 +94,14 @@ body[data-md-standalone="true"] {
         transition: none;
     }
 }
+
+@media (forced-colors: active) {
+    .md_enable_row,
+    .md_status_pill,
+    .md_hotkey_note {
+        border: 1px solid CanvasText;
+    }
+    .md_status_pill.is_enabled {
+        border-color: Highlight;
+    }
+}

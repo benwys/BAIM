@@ -27,8 +27,8 @@ var sieve_sec,
                     SieveUI.search();
                     var visibles = document.querySelectorAll("#sieve_container > div:not(.hidden)");
                     if (visibles.length === 1) {
-                        visibles[0].classList.toggle("opened");
-                        if (!visibles[0].lastElementChild.textContent) SieveUI.genData(visibles[0]);
+                        const isOpen = SieveUI.setRowOpened(visibles[0], !visibles[0].classList.contains("opened"));
+                        if (isOpen && !visibles[0].lastElementChild.textContent) SieveUI.genData(visibles[0]);
                     }
                     return;
                 }
@@ -668,6 +668,14 @@ var sieve_sec,
                 }
             }
         },
+        setRowOpened: function (row, open) {
+            if (!row) return false;
+            const isOpen = Boolean(open);
+            row.classList.toggle("opened", isOpen);
+            const hdr = row.querySelector(':scope > [data-action="rule"]');
+            if (hdr) hdr.setAttribute("aria-expanded", isOpen ? "true" : "false");
+            return isOpen;
+        },
         genEntry: function (name, data, open) {
             var container = document.createElement("div");
             if (data?.off) container.classList.add("disabled");
@@ -677,7 +685,7 @@ var sieve_sec,
                 {
                     tag: "span",
                     attrs: Object.assign(
-                        { "data-action": "rule", tabindex: "0", role: "button" },
+                        { "data-action": "rule", tabindex: "0", role: "button", "aria-expanded": open ? "true" : "false" },
                         name ? {} : { "aria-label": _("SIV_RULE_UNNAMED") }
                     ),
                 },
@@ -732,8 +740,8 @@ var sieve_sec,
                     (!e.clientX || Math.abs(SieveUI.lastXY[0] - e.clientX) < 4) &&
                     (!e.clientY || Math.abs(SieveUI.lastXY[1] - e.clientY) < 4)
                 ) {
-                    target.parentNode.classList.toggle("opened");
-                    if (!target.nextElementSibling.textContent) SieveUI.genData(target.parentNode);
+                    const isOpen = SieveUI.setRowOpened(target.parentNode, !target.parentNode.classList.contains("opened"));
+                    if (isOpen && !target.nextElementSibling.textContent) SieveUI.genData(target.parentNode);
                 }
 
             } else if (action === "delete") {
@@ -793,7 +801,7 @@ var sieve_sec,
                 list = sieve_container.querySelectorAll((div.classList.contains("selected") ? ".selected, " : "") + ".move");
                 for (let i = 0; i < list.length; ++i) if (div !== list[i]) {
                     list[i].classList.add("move_multi");
-                    list[i].classList.remove("opened");
+                    SieveUI.setRowOpened(list[i], false);
                 }
             };
 

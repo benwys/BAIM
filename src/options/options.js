@@ -16,6 +16,83 @@ const _ = function (msg, substitutions) {
 const MSG = BAIM.lib.msg;
 const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdate", "sieveMeta", "sieveBackup", "saveRules", "ui", "md"];
 
+(function () {
+    const baim = globalThis.BAIM && typeof globalThis.BAIM === "object" ? globalThis.BAIM : (globalThis.BAIM = {});
+    const opts = baim.options && typeof baim.options === "object" ? baim.options : (baim.options = {});
+
+    let activeModal = null;
+    let returnFocusEl = null;
+
+    function getFocusable(container) {
+        if (!container) return [];
+        const sel = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+        return Array.from(container.querySelectorAll(sel)).filter(el => {
+            if (el.closest("[hidden], .hidden")) return false;
+            const st = getComputedStyle(el);
+            return st.display !== "none" && st.visibility !== "hidden" && el.getClientRects().length > 0;
+        });
+    }
+
+    function onModalKeydown(e) {
+        if (!activeModal || e.key !== "Tab") return;
+        const st = getComputedStyle(activeModal);
+        if (st.display === "none" || st.visibility === "hidden") {
+            deactivate(activeModal, { restoreFocus: false });
+            return;
+        }
+        const focusables = getFocusable(activeModal);
+        if (!focusables.length) {
+            e.preventDefault();
+            activeModal.focus();
+            return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey) {
+            if (document.activeElement === first || !activeModal.contains(document.activeElement)) {
+                e.preventDefault();
+                last.focus();
+            }
+        } else if (document.activeElement === last || !activeModal.contains(document.activeElement)) {
+            e.preventDefault();
+            first.focus();
+        }
+    }
+
+    document.addEventListener("keydown", onModalKeydown, true);
+
+    function activate(modalEl, triggerEl) {
+        if (!modalEl) return;
+        const candidate = triggerEl || document.activeElement;
+        if (!returnFocusEl || activeModal !== modalEl) {
+            returnFocusEl = (candidate && candidate !== document.body && !modalEl.contains(candidate))
+                ? candidate
+                : returnFocusEl;
+        }
+        activeModal = modalEl;
+    }
+
+    function deactivate(modalEl, { restoreFocus = true } = {}) {
+        if (modalEl && activeModal && activeModal !== modalEl) return;
+        const prev = returnFocusEl;
+        activeModal = null;
+        returnFocusEl = null;
+        if (!restoreFocus || !prev || !prev.isConnected) return;
+        const st = getComputedStyle(prev);
+        if (st.display !== "none" && st.visibility !== "hidden" && !prev.disabled && prev.getClientRects().length > 0) {
+            prev.focus();
+        } else if (prev.closest("#menu_dropdown")) {
+            $("menu_button")?.focus();
+        }
+    }
+
+    opts.modal = Object.freeze({
+        activate,
+        deactivate,
+        getFocusable,
+    });
+})();
+
 function showOptionsError(message) {
     const el = $("options_error");
     if (!el) return;
@@ -192,8 +269,10 @@ var color_trans = function (node, color, time) {
 var ImprtHandler = function (caption, data_handler, hide_opts) {
     var x,
         importer = $("importer"),
-        textArea = importer.querySelector("textarea");
+        textArea = importer.querySelector("textarea"),
+        triggerEl = document.activeElement;
     hide_opts = hide_opts || {};
+    importer._triggerEl = hide_opts.triggerEl || triggerEl;
     importer.rawTextOnly = Boolean(hide_opts.rawTextOnly);
     if (importer.data_handler !== data_handler) {
         importer.data_handler = data_handler;
@@ -206,23 +285,28 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
     }
     var imprt_file = $("imprt_file");
     if (imprt_file.onchange) {
-        importer.visible(true);
+        importer.visible(true, { triggerEl: importer._triggerEl });
         return;
     }
     x[0].nextInput = x[1];
     x[0].onchange = function () {
         this.nextInput.disabled = this.checked;
         if (this.checked) this.nextInput.checked = false;
-        this.nextInput.parentNode.lastElementChild.style.color = this.checked ? "silver" : "";
+        this.nextInput.parentNode.lastElementChild.classList.toggle("disabled_label", this.checked);
     };
-    importer.visible = function (show) {
-        importer.style.display = show === true ? "block" : "none";
-        if (show) {
+    importer.visible = function (show, opts) {
+        const nextShow = show === true;
+        const wasOpen = importer.style.display === "block";
+        importer.style.display = nextShow ? "block" : "none";
+        if (nextShow) {
+            BAIM.options.modal?.activate(importer, opts?.triggerEl || importer._triggerEl);
             textArea.focus();
+        } else if (wasOpen) {
+            BAIM.options.modal?.deactivate(importer, { restoreFocus: opts?.restoreFocus !== false });
         }
     };
     const imprtClose = $("imprt_close") || importer.querySelector("b");
-    if (imprtClose) imprtClose.onclick = importer.visible;
+    if (imprtClose) imprtClose.onclick = () => importer.visible(false);
     importer.ondata = async function (data, button) {
         var options = this.querySelectorAll('input[type="checkbox"]');
         options = { clear: options[0].checked, overwrite: options[1].checked };
@@ -230,7 +314,7 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
             const result = await importer.data_handler(data, options);
             if (result === false) color_trans(button, "red");
             else {
-                importer.visible(false);
+                importer.visible(false, { restoreFocus: result !== "preview" });
                 if (result !== "saved" && result !== "preview") markDirty("sieve");
             }
         } catch (err) {
@@ -318,10 +402,13 @@ var ImprtHandler = function (caption, data_handler, hide_opts) {
         importer.ondata(val, btn);
     };
     document.addEventListener("mousedown", function (e) {
-        if (!e.target.closest("#importer, [data-action]")) importer.visible(false);
+        if (importer.style.display === "block" && !e.target.closest("#importer, [data-action]")) {
+            importer.visible(false);
+        }
     });
     document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") {
+        if (e.key === "Escape" && importer.style.display === "block") {
+            e.preventDefault();
             importer.visible(false);
         }
     });
@@ -956,16 +1043,32 @@ function buildSearchRegex(raw) {
     }
 }
 
+function syncTabSelection(activeHash) {
+    const tabs = Array.from(document.querySelectorAll('#nav_menu [role="tab"]'));
+    let matchedTab = null;
+    for (const tab of tabs) {
+        const isActive = Boolean(activeHash) && tab.getAttribute("href") === "#" + activeHash;
+        tab.classList.toggle("active", isActive);
+        tab.setAttribute("aria-selected", isActive ? "true" : "false");
+        tab.setAttribute("tabindex", isActive ? "0" : "-1");
+        if (isActive) matchedTab = tab;
+    }
+    if (!matchedTab && tabs[0]) {
+        tabs[0].setAttribute("tabindex", "0");
+    }
+    return matchedTab;
+}
+
 function updateSearchSectionHeadings(secEl) {
     if (!secEl) return;
     const directChildren = Array.from(secEl.children);
     for (let i = 0; i < directChildren.length; i++) {
         const el = directChildren[i];
-        if (el.tagName === "H4" || el.tagName === "H3") {
+        if (el.tagName === "H4" || el.tagName === "H3" || (el.tagName === "H2" && !el.classList.contains("sr_only"))) {
             let hasVisible = false;
             for (let j = i + 1; j < directChildren.length; j++) {
                 const next = directChildren[j];
-                if (next.tagName === "H4" || next.tagName === "H3") break;
+                if (next.tagName === "H4" || next.tagName === "H3" || next.tagName === "H2") break;
                 if (next.matches(".prow:not(.hidden), #advanced_no_ui:not(.hidden)")) {
                     hasVisible = true;
                     break;
@@ -992,7 +1095,7 @@ function optionsPageSearch() {
     input.style.color = "";
     $("clear_options_search").style.visibility = "visible";
     $("sieve_sec").style.display = $("info_sec").style.display = "none";
-    $("nav_menu").querySelectorAll("a.active").forEach(a => a.classList.remove("active"));
+    syncTabSelection(null);
 
     document.querySelectorAll(".search_hidden").forEach(el => el.classList.remove("search_hidden"));
 
@@ -1036,7 +1139,7 @@ function optionsPageSearch() {
         subShortcuts.querySelectorAll(":scope > div").forEach(hdr => {
             let hasVisible = false;
             let sib = hdr.nextElementSibling;
-            while (sib && !sib.matches("div:has(h4)")) {
+            while (sib && !sib.matches("div:has(h3, h4)")) {
                 if (sib.matches("li:not(.hidden)") || sib.querySelector?.("li:not(.hidden)")) {
                     hasVisible = true;
                     break;
@@ -1106,8 +1209,7 @@ function clearOptionsSearch() {
     ["settings", "tools", "sieve", "grants", "mass-download", "info"]
         .forEach(sec => $(sec + "_sec").style.display = sec === hash ? "" : "none");
 
-    $("nav_menu").querySelectorAll("a").forEach(a => a.classList.remove("active"));
-    $("nav_menu").querySelector("a[href='#" + hash + "']")?.classList.add("active");
+    syncTabSelection(hash);
 }
 
 window.onhashchange = function () {
@@ -1196,8 +1298,7 @@ window.onhashchange = function () {
     if (section) {
         section.style.display = "";
     }
-    if (menu.active) menu.active.classList.remove("active");
-    if ((menu.active = menu.querySelector('a[href="#' + hash + '"]'))) menu.active.classList.add("active");
+    menu.active = syncTabSelection($(hash + "_sec") ? hash : "settings");
     if ($(hash + "_sec") && cfg?.ui?.optionsSection !== hash) {
         if (cfg?.ui) cfg.ui.optionsSection = hash;
         patchPrefs({ ui: { optionsSection: hash } }).catch(err => {
@@ -1217,7 +1318,7 @@ window.addEventListener(
         document.title = `:: ${app.name} ::`;
         var tmp = $("app_version");
         tmp.textContent = `${app.shortName} v${app.version}`;
-        const infoHeading = document.querySelector("#info_sec > h3");
+        const infoHeading = document.querySelector("#info_sec > h2") || document.querySelector("#info_sec > h3");
         if (infoHeading) infoHeading.textContent = `${app.name} v${app.version}`;
         $("options_error")?.addEventListener("click", clearOptionsError);
         $("options_notice")?.addEventListener("click", clearOptionsNotice);
@@ -1287,12 +1388,32 @@ window.addEventListener(
             });
         }
         menu.onclick = function (e) {
-            if (e.target.hash) {
+            const tab = e.target.closest('a[href^="#"]');
+            if (tab && tab.hash) {
                 e.preventDefault();
                 clearOptionsSearch();
-                location.hash = e.target.hash;
+                location.hash = tab.hash;
             }
         };
+        menu.addEventListener("keydown", function (e) {
+            const tab = e.target.closest('[role="tab"]');
+            if (!tab) return;
+            const tabs = Array.from(menu.querySelectorAll('[role="tab"]'));
+            const idx = tabs.indexOf(tab);
+            if (idx < 0) return;
+            let nextIdx = -1;
+            if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+            else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+            else if (e.key === "Home") nextIdx = 0;
+            else if (e.key === "End") nextIdx = tabs.length - 1;
+            if (nextIdx >= 0) {
+                e.preventDefault();
+                const nextTab = tabs[nextIdx];
+                clearOptionsSearch();
+                location.hash = nextTab.hash;
+                nextTab.focus();
+            }
+        });
 
         $("options_search").onkeydown = function (e) {
             if (e.code === 'Escape') {
@@ -1391,11 +1512,11 @@ window.addEventListener(
             menu_button.setAttribute("aria-expanded", "false");
             switch (action) {
                 case "prefs-import":
-                    BAIM.options.settingsIO.closeExportDialog();
-                    ImprtHandler(_("SC_PREFS"), BAIM.options.settingsIO.importSettings, { overwrite: 1 });
+                    BAIM.options.settingsIO.closeExportDialog({ restoreFocus: false });
+                    ImprtHandler(_("SC_PREFS"), BAIM.options.settingsIO.importSettings, { overwrite: 1, triggerEl: menu_button });
                     break;
                 case "prefs-export":
-                    await BAIM.options.settingsIO.openExportDialog();
+                    await BAIM.options.settingsIO.openExportDialog(menu_button);
                     break;
                 case "prefs-reset": {
                     if (!window.confirm(_("RESET_CONFIRM"))) {
