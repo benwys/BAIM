@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Atajos"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "haz clic para mostrar ejemplos..."
-  },
   "DISABLED": {
     "message": "deshabilitado"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Detalles"
-  },
-  "AREYOUSURE": {
-    "message": "¿Estás seguro?"
   },
   "DELITEMS": {
     "message": "¿Eliminar estas reglas?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Resaltar elementos ampliables"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "línea continua"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "línea discontinua"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "línea punteada"
-  },
   "HZ_THUMBASBG": {
     "message": "Usar la miniatura como fondo para el visor"
   },
@@ -145,9 +130,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "debajo"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "No mostrar ayudas emergentes (útil al ocultar la barra de estado)"
   },
   "HZ_CAP_WH": {
     "message": "Mostrar dimensiones de la imagen/vídeo"
@@ -190,9 +172,6 @@
   },
   "SC_PREFS": {
     "message": "Preferencias"
-  },
-  "SC_MENU": {
-    "message": "Mostrar menú"
   },
   "SC_FLIPH": {
     "message": "Voltear horizontalmente"
@@ -374,9 +353,6 @@
   "TRANSLATIONS": {
     "message": "Traducciones"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Si quieres ayudar en la traducción de la extensión, envía un e-mail a <a data-mail>esta dirección</a> mencionando los idiomas que dominas."
-  },
   "TRANSLATORS": {
     "message": "Traductores"
   },
@@ -422,9 +398,6 @@
   "HZ_SC_COPY": {
     "message": "copiar URL (pulsar dos veces para copiar el texto del pie de foto)"
   },
-  "SIV_CACHERES": {
-    "message": "Almacenar en caché las direcciones resueltas (res)"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "cursor en el centro del visor"
   },
@@ -439,9 +412,6 @@
   },
   "GRNT_HELP": {
     "message": "Sintaxis básica: <b>operador:URL</b>\nOperadores: <b>!</b> (bloquear), <b>~</b> (permitir).\nColoca un <b>;</b> (semicolon) al inicio de la linea para comentarla (esto desactivará la regla).\nDuplica el operador para usar expresiones regulares.\n* (asterisco) cualquier dirección URL.\n\nPermitir solo en imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nBloquear algunos sitios\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nEn reddit, permitir solo los subreddits /r/pics & /r/funny\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "¡Echa un vistazo a los <a data-hl>aspectos destacados</a> de esta versión, o revisa todo el <a data-cl>listado de cambios</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Esperar a que el puntero este inactivo sobre el elemento."
@@ -470,15 +440,6 @@
   "HZ_SCROLLDELAY": {
     "message": "Retraso de desplazamiento (ms)"
   },
-  "APP_READY": {
-    "message": "¡Genial! $APP_NAME$ está listo.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_LOCALALERT": {
     "message": "¿Cargar el tamiz predeterminado?"
   },
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Deshabilitar/habilitar regla"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Estilo de elementos con capacidad de zoom (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "esquema (estilo personalizado)"

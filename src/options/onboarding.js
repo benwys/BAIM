@@ -29,6 +29,10 @@
 				? ext.i18n.getUILanguage()
 				: "";
 			if (lang) document.documentElement.lang = lang;
+			const dir = ext && ext.i18n && typeof ext.i18n.getMessage === "function"
+				? ext.i18n.getMessage("@@bidi_dir")
+				: "";
+			document.documentElement.dir = dir === "rtl" ? "rtl" : "ltr";
 		} catch (err) {
 			console.warn("[BAIM onboarding] UI language detection failed:", err);
 		}
@@ -39,9 +43,14 @@
 			if (!key) continue;
 			const translated = _(key, "");
 			if (translated) {
-				const attr = el.dataset.lngattr;
-				if (attr && /^(title|placeholder|aria-label)$/i.test(attr)) {
-					el.setAttribute(attr, translated);
+				const attrs = el.dataset.lngattr;
+				if (attrs) {
+					for (const name of attrs.split(",")) {
+						const trimmed = name.trim();
+						if (/^(title|placeholder|aria-label)$/i.test(trimmed)) {
+							el.setAttribute(trimmed, translated);
+						}
+					}
 				} else {
 					el.textContent = translated;
 				}
@@ -100,6 +109,7 @@
 		const checkbox = document.getElementById("tls_sieveConsent");
 		const themeSel = document.getElementById("onboard_theme");
 		const triggerSel = document.getElementById("onboard_actTrigger");
+		const deactivateSel = document.getElementById("onboard_deactivate");
 		try {
 			const res = await sendRequest({ cmd: CMD_PREFS_GET, keys: ["tls", "ui", "hz", "onboarding"] });
 			if (!res || typeof res !== "object" || res.error) {
@@ -120,8 +130,13 @@
 					themeSel.value = res.ui.theme;
 				}
 			}
-			if (res.hz && typeof res.hz === "object" && triggerSel && typeof res.hz.actTrigger === "string") {
-				triggerSel.value = res.hz.actTrigger;
+			if (res.hz && typeof res.hz === "object") {
+				if (triggerSel && typeof res.hz.actTrigger === "string") {
+					triggerSel.value = res.hz.actTrigger;
+				}
+				if (deactivateSel && res.hz.deactivate !== undefined) {
+					deactivateSel.value = Number(res.hz.deactivate) === 0 ? "0" : "1";
+				}
 			}
 		} catch (err) {
 			console.error("[BAIM onboarding] failed to load preferences:", err);
@@ -177,6 +192,65 @@
 		}
 	}
 
+	function setImportNotes(notes) {
+		const wrap = document.getElementById("import-notes-wrap");
+		const list = document.getElementById("import-notes");
+		if (!wrap || !list) return;
+		list.textContent = "";
+		if (!Array.isArray(notes) || notes.length === 0) {
+			wrap.hidden = true;
+			return;
+		}
+		for (const note of notes) {
+			const li = document.createElement("li");
+			li.textContent = String(note);
+			list.appendChild(li);
+		}
+		wrap.hidden = false;
+	}
+
+	async function importSettingsText(rawText) {
+		const schema = globalThis.BAIM?.lib?.schema;
+		if (!schema || typeof schema.importFile !== "function" || typeof schema.validate !== "function") {
+			console.error("[BAIM onboarding] settings schema unavailable");
+			setImportNotes([]);
+			setStatus("import-status", _("IMPR_FAILED", "Could not import settings."), "error");
+			return false;
+		}
+		try {
+			const trimmed = typeof rawText === "string" ? rawText.trim() : "";
+			if (!trimmed) {
+				throw new Error(_("INVALIDFORMAT", "Invalid JSON format."));
+			}
+			const imported = schema.importFile(trimmed);
+			const validation = schema.validate(imported.data, { partial: true });
+			if (!validation.ok) {
+				throw new Error(validation.errors.join("; "));
+			}
+			const res = await sendRequest({ cmd: CMD_PREFS_PATCH, patch: imported.data, replace: false });
+			if (!res || res.error) {
+				throw new Error(String(res?.message || res?.error || "empty_response"));
+			}
+			await loadPreferences({ allowCheckboxUpdate: true });
+			const hasSieve = Object.prototype.hasOwnProperty.call(imported.data, "sieve");
+			setStatus(
+				"import-status",
+				hasSieve
+					? _("IMPR_DONE_WITH_SIEVE", "Settings and sieve rules imported successfully.")
+					: _("IMPR_DONE", "Settings imported successfully."),
+				"saved"
+			);
+			setImportNotes(imported.notes);
+			return true;
+		} catch (err) {
+			console.error("[BAIM onboarding] failed to import settings:", err);
+			setImportNotes([]);
+			const detail = err?.message ? ` ${err.message}` : "";
+			setStatus("import-status", `${_("IMPR_FAILED", "Could not import settings.")}${detail}`, "error");
+			return false;
+		}
+	}
+
 	function onConsentChange(event) {
 		const checkbox = event.currentTarget;
 		const checked = Boolean(checkbox.checked);
@@ -193,6 +267,7 @@
 			msg.changed.includes("tls") ||
 			msg.changed.includes("ui") ||
 			msg.changed.includes("ui.theme") ||
+			msg.changed.includes("hz") ||
 			msg.changed.some(k => k.startsWith("hz."))
 		)) {
 			loadPreferences({ allowCheckboxUpdate: true });
@@ -217,11 +292,46 @@
 			});
 		}
 
+		const deactivateSel = document.getElementById("onboard_deactivate");
+		if (deactivateSel) {
+			deactivateSel.addEventListener("change", function () {
+				const value = Number(this.value) === 0 ? 0 : 1;
+				writeChain = writeChain.then(() => saveQuickPatch({ hz: { deactivate: value } }));
+			});
+		}
+
 		const triggerSel = document.getElementById("onboard_actTrigger");
 		if (triggerSel) {
 			triggerSel.addEventListener("change", function () {
 				const value = this.value;
 				writeChain = writeChain.then(() => saveQuickPatch({ hz: { actTrigger: value } }));
+			});
+		}
+
+		const importFile = document.getElementById("onboard_import_file");
+		const importBtn = document.getElementById("onboard_import_btn");
+		if (importBtn && importFile) {
+			importBtn.addEventListener("click", function () {
+				importFile.click();
+			});
+			importFile.addEventListener("change", function () {
+				const file = this.files && this.files[0];
+				this.value = "";
+				if (!file) return;
+				writeChain = writeChain.then(() => file.text().then(text => importSettingsText(text)).catch(err => {
+					console.error("[BAIM onboarding] failed to read import file:", err);
+					setImportNotes([]);
+					setStatus("import-status", _("IMPR_FAILED", "Could not import settings."), "error");
+				}));
+			});
+		}
+
+		const importApply = document.getElementById("onboard_import_apply");
+		const importText = document.getElementById("onboard_import_text");
+		if (importApply && importText) {
+			importApply.addEventListener("click", function () {
+				const raw = importText.value;
+				writeChain = writeChain.then(() => importSettingsText(raw));
 			});
 		}
 

@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Snelkoppelingen"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "klikken voor voorbeelden..."
-  },
   "DISABLED": {
     "message": "uit"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Details"
-  },
-  "AREYOUSURE": {
-    "message": "Zeker weten?"
   },
   "DELITEMS": {
     "message": "Deze regels verwijderen?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Zoom-bare objecten markeren"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "vaste omlijning"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "gestreepte omlijning"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "gestippelde omlijning"
-  },
   "HZ_THUMBASBG": {
     "message": "Thumbnail als achtergrond van de pop-up gebruiken"
   },
@@ -145,9 +130,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "onder"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Tooltips voorkomen (handig met verborgen status balken)"
   },
   "HZ_CAP_WH": {
     "message": "Afbeeldings/video dimensies weergeven"
@@ -190,9 +172,6 @@
   },
   "SC_PREFS": {
     "message": "Voorkeuren"
-  },
-  "SC_MENU": {
-    "message": "Menu weergeven"
   },
   "SC_FLIPH": {
     "message": "Horizontaal omdraaien"
@@ -374,9 +353,6 @@
   "TRANSLATIONS": {
     "message": "Vertalingen"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Wil je een vertaler worden, stuur dan een e-mail naar <a data-mail>dit adres</a>, vermeld je gesproken talen"
-  },
   "TRANSLATORS": {
     "message": "Vertalers"
   },
@@ -422,9 +398,6 @@
   "HZ_SC_COPY": {
     "message": "URL kopiëren (tweemaal drukken om de bijschrifttekst te kopiëren)"
   },
-  "SIV_CACHERES": {
-    "message": "Cache opgeloste content"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "cursor over pop-up midden"
   },
@@ -439,9 +412,6 @@
   },
   "GRNT_HELP": {
     "message": "Standaard syntax: <b>operator:URL</b>\nOperatoren: <b>!</b> (block), <b>~</b> (allow).\nStart een regel met een <b>;</b> (puntkomma) om deze inactief te maken.\nGebruik een regular expression in URL door de operator te dupliceren.\n* (asterisk) elke URL.\n\nSta alleen toe op imgur\n<code>!:*\n~:https://imgur.com/ </code>\n<br>\nBlokkeer een aantal sites\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nOp reddit, sta alleen /r/pics en /r/funny toe\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/ </code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Controleer de <a data-hl>highlights</a> van deze versie, en/of zie alle <a data-cl>veranderingen</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Vertraging resetten bij muisbeweging"
@@ -479,20 +449,8 @@
   "HZ_CAP_WRAP": {
     "message": "Standaard omlooponderschrift"
   },
-  "APP_READY": {
-    "message": "Geweldig! $APP_NAME$ is nu klaar.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_TOG_RULE": {
     "message": "Regel uitschakelen/inschakelen"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Stijl van zoombare elementen (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "overzicht (aangepaste stijl)"

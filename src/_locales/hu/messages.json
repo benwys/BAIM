@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Billentyűparancsok"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "kattints példákért..."
-  },
   "DISABLED": {
     "message": "kikapcsolva"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Részletek"
-  },
-  "AREYOUSURE": {
-    "message": "Biztos vagy benne?"
   },
   "DELITEMS": {
     "message": "Eltávolítja ezeket a szabályokat?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Nagyítható elemek megjelölése"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "folytonos körvonal"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "szaggatott körvonal"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "pontozott körvonal"
-  },
   "HZ_THUMBASBG": {
     "message": "Indexkép alkalmazása háttérképként"
   },
@@ -145,9 +130,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "alul"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Eszköztippek tiltása (hasznos rejtett állapotsávnál)"
   },
   "HZ_CAP_WH": {
     "message": "Kép/videó méreteinek megjelenítése"
@@ -190,9 +172,6 @@
   },
   "SC_PREFS": {
     "message": "Beállítások"
-  },
-  "SC_MENU": {
-    "message": "Menü megjelenítése"
   },
   "SC_FLIPH": {
     "message": "Vízszintes tükrözés"
@@ -374,9 +353,6 @@
   "TRANSLATIONS": {
     "message": "Fordítások"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Ha szeretnél fordító lenni, <a data-mail>ezen</a> az e-mail címen lehet jelentkezni, az általad beszélt nyelvek megemlítésével."
-  },
   "TRANSLATORS": {
     "message": "Fordítók"
   },
@@ -422,9 +398,6 @@
   "HZ_SC_COPY": {
     "message": "URL másolása (nyomja meg kétszer a felirat szövegének másolásához)"
   },
-  "SIV_CACHERES": {
-    "message": "Feldolgozott tartalom gyorsítótározása"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "kurzor a felugró közepénél"
   },
@@ -439,9 +412,6 @@
   },
   "GRNT_HELP": {
     "message": "Alapvető szintaxis: <b>operátor:cím</b>↵\nOperátorok: <b>!</b> (tiltás), <b>~</b> (engedélyezés).\n<b>;</b> (pontosvessző) a sor elején inaktívvá teszi a szabályt.\nOperátor kettőzésével az cím helyén reguláris kifejezés használható\n* (csillag) - bármilyen cím.\n\nCsak az imgur engedélyezése\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nNéhány cím tiltása\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nCsak az /r/pics és /r/funny engedélyezése reddit-en\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Lásd e verzió <a data-hl>főbb jellemzőit</a> (angol), illetve nézd át a változások teljes <a data-cl>listáját</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Késleltetés újraindítása a kurzor mozgatásával"
@@ -479,20 +449,8 @@
   "HZ_CAP_WRAP": {
     "message": "Alapértelmezés szerint becsomagolja a feliratot"
   },
-  "APP_READY": {
-    "message": "Nagy! A $APP_NAME$ már készen áll.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_TOG_RULE": {
     "message": "Szabály letiltása/engedélyezése"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "A nagyítható elemek stílusa (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "vázlat (egyéni stílus)"

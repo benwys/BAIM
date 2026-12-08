@@ -379,10 +379,28 @@
         }
     }
 
+    function applyStandaloneLocale() {
+        try {
+            const i18n = typeof browser !== "undefined" ? browser.i18n : (typeof chrome !== "undefined" ? chrome.i18n : null);
+            if (!i18n) return;
+            if (typeof i18n.getUILanguage === "function") {
+                const lang = i18n.getUILanguage();
+                if (lang) document.documentElement.lang = lang;
+            }
+            if (typeof i18n.getMessage === "function") {
+                const dir = i18n.getMessage("@@bidi_dir");
+                document.documentElement.dir = dir === "rtl" ? "rtl" : "ltr";
+            }
+        } catch (err) {
+            console.warn("[BAIM mass-download] Failed to apply document locale:", err);
+        }
+    }
+
     async function initStandalone() {
         const body = document.body;
         if (!body || body.dataset.mdStandalone !== "true") return;
 
+        applyStandaloneLocale();
         const container = document.getElementById("md_form_body");
         const statusEl = document.getElementById("md_page_status");
         const errorEl = document.getElementById("md_page_error");

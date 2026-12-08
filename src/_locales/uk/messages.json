@@ -11,9 +11,6 @@
   "SHORTCUTS": {
     "message": "Поєднання клавіш"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "Дивитить приклади..."
-  },
   "DISABLED": {
     "message": "відключено"
   },
@@ -22,9 +19,6 @@
   },
   "DETAILS": {
     "message": "Деталі"
-  },
-  "AREYOUSURE": {
-    "message": "Ви впевнені?"
   },
   "DELITEMS": {
     "message": "Вилучити ці правила?"
@@ -116,15 +110,6 @@
   "HZ_MARKONHOVER": {
     "message": "Відзначати масштабовані елементи"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "суцільний контур"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "пунктирний контур"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "точковий контур"
-  },
   "HZ_THUMBASBG": {
     "message": "Використовувати мініатюру як фон спливаючого вікна"
   },
@@ -142,9 +127,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "знизу"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Прибирати підказки (при прихованій панелі стану)"
   },
   "HZ_CAP_WH": {
     "message": "Показувати розміри зображення/відео"
@@ -187,9 +169,6 @@
   },
   "SC_PREFS": {
     "message": "Налаштування"
-  },
-  "SC_MENU": {
-    "message": "Показати меню"
   },
   "SC_FLIPH": {
     "message": "Відобразити по горизонталі"
@@ -350,9 +329,6 @@
   "TRANSLATIONS": {
     "message": "Переклади"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Якщо ви хочете стати перекладачем, напишіть електронною поштою <a data-mail>на цю адресу</a>, вказавши ваші мови."
-  },
   "TRANSLATORS": {
     "message": "Перекладачі"
   },
@@ -398,9 +374,6 @@
   "HZ_SC_COPY": {
     "message": "скопіювати URL (натисніть двічі, щоб скопіювати текст підпису)"
   },
-  "SIV_CACHERES": {
-    "message": "Кешувати оброблене вміст"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "центр зображення під курсором"
   },
@@ -415,9 +388,6 @@
   },
   "GRNT_HELP": {
     "message": "Базовий синтаксис: <b>оператор: URL</b>\nОператори: <b>!</b> (заборонити), <b>~</b> (дозволити).\nПочніть рядок з <b>;</b> (крапка з комою), щоб зробити її неактивною.\nДля використання регулярних виразів в URL подвійте оператор.\n* (Зірочка) означає будь-який URL.\nПравила застосовуються по порядку.\n\nДозволити лише на imgur:\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nЗаборонити на деяких сайтах:\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nна reddit дозволяють тільки /r/pics and /r/funny\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Дізнайтеся про <a data-hl>основні особливості</a> цієї версії а також подивіться повний <a data-cl>список змін</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Сброс затримки при русі миші"
@@ -445,15 +415,6 @@
   },
   "HZ_CAP_WRAP": {
     "message": "Перенесення підпису за замовчуванням"
-  },
-  "APP_READY": {
-    "message": "Чудово! $APP_NAME$ готовий.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
   },
   "SIV_REN_RULE": {
     "message": "Перейменувати правило"
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Вимкнути/увімкнути правило"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Стиль масштабованих елементів (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "контур (власний стиль)"

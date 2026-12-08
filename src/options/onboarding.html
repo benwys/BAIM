@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +7,11 @@
 	<link rel="icon" href="../common/img/icon-18.png">
 	<link rel="stylesheet" href="./onboarding.css">
 	<script src="../shared/ns.js" defer></script>
+	<script src="../shared/url.js" defer></script>
+	<script src="../shared/grants.js" defer></script>
+	<script src="../shared/filename.js" defer></script>
+	<script src="../shared/shortcuts.js" defer></script>
+	<script src="../shared/settings-schema.js" defer></script>
 	<script src="../shared/messages.js" defer></script>
 	<script src="./theme.js" defer></script>
 	<script src="./onboarding.js" defer></script>
@@ -26,6 +31,13 @@
 			<p data-lng="ONBOARD_ACTIVATION_DESC">BAIM works immediately after installation with no extra permissions required. Move your pointer over any thumbnail, image, or media link to enlarge it.</p>
 			<p class="tip" data-lng="ONBOARD_ACTIVATION_TIP">Hold Ctrl while hovering to temporarily pause popups, or click the BAIM toolbar icon to toggle it on or off for the current site.</p>
 			<div class="quick-prefs">
+				<div class="quick-pref-row">
+					<label for="onboard_deactivate" data-lng="ONBOARD_DEACTIVATE_LABEL"></label>
+					<select id="onboard_deactivate" name="hz_deactivate">
+						<option value="1" data-lng="ONBOARD_DEACTIVATE_PAUSE"></option>
+						<option value="0" data-lng="ONBOARD_DEACTIVATE_HOLD"></option>
+					</select>
+				</div>
 				<div class="quick-pref-row">
 					<label for="onboard_actTrigger" data-lng="ONBOARD_PAUSE_KEY"></label>
 					<select id="onboard_actTrigger" name="hz_actTrigger">
@@ -73,6 +85,28 @@
 					<span class="shortcut-desc" data-lng="ONBOARD_SC_COPY">Copy image to clipboard</span>
 				</li>
 			</ul>
+		</section>
+
+		<section id="import-section" class="card" aria-labelledby="import-heading">
+			<h2 id="import-heading" data-lng="ONBOARD_IMPORT_HEADING">Import settings from Imagus / Reborn / mod</h2>
+			<p data-lng="ONBOARD_IMPORT_DESC"></p>
+			<div class="import-actions">
+				<input type="file" id="onboard_import_file" class="sr_only" accept=".json,application/json" data-lng="ONBOARD_IMPORT_BTN" data-lngattr="aria-label">
+				<button type="button" id="onboard_import_btn" class="btn-secondary" data-lng="ONBOARD_IMPORT_BTN"></button>
+			</div>
+			<details id="onboard_import_paste_details" class="import-paste">
+				<summary data-lng="ONBOARD_IMPORT_PASTE_TOGGLE"></summary>
+				<div class="import-paste-body">
+					<label for="onboard_import_text" class="sr_only" data-lng="IMPR_TEXTAREA_LABEL"></label>
+					<textarea id="onboard_import_text" rows="5" data-lng="IMPR_PLACEHOLDER" data-lngattr="placeholder"></textarea>
+					<button type="button" id="onboard_import_apply" class="btn-secondary" data-lng="IMPR_IMPORT"></button>
+				</div>
+			</details>
+			<p id="import-status" class="status" role="status" aria-live="polite"></p>
+			<div id="import-notes-wrap" class="import-notes-wrap" hidden>
+				<p class="import-notes-title" data-lng="IMPR_MIGRATION_NOTES"></p>
+				<ul id="import-notes" class="import-notes"></ul>
+			</div>
 		</section>
 
 		<section id="consent-section" class="card" aria-labelledby="consent-heading" data-remote-control="true">

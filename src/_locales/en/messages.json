@@ -20,9 +20,6 @@
   "SHORTCUTS": {
     "message": "Shortcuts"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "click for examples..."
-  },
   "DISABLED": {
     "message": "disabled"
   },
@@ -31,9 +28,6 @@
   },
   "DETAILS": {
     "message": "Details"
-  },
-  "AREYOUSURE": {
-    "message": "Are you sure?"
   },
   "DELITEMS": {
     "message": "Remove these rules?"
@@ -140,18 +134,6 @@
   "HZ_MARKONHOVER": {
     "message": "Mark zoom-able elements"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "solid outline"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "dashed outline"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "dotted outline"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Style of zoom-able elements (CSS)"
-  },
   "HZ_THUMBASBG": {
     "message": "Use the thumbnail as the background of the pop-up"
   },
@@ -178,9 +160,6 @@
   },
   "HZ_CAP_OVER": {
     "message": "Display caption over the image"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Prevent tooltips (useful with hidden statusbar)"
   },
   "HZ_CAP_WH": {
     "message": "Show image/video dimensions"
@@ -226,9 +205,6 @@
   },
   "SC_PREFS": {
     "message": "Preferences"
-  },
-  "SC_MENU": {
-    "message": "Show menu"
   },
   "SC_FLIPH": {
     "message": "Flip horizontal"
@@ -512,9 +488,6 @@
   "TRANSLATIONS": {
     "message": "Translations"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "If you want to become a translator, then send an e-mail to <a data-mail>this address</a> mentioning your spoken languages."
-  },
   "TRANSLATORS": {
     "message": "Translators"
   },
@@ -569,9 +542,6 @@
   "HZ_SC_COPY": {
     "message": "copy URL (press twice to copy the caption text)"
   },
-  "SIV_CACHERES": {
-    "message": "Cache resolved content"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "cursor at pop-up center"
   },
@@ -613,9 +583,6 @@
   },
   "INVALID_URL": {
     "message": "Invalid URL"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Check out the <a data-hl>highlights</a> of this release, and/or see the full <a data-cl>changelog</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Reset delay on mouse-move"
@@ -670,15 +637,6 @@
   },
   "HZ_SCROLLDELAY": {
     "message": "Scroll delay (ms)"
-  },
-  "APP_READY": {
-    "message": "Great! $APP_NAME$ is ready now.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
   },
   "DEBUG_RULES": {
     "message": "Enable rules debugging"
@@ -764,21 +722,6 @@
   "SC_IN_ALBUM": {
     "message": "In album"
   },
-  "SC_ALBUM_NEXT": {
-    "message": "<b>Space</b>, <b>Right</b>, <b>PageDown</b>, <b>Wheel Down</b> Step forward"
-  },
-  "SC_ALBUM_PREV": {
-    "message": "<b>Shift + Space</b>, <b>Left</b>, <b>PageUp</b>, <b>Wheel Up</b> Step backward"
-  },
-  "SC_ALBUM_STEP5": {
-    "message": "<b>Shift + Left/Right</b>, <b>Shift + PageUp/PageDown</b> Step 5 items backward/forward"
-  },
-  "SC_ALBUM_HOMEEND": {
-    "message": "<b>Home</b>, <b>End</b> Jump to start/end"
-  },
-  "SC_ALBUM_GOTO": {
-    "message": "<b>Shift + End</b> Jump to number, or search for captions"
-  },
   "SC_ON_MEDIA": {
     "message": "On media (audio/video)"
   },
@@ -790,21 +733,6 @@
   },
   "SC_MEDIA_PAUSE": {
     "message": ", <b>Ctrl + Space</b> Play/Pause, <b>hold</b> to increase playback rate"
-  },
-  "SC_MEDIA_CONTROLS": {
-    "message": "<b>Shift + Space</b> Show/Hide controls"
-  },
-  "SC_MEDIA_VOL": {
-    "message": "<b>Up/Down</b> Adjust volume"
-  },
-  "SC_MEDIA_SPEED": {
-    "message": "<b>Shift + Up/Down</b> Speed up/down"
-  },
-  "SC_MEDIA_MUTE": {
-    "message": "<b>M</b> Mute/unmute"
-  },
-  "SC_MEDIA_SEEK": {
-    "message": "<b>Left / Right / Wheel</b> (<b>+ Ctrl</b> in album) Backward/forward 5s (<b>+ Shift</b>: 15s)"
   },
   "HZ_SINGLE_ARROW_ALBUM": {
     "message": "Use single <b>Right/Left</b> in albums"
@@ -1419,9 +1347,6 @@
   "HZ_ENDIS_TRIGGER": {
     "message": "Activation trigger key"
   },
-  "SIV_SEARCH_LABEL": {
-    "message": "Search sieve rules"
-  },
   "IMPR_TEXTAREA_LABEL": {
     "message": "Import JSON text"
   },
@@ -1936,5 +1861,63 @@
   },
   "SKIP_TO_CONTENT": {
     "message": "Skip to settings"
+  },
+  "ONBOARD_DEACTIVATE_LABEL": {
+    "message": "Activation mode"
+  },
+  "ONBOARD_DEACTIVATE_PAUSE": {
+    "message": "Active by default — hold key to pause"
+  },
+  "ONBOARD_DEACTIVATE_HOLD": {
+    "message": "Only active while holding key"
+  },
+  "ONBOARD_IMPORT_HEADING": {
+    "message": "Import settings from Imagus / Reborn / mod"
+  },
+  "ONBOARD_IMPORT_DESC": {
+    "message": "Already have an exported .json backup from Imagus, Imagus Reborn, Imagus mod, or BAIM? Import it here and your settings will be migrated automatically."
+  },
+  "ONBOARD_IMPORT_BTN": {
+    "message": "Choose backup file (.json)"
+  },
+  "ONBOARD_IMPORT_PASTE_TOGGLE": {
+    "message": "Or paste exported JSON text"
+  },
+  "INFO_REOPEN_ONBOARDING": {
+    "message": "Reopen Welcome & Quick Setup"
+  },
+  "TRANSLATIONS_COMPLETENESS": {
+    "message": "Completeness"
+  },
+  "TRANSLATIONS_EXPORT_LABEL": {
+    "message": "Export missing keys for translators"
+  },
+  "TRANSLATIONS_EXPORT_BTN": {
+    "message": "Export missing keys"
+  },
+  "TRANSLATIONS_EXPORT_NEW": {
+    "message": "New language (all English keys)"
+  },
+  "TRANSLATIONS_EXPORT_DONE": {
+    "message": "Exported $COUNT$ missing keys for $LOCALE$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "locale": {
+        "content": "$2"
+      }
+    }
+  },
+  "TRANSLATIONS_EXPORT_COMPLETE": {
+    "message": "$LOCALE$ is already 100% complete — no missing keys.",
+    "placeholders": {
+      "locale": {
+        "content": "$1"
+      }
+    }
+  },
+  "TRANSLATIONS_EXPORT_FAILED": {
+    "message": "Could not export missing translation keys."
   }
 }

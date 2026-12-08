@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Raccourcis"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "cliquez pour avoir un exemple..."
-  },
   "DISABLED": {
     "message": "désactivé"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Détails"
-  },
-  "AREYOUSURE": {
-    "message": "Êtes-vous sûr ?"
   },
   "DELITEMS": {
     "message": "Supprimer ces règles ?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Indiquer les éléments sur lesquels le zoom est possible"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "contour uni"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "contour en trait discontinu"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "contour en pointillés"
-  },
   "HZ_THUMBASBG": {
     "message": "Utiliser la vignette comme arrière-plan de l'aperçu"
   },
@@ -145,9 +130,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "En-dessous"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Désactiver l'aide (utile lorsque la barre d'état est masquée)"
   },
   "HZ_CAP_WH": {
     "message": "Afficher les dimensions de l'image/la vidéo"
@@ -190,9 +172,6 @@
   },
   "SC_PREFS": {
     "message": "Préférences"
-  },
-  "SC_MENU": {
-    "message": "Afficher le menu"
   },
   "SC_FLIPH": {
     "message": "Inverser horizontalement"
@@ -374,9 +353,6 @@
   "TRANSLATIONS": {
     "message": "Traductions"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Si vous souhaitez devenir un traducteur, envoyez-moi un mail à <a data-mail>cette adresse</a> en indiquant les langues que vous parlez."
-  },
   "TRANSLATORS": {
     "message": "Traducteurs"
   },
@@ -422,9 +398,6 @@
   "HZ_SC_COPY": {
     "message": "copier l'URL (appuyer deux fois pour copier le texte de la légende)"
   },
-  "SIV_CACHERES": {
-    "message": "Mettre le contenu traité dans le cache"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "curseur au centre de l'aperçu"
   },
@@ -439,9 +412,6 @@
   },
   "GRNT_HELP": {
     "message": "Syntaxe de base: <b>operator:URL</b>\nOpérateurs: <b>!</b> (bloquer), <b>~</b> (autoriser).\nDébutez une ligne par un <b>;</b> (point-virgule) pour la rendre inactive.\nDupliquez l'opérateur pour utiliser des expressions normales.\n* (astérisque) = toutes les URL.\n\nN'autoriser que sur imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nBloquer quelques sites\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nSur reddit, n'autoriser que /r/pics et /r/funny\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Jetez un coup d’œil aux <a data-hl>nouveautés</a> de cette version, et au <a data-cl>changelog</a> !"
   },
   "HZ_DELAYONIDLE": {
     "message": "Réinitialiser le délai après un mouvement de souris"
@@ -470,15 +440,6 @@
   "HZ_SCROLLDELAY": {
     "message": "Délai de défilement (ms)"
   },
-  "APP_READY": {
-    "message": "Super! $APP_NAME$ est prêt.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_LOCALALERT": {
     "message": "Charger le tamis par défaut ?"
   },
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Désactiver/activer la règle"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Style des éléments zoomables (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "contour (style personnalisé)"

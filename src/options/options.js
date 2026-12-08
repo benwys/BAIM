@@ -13,6 +13,25 @@ const _ = function (msg, substitutions) {
     }
 };
 
+function applyDocumentLocale() {
+    try {
+        const i18n = typeof browser !== "undefined" ? browser.i18n : (typeof chrome !== "undefined" ? chrome.i18n : null);
+        if (!i18n) return;
+        if (typeof i18n.getUILanguage === "function") {
+            const lang = i18n.getUILanguage();
+            if (lang) document.documentElement.lang = lang;
+        }
+        if (typeof i18n.getMessage === "function") {
+            const dir = i18n.getMessage("@@bidi_dir");
+            document.documentElement.dir = dir === "rtl" ? "rtl" : "ltr";
+        }
+    } catch (err) {
+        console.warn("[BAIM options] Failed to apply document locale:", err);
+    }
+}
+
+applyDocumentLocale();
+
 const MSG = BAIM.lib.msg;
 const PREFS_KEYS = ["hz", "keys", "tls", "grants", "grantUrls", "sieve", "sieveUpdate", "sieveMeta", "sieveBackup", "saveRules", "ui", "md"];
 
@@ -679,7 +698,8 @@ function isTrackedFormField(el) {
         el.id === "sieve_search" ||
         el.id === "options_search" ||
         el.id === "sieve_test_url" ||
-        el.id === "sieve_test_include_disabled"
+        el.id === "sieve_test_include_disabled" ||
+        el.id === "locale_export_select"
     ) return false;
     return Boolean(el.id || el.name || el.dataset?.id);
 }
@@ -1212,6 +1232,71 @@ function clearOptionsSearch() {
     syncTabSelection(hash);
 }
 
+(function () {
+    const baim = globalThis.BAIM && typeof globalThis.BAIM === "object" ? globalThis.BAIM : (globalThis.BAIM = {});
+    const opts = baim.options && typeof baim.options === "object" ? baim.options : (baim.options = {});
+
+    function computeMissingKeys(enMessages, targetMessages) {
+        const missing = {};
+        if (!enMessages || typeof enMessages !== "object") return missing;
+        const target = targetMessages && typeof targetMessages === "object" ? targetMessages : {};
+        for (const key of Object.keys(enMessages)) {
+            const entry = target[key];
+            if (!entry || typeof entry.message !== "string" || !entry.message.trim()) {
+                missing[key] = enMessages[key];
+            }
+        }
+        return missing;
+    }
+
+    async function exportMissingKeys(localeCode, { openAsText = false } = {}) {
+        const statusEl = $("locale_export_status");
+        const setExportStatus = (text, isError) => {
+            if (!statusEl) return;
+            statusEl.textContent = text || "";
+            statusEl.classList.toggle("error", Boolean(isError));
+        };
+        try {
+            const isNew = localeCode === "__new__";
+            if (!isNew && (!localeCode || !/^[a-zA-Z0-9_-]+$/.test(localeCode))) {
+                throw new Error("Invalid locale code");
+            }
+            const enRes = await fetch(browser.runtime.getURL("_locales/en/messages.json"));
+            if (!enRes.ok) throw new Error(`HTTP ${enRes.status}`);
+            const enMessages = await enRes.json();
+
+            let targetMessages = {};
+            if (!isNew) {
+                const locRes = await fetch(browser.runtime.getURL(`_locales/${localeCode}/messages.json`));
+                if (!locRes.ok) throw new Error(`HTTP ${locRes.status}`);
+                targetMessages = await locRes.json();
+            }
+
+            const missing = computeMissingKeys(enMessages, targetMessages);
+            const count = Object.keys(missing).length;
+            if (count === 0) {
+                setExportStatus(_("TRANSLATIONS_EXPORT_COMPLETE", [localeCode]), false);
+                return { count: 0, missing, filename: null };
+            }
+
+            const filename = isNew ? "BAIM_messages_template.json" : `BAIM_missing_keys_${localeCode}.json`;
+            download(JSON.stringify(missing, null, 2) + "\n", filename, openAsText);
+            const label = isNew ? _("TRANSLATIONS_EXPORT_NEW") : localeCode;
+            setExportStatus(_("TRANSLATIONS_EXPORT_DONE", [String(count), label]), false);
+            return { count, missing, filename };
+        } catch (err) {
+            console.error("[BAIM options] Failed to export missing translation keys:", err);
+            setExportStatus(_("TRANSLATIONS_EXPORT_FAILED"), true);
+            return { count: -1, missing: null, filename: null, error: err };
+        }
+    }
+
+    opts.i18nExport = Object.freeze({
+        computeMissingKeys,
+        exportMissingKeys,
+    });
+})();
+
 window.onhashchange = function () {
     clearOptionsSearch();
     var section,
@@ -1267,24 +1352,53 @@ window.onhashchange = function () {
                         }
                     };
                     if (!locales_json) return;
+                    const exportSel = $("locale_export_select");
+                    let defaultExportLocale = "";
+                    if (exportSel) exportSel.textContent = "";
                     for (alpha2 in locales_json) {
                         if (alpha2 === "_") continue;
+                        const entry = locales_json[alpha2];
+                        const pct = typeof entry["%"] === "number" ? entry["%"] : null;
                         td2 = { tag: "td" };
                         locales.push({
                             tag: "tr",
                             nodes: [
                                 {
                                     tag: "td",
-                                    attrs: locales_json[alpha2]["%"] ? { title: locales_json[alpha2]["%"] + "%" } : null,
-                                    text: alpha2 + ", " + locales_json[alpha2].name,
+                                    attrs: pct !== null ? { title: pct + "%" } : null,
+                                    text: alpha2 + ", " + entry.name,
+                                },
+                                {
+                                    tag: "td",
+                                    attrs: { class: "locale_pct" },
+                                    text: pct !== null ? pct + "%" : "",
                                 },
                                 td2,
                             ],
                         });
-                        if (locales_json[alpha2].translators) {
+                        if (entry.translators) {
                             td2.nodes = [];
-                            locales_json[alpha2].translators.forEach(lng_map);
+                            entry.translators.forEach(lng_map);
                         } else td2.text = _("TRANSLATOR_ANON");
+
+                        if (exportSel) {
+                            const opt = document.createElement("option");
+                            opt.value = alpha2;
+                            opt.textContent = pct !== null
+                                ? `${alpha2} — ${entry.name} (${pct}%)`
+                                : `${alpha2} — ${entry.name}`;
+                            exportSel.appendChild(opt);
+                            if (!defaultExportLocale && pct !== null && pct < 100) {
+                                defaultExportLocale = alpha2;
+                            }
+                        }
+                    }
+                    if (exportSel) {
+                        const newOpt = document.createElement("option");
+                        newOpt.value = "__new__";
+                        newOpt.textContent = _("TRANSLATIONS_EXPORT_NEW");
+                        exportSel.appendChild(newOpt);
+                        exportSel.value = defaultExportLocale || "__new__";
                     }
                     buildNodes(localesTable, locales);
                 })
@@ -1326,9 +1440,15 @@ window.addEventListener(
             BAIM.options.theme.apply(this.value);
         });
 
+        applyDocumentLocale();
         var menu = $("nav_menu");
         BAIM.options.massDownload?.initOptionsTab($("mass-download_sec"));
         processLNG(document.querySelectorAll('body'));
+        $("locale_export_btn")?.addEventListener("click", function (e) {
+            const sel = $("locale_export_select");
+            if (!sel || !sel.value) return;
+            BAIM.options.i18nExport.exportMissingKeys(sel.value, { openAsText: Boolean(e.ctrlKey || e.metaKey) });
+        });
         BAIM.options.settingsIO.init();
         BAIM.options.shortcutsUI.init();
         BAIM.options.sieveUpdateUI.init();

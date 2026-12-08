@@ -11,9 +11,6 @@
   "SHORTCUTS": {
     "message": "Atalhos do teclado"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "clique para ver exemplos..."
-  },
   "DISABLED": {
     "message": "desativado"
   },
@@ -22,9 +19,6 @@
   },
   "DETAILS": {
     "message": "Detalhes"
-  },
-  "AREYOUSURE": {
-    "message": "Você tem certeza?"
   },
   "DELITEMS": {
     "message": "Remover essas regras?"
@@ -116,15 +110,6 @@
   "HZ_MARKONHOVER": {
     "message": "Marcar elementos em que é possível usar zoom"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "linha contínua"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "linha descontinua"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "linha pontilhada"
-  },
   "HZ_THUMBASBG": {
     "message": "Use a miniatura como plano de fundo do pop-up"
   },
@@ -142,9 +127,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "em baixo"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "impedir dicas (relevante quando a barra de status estiver escondida)"
   },
   "HZ_CAP_WH": {
     "message": "Exibir dimensões de imagem/vídeo"
@@ -187,9 +169,6 @@
   },
   "SC_PREFS": {
     "message": "Preferências"
-  },
-  "SC_MENU": {
-    "message": "Exibir menu"
   },
   "SC_FLIPH": {
     "message": "Virar à horizontal"
@@ -350,9 +329,6 @@
   "TRANSLATIONS": {
     "message": "Traduções"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Se você quiser se tornar um tradutor, envie um e-mail para <a data-mail>este endereço</a>, mencionando os idiomas que você fala."
-  },
   "TRANSLATORS": {
     "message": "Tradutores"
   },
@@ -398,9 +374,6 @@
   "HZ_SC_COPY": {
     "message": "copiar URL (prima duas vezes para copiar o álbum inteiro)"
   },
-  "SIV_CACHERES": {
-    "message": "Conteúdo de cache"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "cursos ao centro"
   },
@@ -416,9 +389,6 @@
   "GRNT_HELP": {
     "message": "Sintase básica: <b>operador:URL</b>\nOperadores: <b>!</b> (bloquear), <b>~</b> (permitir).\nIniciar linha com <b>;</b> (ponto e virgula) para torna-la inativa.\nUse uma expressão regular no URL para duplicar o operador.\n* (asterisco) qualquer URL.\n\nPermitir apenas no imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nBloquear alguns sites\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nNo reddit, permitir apenas /r/pics e /r/funny\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
   },
-  "APP_VERSIONINFO": {
-    "message": "Dê uma olhada nas <a data-hl>novidades</a> desta versão, ou veja o <a data-cl>changelog</a>!"
-  },
   "HZ_SCROLLDELAY": {
     "message": "Atraso de rolagem (ms)"
   },
@@ -433,15 +403,6 @@
   },
   "HZ_CAP_WRAP": {
     "message": "Quebrar legenda por padrão"
-  },
-  "APP_READY": {
-    "message": "Ótimo! $APP_NAME$ está pronto agora.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
   },
   "SIV_REN_RULE": {
     "message": "Renomear regra"
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Desabilitar/habilitar regra"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Estilo de elementos com capacidade de zoom (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "contorno (estilo personalizado)"

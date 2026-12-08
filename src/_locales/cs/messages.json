@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Klávesové zkratky"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "kliknutím zobrazíte příklady..."
-  },
   "DISABLED": {
     "message": "zakázáno"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Podrobnosti"
-  },
-  "AREYOUSURE": {
-    "message": "Jste si jisti?"
   },
   "DELITEMS": {
     "message": "Odstranit tato pravidla?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Vyznačit prvky na stránce, které vyvolají náhled"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "plná linka"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "čárkovaná linka"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "tečkovaná linka"
-  },
   "HZ_THUMBASBG": {
     "message": "Používat miniaturu obrázku jako pozadí náhledu"
   },
@@ -145,9 +130,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "dole"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Nezobrazovat informační bubliny (tooltips)"
   },
   "HZ_CAP_WH": {
     "message": "Zobrazit rozlišení obrázku/videa"
@@ -190,9 +172,6 @@
   },
   "SC_PREFS": {
     "message": "Nastavení"
-  },
-  "SC_MENU": {
-    "message": "Zobrazit nabídku"
   },
   "SC_FLIPH": {
     "message": "Překlopit vodorovně"
@@ -374,9 +353,6 @@
   "TRANSLATIONS": {
     "message": "Překlady"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Chcete-li se stát překladatelem, pošlete e-mail na <a data-mail>tuto adresu</a> a uveďte jazyky, kterými mluvíte."
-  },
   "TRANSLATORS": {
     "message": "Překladatelé"
   },
@@ -422,9 +398,6 @@
   "HZ_SC_COPY": {
     "message": "kopírovat URL (stisknutím dvakrát zkopírujete text titulku)"
   },
-  "SIV_CACHERES": {
-    "message": "Cachovat vypočítaný obsah"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "kurzor uprostřed náhledu"
   },
@@ -439,9 +412,6 @@
   },
   "GRNT_HELP": {
     "message": "Základní syntaxe: <b>operátor:URL</b>\nOperátory: <b>!</b> (zakázat), <b>~</b> (povolit).\nNeaktivní pravidla začínají středníkem (<b>;</b>).\nZdvojíte-li operátor před adresou, bude očekáván regulární výraz (regex).\nHvězdička (<b>*</b>) zastupuje jakoukoli URL.\n\nPovolit pouze na imgur:\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nZakázat na těchto stránkách:\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nNa Redditu povolit pouze /r/pics a /r/funny:\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Podívejte se, <a data-hl>co je nového</a> v této verzi, nebo si přečtěte úplný <a data-cl>seznam změn</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Vynulovat prodlevu pohybem myši"
@@ -467,15 +437,6 @@
   "HZ_MEDIAVOLORIENT_HORIZONTAL": {
     "message": "Vodorovná"
   },
-  "APP_READY": {
-    "message": "Skvělé! $APP_NAME$ je nyní připraven.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "HZ_CAP_WRAP": {
     "message": "Ve výchozím nastavení zabalte titul"
   },
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Zakázat/povolit pravidlo"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Styl prvků s možností přiblížení (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "obrys (vlastní styl)"

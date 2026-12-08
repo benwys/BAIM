@@ -44,7 +44,7 @@ var sieve_sec,
                 if (document.location.hash !== "#sieve") return;
                 if (e.shiftKey || e.altKey) return;
                 let t = e.target;
-                if (t.nodeName === "SPAN" && (e.key === "Escape" || e.key === "Enter")) {
+                if (t.nodeName === "SPAN" && t.isContentEditable && (e.key === "Escape" || e.key === "Enter")) {
                     e.preventDefault();
                     let rname = t.textContent.trim();
                     if (
@@ -569,8 +569,8 @@ var sieve_sec,
                     tag: "div",
                     attrs: { class: "rule_line" },
                     nodes: [
-                        { tag: "label", attrs: { for: "note" + c }, nodes: ["Note:"] },
-                        { tag: "textarea", attrs: { id: "note" + c, "data-name": "note", placeholder: "note", class: "" } },
+                        { tag: "label", attrs: { for: "note" + c }, nodes: [_("SIV_FIELD_NOTE")] },
+                        { tag: "textarea", attrs: { id: "note" + c, "data-name": "note", placeholder: _("SIV_FIELD_NOTE"), class: "" } },
                     ]
                 }
             ]);

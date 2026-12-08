@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Сочетания клавиш"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "посмотреть примеры..."
-  },
   "DISABLED": {
     "message": "отключено"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Подробности"
-  },
-  "AREYOUSURE": {
-    "message": "Вы уверены?"
   },
   "DELITEMS": {
     "message": "Удалить эти правила?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Отмечать масштабируемые элементы"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "сплошной контур"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "пунктирный контур"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "точечный контур"
-  },
   "HZ_THUMBASBG": {
     "message": "Использовать миниатюру как фон всплывающего окна"
   },
@@ -148,9 +133,6 @@
   },
   "HZ_CAP_WRAP": {
     "message": "Перенос заголовка по умолчанию"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Убирать подсказки (при скрытой панели состояния)"
   },
   "HZ_CAP_WH": {
     "message": "Показывать размеры изображения/видео"
@@ -193,9 +175,6 @@
   },
   "SC_PREFS": {
     "message": "Настройки"
-  },
-  "SC_MENU": {
-    "message": "Показать меню"
   },
   "SC_FLIPH": {
     "message": "Отразить по горизонтали"
@@ -380,9 +359,6 @@
   "TRANSLATIONS": {
     "message": "Переводы"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Если вы хотите стать переводчиком, напишите по электронной почте <a data-mail>на этот адрес</a>, указав ваши языки."
-  },
   "TRANSLATORS": {
     "message": "Переводчики"
   },
@@ -428,9 +404,6 @@
   "HZ_SC_COPY": {
     "message": "скопировать URL (нажмите дважды, чтобы скопировать текст подписи)"
   },
-  "SIV_CACHERES": {
-    "message": "Кэшировать обработанное содержимое"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "центр изображения под курсором"
   },
@@ -445,9 +418,6 @@
   },
   "GRNT_HELP": {
     "message": "Базовый синтаксис: <b>оператор:URL</b>\nОператоры: <b>!</b> (запретить), <b>~</b> (разрешить).\nНачните строчку с <b>;</b> (точка с запятой), чтобы сделать её неактивной.\nДля использования регулярных выражений в URL удвойте оператор.\n* (звёздочка) означает любой URL.\nПравила применяются по порядку.\n\nРазрешить только на imgur:\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nЗапретить на некоторых сайтах:\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nНа reddit разрешить только /r/pics и /r/funny:\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Узнайте об <a data-hl>основных особенностях</a> этой версии и/или посмотрите полный <a data-cl>список изменений</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Сброс задержки при движении мыши"
@@ -476,23 +446,11 @@
   "HZ_SCROLLDELAY": {
     "message": "Задержка прокрутки (мс)"
   },
-  "APP_READY": {
-    "message": "Отлично! $APP_NAME$ готов к использованию.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_FORMAT_JS": {
     "message": "Форматировать код JavaScript"
   },
   "SIV_TOG_RULE": {
     "message": "Отключить/включить правило"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Стиль масштабируемых элементов (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "контур (пользовательский стиль)"

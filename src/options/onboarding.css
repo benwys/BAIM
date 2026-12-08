@@ -211,9 +211,10 @@ kbd {
 
 .quick-pref-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
+	gap: 8px 12px;
 	padding: 8px 12px;
 	border-radius: 8px;
 	background-color: var(--surface-subtle);
@@ -225,12 +226,105 @@ kbd {
 }
 
 .quick-pref-row select {
+	max-width: 100%;
 	padding: 5px 10px;
 	border-radius: 6px;
 	border: 1px solid var(--border);
 	background-color: var(--surface);
 	color: var(--text);
 	font: inherit;
+}
+
+.sr_only {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	padding: 0;
+	margin: -1px;
+	overflow: hidden;
+	clip: rect(0, 0, 0, 0);
+	white-space: nowrap;
+	border: 0;
+}
+
+.import-actions {
+	margin-top: 12px;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.btn-secondary {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 8px 16px;
+	border-radius: 8px;
+	border: 1px solid var(--border);
+	background-color: var(--surface-subtle);
+	color: var(--text);
+	font: inherit;
+	font-weight: 600;
+	font-size: 0.92rem;
+	cursor: pointer;
+	transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.btn-secondary:hover {
+	border-color: var(--accent);
+	background-color: var(--surface);
+}
+
+.import-paste {
+	margin-top: 12px;
+}
+
+.import-paste summary {
+	cursor: pointer;
+	color: var(--accent);
+	font-size: 0.92rem;
+	font-weight: 500;
+}
+
+.import-paste-body {
+	margin-top: 10px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+}
+
+.import-paste-body textarea {
+	width: 100%;
+	min-height: 96px;
+	padding: 8px 10px;
+	border-radius: 6px;
+	border: 1px solid var(--border);
+	background-color: var(--surface-subtle);
+	color: var(--text);
+	font: 0.85rem / 1.4 ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	resize: vertical;
+}
+
+.import-notes-wrap {
+	margin-top: 8px;
+	padding: 10px 14px;
+	border-radius: 8px;
+	background-color: var(--surface-subtle);
+	border: 1px solid var(--border);
+	font-size: 0.88rem;
+}
+
+.import-notes-title {
+	margin: 0 0 6px;
+	font-weight: 600;
+}
+
+.import-notes {
+	margin: 0;
+	padding-inline-start: 18px;
+	color: var(--text-muted);
 }
 
 .remote_disabled_hidden {
@@ -330,6 +424,11 @@ button:focus-visible {
 		gap: 12px;
 	}
 
+	.quick-pref-row {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
 	.shortcut-item {
 		grid-template-columns: 1fr;
 		gap: 6px;
@@ -337,7 +436,8 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.btn-primary {
+	.btn-primary,
+	.btn-secondary {
 		transition: none;
 	}
 }
@@ -346,8 +446,11 @@ button:focus-visible {
 	.card,
 	kbd,
 	select,
+	textarea,
 	.btn-primary,
-	.consent-warning {
+	.btn-secondary,
+	.consent-warning,
+	.import-notes-wrap {
 		border: 1px solid CanvasText;
 		box-shadow: none;
 	}

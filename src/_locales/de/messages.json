@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Verknüpfungen"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "Klicken für Beispiele..."
-  },
   "DISABLED": {
     "message": "deaktiviert"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Details"
-  },
-  "AREYOUSURE": {
-    "message": "Bist du sicher?"
   },
   "DELITEMS": {
     "message": "Diese Regeln entfernen?"
@@ -119,15 +113,6 @@
   "HZ_MARKONHOVER": {
     "message": "Zoombare Elemente markieren"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "Solide Umrisslinie"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "Gestrichelte Umrisslinie"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "Gepunktete Umrisslinie"
-  },
   "HZ_THUMBASBG": {
     "message": "Miniaturansicht als Hintergrund des Pop-ups verwenden"
   },
@@ -145,9 +130,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "unten"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Tooltips verbergen (nützlich bei ausgeblendeter Statusleiste)"
   },
   "HZ_CAP_WH": {
     "message": "Bild-/Videoabmessungen anzeigen"
@@ -190,9 +172,6 @@
   },
   "SC_PREFS": {
     "message": "Einstellungen"
-  },
-  "SC_MENU": {
-    "message": "Menü anzeigen"
   },
   "SC_FLIPH": {
     "message": "Horizontal spiegeln"
@@ -359,9 +338,6 @@
   "TRANSLATIONS": {
     "message": "Übersetzungen"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Wenn Du ein Übersetzer werden möchtest, sende eine E-Mail an <a data-mail>diese Adresse</a> und gib dabei deine gesprochenen Sprachen an."
-  },
   "TRANSLATORS": {
     "message": "Übersetzer"
   },
@@ -407,9 +383,6 @@
   "HZ_SC_COPY": {
     "message": "URL kopieren (zweimal drücken, um den Beschriftungstext zu kopieren)"
   },
-  "SIV_CACHERES": {
-    "message": "Aufgelöste Inhalte im Cache speichern"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "Mauszeiger in Pop-up-Mitte"
   },
@@ -424,9 +397,6 @@
   },
   "GRNT_HELP": {
     "message": "Grundlegende Syntax: <b>Operator:URL</b>\nOperatoren: <b>!</b> (Blocken), <b>~</b> (Zulassen).\nBeginne eine Zeile mit <b>;</b> (Semicolon) um sie inaktiv zu machen.\nVerwende reguläre Ausdrücke in URL durch Duplizieren des Operators.\n* (Sternchen) beliebige URL.\n\nNur auf Imgur zulassen\n<code>!:*\n~:http://imgur.com/</code>\n<br>\nEinige Webseiten blocken\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nErlaube auf reddit nur /r/Bilder und /r/witzig\n<code>!:http://www.reddit.com/\n~~:^http://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Schau dir die <a data-hl>Highlights</a> dieser Version an und/oder sieh dir das vollständige <a data-cl>Änderungsprotokoll</a> an!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Verzögerung bei Mausbewegung zurücksetzen"
@@ -458,15 +428,6 @@
   "HZ_CAP_WRAP": {
     "message": "Beschriftung standardmäßig umbrechen"
   },
-  "APP_READY": {
-    "message": "Super! $APP_NAME$ ist jetzt bereit.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_BUTT_COPY": {
     "message": "Kopieren Sie alle oder ausgewählte Regeln in die Zwischenablage."
   },
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Regel deaktivieren/aktivieren"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Stil zoombarer Elemente (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "Umriss (benutzerdefinierter Stil)"

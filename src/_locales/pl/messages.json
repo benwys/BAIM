@@ -20,9 +20,6 @@
   "SHORTCUTS": {
     "message": "Skróty"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "kliknij, by zobaczyć przykłady..."
-  },
   "DISABLED": {
     "message": "brak"
   },
@@ -31,9 +28,6 @@
   },
   "DETAILS": {
     "message": "Szczegóły"
-  },
-  "AREYOUSURE": {
-    "message": "Czy na pewno chcesz wykonać tę czynność?"
   },
   "DELITEMS": {
     "message": "Usunąć te reguły?"
@@ -125,15 +119,6 @@
   "HZ_MARKONHOVER": {
     "message": "Oznaczaj elementy, które można powiększyć"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "linia ciągła"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "kreskowane"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "kropkowane"
-  },
   "HZ_THUMBASBG": {
     "message": "Użyj mniejszej wersji obrazka jako tła okienka z podglądem"
   },
@@ -151,9 +136,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "pod obrazkiem"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Wyłącz standardowe opisy w dymkach"
   },
   "HZ_CAP_WH": {
     "message": "Pokazuj wymiary obrazu / wideo"
@@ -196,9 +178,6 @@
   },
   "SC_PREFS": {
     "message": "Preferencje"
-  },
-  "SC_MENU": {
-    "message": "Pokaż menu"
   },
   "SC_FLIPH": {
     "message": "Odbij w poziomie"
@@ -362,9 +341,6 @@
   "TRANSLATIONS": {
     "message": "Tłumaczenia"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Jeżeli chcesz przetłumaczyć tę wtyczkę na inny język, wyślij e-mail na <a data-mail>ten adres</a> z informacją o języku, którym się posługujesz."
-  },
   "TRANSLATORS": {
     "message": "Tłumacze"
   },
@@ -410,9 +386,6 @@
   "HZ_SC_COPY": {
     "message": "kopiuj URL (naciśnij dwukrotnie, aby skopiować tekst podpisu)"
   },
-  "SIV_CACHERES": {
-    "message": "Zawartość pamięci podręcznej"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "kursor na środku okienka z podglądem"
   },
@@ -427,9 +400,6 @@
   },
   "GRNT_HELP": {
     "message": "Podstawowa składnia: <b>operator:URL</b>\nOperatory: <b>!</b> (blokuj), <b>~</b> (zezwalaj).\nZacznij nową linię od znaku <b>;</b> (średnik), aby ją dezaktywować.\nAby użyć wyrażeń regularnych w adresie URL, wpisz operatora dwukrotnie.\n* (gwiazdka) oznacza dowolną witrynę.\n\nZezwalaj tylko w serwisie Imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nZablokuj wybrane witryny\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nZezwalaj tylko w podstronach \"funny\" i \"pics\" serwisu Reddit\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Sprawdź <a data-hl>najważniejsze zmiany</a> w tej wersji lub pełną <a data-cl>listę zmian</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Resetuj czas opóźnienia przy poruszeniu kursorem"
@@ -454,15 +424,6 @@
   },
   "HZ_CAP_WRAP": {
     "message": "Domyślnie zawijaj podpis"
-  },
-  "APP_READY": {
-    "message": "Świetnie! $APP_NAME$ jest już gotowy.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
   },
   "SIV_REN_RULE": {
     "message": "Zmień nazwę reguły"
@@ -496,9 +457,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Wyłącz/włącz regułę"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Styl elementów z możliwością powiększania (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "kontur (styl niestandardowy)"
@@ -764,21 +722,6 @@
   "SC_IN_ALBUM": {
     "message": "W albumie"
   },
-  "SC_ALBUM_NEXT": {
-    "message": "<b>Spacja</b>, <b>Prawo</b>, <b>PageDown</b>, <b>Kółko w dół</b> Następny element"
-  },
-  "SC_ALBUM_PREV": {
-    "message": "<b>Shift + Spacja</b>, <b>Lewo</b>, <b>PageUp</b>, <b>Kółko w górę</b> Poprzedni element"
-  },
-  "SC_ALBUM_STEP5": {
-    "message": "<b>Shift + Lewo/Prawo</b>, <b>Shift + PageUp/PageDown</b> Przeskocz o 5 elementów wstecz/naprzód"
-  },
-  "SC_ALBUM_HOMEEND": {
-    "message": "<b>Home</b>, <b>End</b> Przejdź na początek/koniec"
-  },
-  "SC_ALBUM_GOTO": {
-    "message": "<b>Shift + End</b> Przejdź do numeru lub wyszukaj w podpisach"
-  },
   "SC_ON_MEDIA": {
     "message": "Na multimediach (audio/wideo)"
   },
@@ -790,21 +733,6 @@
   },
   "SC_MEDIA_PAUSE": {
     "message": ", <b>Ctrl + Spacja</b> Odtwarzaj/Wstrzymaj, <b>przytrzymaj</b>, aby przyspieszyć odtwarzanie"
-  },
-  "SC_MEDIA_CONTROLS": {
-    "message": "<b>Shift + Spacja</b> Pokaż/Ukryj panel sterowania"
-  },
-  "SC_MEDIA_VOL": {
-    "message": "<b>Góra/Dół</b> Regulacja głośności"
-  },
-  "SC_MEDIA_SPEED": {
-    "message": "<b>Shift + Góra/Dół</b> Przyspiesz/Zwolnij"
-  },
-  "SC_MEDIA_MUTE": {
-    "message": "<b>M</b> Wycisz/Włącz dźwięk"
-  },
-  "SC_MEDIA_SEEK": {
-    "message": "<b>Lewo / Prawo / Kółko</b> (<b>+ Ctrl</b> w albumie) Wstecz/naprzód o 5 s (<b>+ Shift</b>: 15 s)"
   },
   "HZ_SINGLE_ARROW_ALBUM": {
     "message": "Używaj pojedynczych strzałek <b>Prawo/Lewo</b> w albumach"
@@ -1419,9 +1347,6 @@
   "HZ_ENDIS_TRIGGER": {
     "message": "Klawisz wyzwalacza aktywacji"
   },
-  "SIV_SEARCH_LABEL": {
-    "message": "Szukaj reguł"
-  },
   "IMPR_TEXTAREA_LABEL": {
     "message": "Tekst JSON do importu"
   },
@@ -1936,5 +1861,63 @@
   },
   "SKIP_TO_CONTENT": {
     "message": "Przejdź do ustawień"
+  },
+  "ONBOARD_DEACTIVATE_LABEL": {
+    "message": "Tryb aktywacji"
+  },
+  "ONBOARD_DEACTIVATE_PAUSE": {
+    "message": "Aktywny domyślnie — przytrzymaj klawisz, aby wstrzymać"
+  },
+  "ONBOARD_DEACTIVATE_HOLD": {
+    "message": "Aktywny tylko przy przytrzymanym klawiszu"
+  },
+  "ONBOARD_IMPORT_HEADING": {
+    "message": "Importuj ustawienia z Imagus / Reborn / mod"
+  },
+  "ONBOARD_IMPORT_DESC": {
+    "message": "Masz już wyeksportowany plik .json z Imagus, Imagus Reborn, Imagus mod lub BAIM? Zaimportuj go tutaj, a Twoje ustawienia zostaną automatycznie zmigrowane."
+  },
+  "ONBOARD_IMPORT_BTN": {
+    "message": "Wybierz plik kopii (.json)"
+  },
+  "ONBOARD_IMPORT_PASTE_TOGGLE": {
+    "message": "Lub wklej wyeksportowany tekst JSON"
+  },
+  "INFO_REOPEN_ONBOARDING": {
+    "message": "Otwórz ponownie ekran powitalny i szybką konfigurację"
+  },
+  "TRANSLATIONS_COMPLETENESS": {
+    "message": "Kompletność"
+  },
+  "TRANSLATIONS_EXPORT_LABEL": {
+    "message": "Eksportuj brakujące klucze dla tłumaczy"
+  },
+  "TRANSLATIONS_EXPORT_BTN": {
+    "message": "Eksportuj brakujące klucze"
+  },
+  "TRANSLATIONS_EXPORT_NEW": {
+    "message": "Nowy język (wszystkie klucze angielskie)"
+  },
+  "TRANSLATIONS_EXPORT_DONE": {
+    "message": "Wyeksportowano $COUNT$ brakujących kluczy dla języka $LOCALE$.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      },
+      "locale": {
+        "content": "$2"
+      }
+    }
+  },
+  "TRANSLATIONS_EXPORT_COMPLETE": {
+    "message": "Język $LOCALE$ jest już kompletny w 100% — brak brakujących kluczy.",
+    "placeholders": {
+      "locale": {
+        "content": "$1"
+      }
+    }
+  },
+  "TRANSLATIONS_EXPORT_FAILED": {
+    "message": "Nie udało się wyeksportować brakujących kluczy tłumaczeń."
   }
 }

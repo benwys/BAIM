@@ -11,9 +11,6 @@
   "SHORTCUTS": {
     "message": "Συντομεύσεις"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "κλικάρετε για παραδείγματα..."
-  },
   "DISABLED": {
     "message": "απενεργοποιημένο"
   },
@@ -22,9 +19,6 @@
   },
   "DETAILS": {
     "message": "Λεπτομέριες"
-  },
-  "AREYOUSURE": {
-    "message": "Είσται σίγουρος;"
   },
   "DELITEMS": {
     "message": "Να καταργηθούν αυτοί οι κανόνες;"
@@ -116,15 +110,6 @@
   "HZ_MARKONHOVER": {
     "message": "Στοιχεία με δυνατότητα ζουμ"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "στερεό περίγραμμα"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "διακεκομμένο περίγραμμα"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "εστιγμένο περίγραμμα"
-  },
   "HZ_THUMBASBG": {
     "message": "Χρήση προεπισκόπισης ως φόντο του αναδυόμενου παραθύρου"
   },
@@ -142,9 +127,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "κάτω"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "Αποτροπή επεξηγήσεων (χρήσιμο αποκεκρυμμένη γραμμή κατάστασης)"
   },
   "HZ_CAP_WH": {
     "message": "Εμφάνιση διαστάσεων εικόνας/βίντεο"
@@ -187,9 +169,6 @@
   },
   "SC_PREFS": {
     "message": "Ρυθμίσεις"
-  },
-  "SC_MENU": {
-    "message": "Εμφάνιση μενού"
   },
   "SC_FLIPH": {
     "message": "Οριζόντια αναστροφή"
@@ -371,9 +350,6 @@
   "TRANSLATIONS": {
     "message": "Μεταφράσεις"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Εάν θέλεις να γίνεις μεταφραστής, τότε στείλε ένα e-mail σε <a data-mail>αυτή τη διεύθυνση</a> αναφέροντας τις γλώσσες ομιλείτε."
-  },
   "TRANSLATORS": {
     "message": "Μεταφραστές"
   },
@@ -419,9 +395,6 @@
   "HZ_SC_COPY": {
     "message": "αντιγραφή URL (πατήστε δύο φορές για να αντιγράψετε το κείμενο της λεζάντας)"
   },
-  "SIV_CACHERES": {
-    "message": "Αποθήκευση περιεχομένου που έχει επιλυθεί"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "κέρσορας στο κέντρο του αναδυόμενου παραθύρου"
   },
@@ -436,9 +409,6 @@
   },
   "GRNT_HELP": {
     "message": "Βασική σύνταξη: <b>χειριστής:URL</b>\nΧειριστές: <b>!</b> (αποκλεισμός), <b>~</b> (επιτρέπεται).\nΞεκινήστε μια γραμμή με <b>;</b> (ερωτηματικό) για να την κάνετε ανενεργή.\nΧρησιμοποιήστε κανονικές εκφράσεις στο URL διπλασιάζοντας τον χειριστή.\n* (αστερίσκος) οποιοδήποτε URL.\n\nΕπιτρέπεται μόνο στο imgur\n<code>!:*\n~:https://imgur.com/</code>\n<br>\nΑποκλεισμός ορισμένων ιστότοπων\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\nΣτο reddit, επιτρέπεται μόνο το /r/pics και το /r/funny\n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Δείτε τα <a data-hl>σημαντικά σημεία</a> αυτής της έκδοσης, και/ή δείτε το πλήρες <a data-cl>αρχείο αλλαγών</a>!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Επαναφορά καθυστέρησης κατά τη μετακίνηση του ποντικιού"
@@ -467,15 +437,6 @@
   "HZ_SCROLLDELAY": {
     "message": "Καθυστέρηση κύλισης (ms)"
   },
-  "APP_READY": {
-    "message": "Τέλεια! Το $APP_NAME$ είναι έτοιμο.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
-  },
   "SIV_LOCALALERT": {
     "message": "Φόρτωση του προεπιλεγμένου κόσκινου;"
   },
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "Απενεργοποίηση/ενεργοποίηση κανόνα"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Στυλ στοιχείων με δυνατότητα ζουμ (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "περίγραμμα (προσαρμοσμένο στυλ)"

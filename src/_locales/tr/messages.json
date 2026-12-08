@@ -14,9 +14,6 @@
   "SHORTCUTS": {
     "message": "Kısayollar"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "örnekler için tıklayın..."
-  },
   "DISABLED": {
     "message": "devre dışı"
   },
@@ -25,9 +22,6 @@
   },
   "DETAILS": {
     "message": "Ayrıntılar"
-  },
-  "AREYOUSURE": {
-    "message": "Emin misiniz?"
   },
   "DELITEMS": {
     "message": "Bu kurallar kaldırılsın mı?"
@@ -128,18 +122,6 @@
   "HZ_MARKONHOVER": {
     "message": "Yakınlaştırılabilir ögeleri işaretle"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "düz dış çizgi"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "kesik çizgili dış çizgi"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "noktalı dış çizgi"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "Yakınlaştırılabilir ögelerin biçimi (CSS)"
-  },
   "HZ_THUMBASBG": {
     "message": "Küçük resmi açılır pencerenin arka planı olarak kullan"
   },
@@ -166,9 +148,6 @@
   },
   "HZ_CAP_OVER": {
     "message": "Açıklamayı resmin üzerinde göster"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "İpucu pencerelerini engelle (durum çubuğu gizliyken kullanışlıdır)"
   },
   "HZ_CAP_WH": {
     "message": "Resim/video boyutlarını göster"
@@ -214,9 +193,6 @@
   },
   "SC_PREFS": {
     "message": "Tercihler"
-  },
-  "SC_MENU": {
-    "message": "Menüyü göster"
   },
   "SC_FLIPH": {
     "message": "Yatay çevir"
@@ -473,9 +449,6 @@
   "TRANSLATIONS": {
     "message": "Çeviriler"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "Çevirmen olmak istiyorsanız bildiğiniz dilleri belirterek <a data-mail>bu adrese</a> bir e-posta gönderin."
-  },
   "TRANSLATORS": {
     "message": "Çevirmenler"
   },
@@ -530,9 +503,6 @@
   "HZ_SC_COPY": {
     "message": "URL'yi kopyala (başlık metnini kopyalamak için iki kez basın)"
   },
-  "SIV_CACHERES": {
-    "message": "Çözümlenen içeriği önbelleğe al"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "imleç açılır pencerenin ortasında"
   },
@@ -568,9 +538,6 @@
   },
   "INVALID_URL": {
     "message": "Geçersiz URL"
-  },
-  "APP_VERSIONINFO": {
-    "message": "Bu sürümün <a data-hl>öne çıkan yeniliklerine</a> göz atın ve/veya tam <a data-cl>değişiklik günlüğünü</a> inceleyin!"
   },
   "HZ_DELAYONIDLE": {
     "message": "Fare hareketinde gecikmeyi sıfırla"
@@ -625,15 +592,6 @@
   },
   "HZ_SCROLLDELAY": {
     "message": "Kaydırma gecikmesi (ms)"
-  },
-  "APP_READY": {
-    "message": "Harika! $APP_NAME$ artık kullanıma hazır.",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
   },
   "DEBUG_RULES": {
     "message": "Kural hata ayıklamasını etkinleştir"

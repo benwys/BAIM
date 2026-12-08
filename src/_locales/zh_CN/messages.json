@@ -11,9 +11,6 @@
   "SHORTCUTS": {
     "message": "快捷键"
   },
-  "PH_CLICKFORSAMPLE": {
-    "message": "点击查看样例..."
-  },
   "DISABLED": {
     "message": "禁用"
   },
@@ -22,9 +19,6 @@
   },
   "DETAILS": {
     "message": "详细信息"
-  },
-  "AREYOUSURE": {
-    "message": "是否确定这么做？"
   },
   "DELITEMS": {
     "message": "删除这些规则？"
@@ -116,15 +110,6 @@
   "HZ_MARKONHOVER": {
     "message": "标记可缩放的元素"
   },
-  "HZ_MARKONHOVER_O_SOLID": {
-    "message": "使用长实线作为轮廓"
-  },
-  "HZ_MARKONHOVER_O_DASHED": {
-    "message": "使用短实线作为轮廓"
-  },
-  "HZ_MARKONHOVER_O_DOTTED": {
-    "message": "使用圆点作为轮廓"
-  },
   "HZ_THUMBASBG": {
     "message": "使用缩略图作为弹出视图时的背景"
   },
@@ -142,9 +127,6 @@
   },
   "HZ_CAP_BOTTOM": {
     "message": "正下方"
-  },
-  "HZ_CAP_NOSBAR": {
-    "message": "阻止显示工具提示（隐藏状态栏时比较有用）"
   },
   "HZ_CAP_WH": {
     "message": "显示图片/视频尺寸"
@@ -187,9 +169,6 @@
   },
   "SC_PREFS": {
     "message": "首选项"
-  },
-  "SC_MENU": {
-    "message": "显示菜单"
   },
   "SC_FLIPH": {
     "message": "水平翻转"
@@ -350,9 +329,6 @@
   "TRANSLATIONS": {
     "message": "翻译"
   },
-  "TRANSLATIONS_TIP": {
-    "message": "如果您想参与翻译，请发送 e-mail 到<a data-mail>这里</a>并说明您要翻译的语言。"
-  },
   "TRANSLATORS": {
     "message": "译者"
   },
@@ -398,9 +374,6 @@
   "HZ_SC_COPY": {
     "message": "复制链接（按两次复制标题文字）"
   },
-  "SIV_CACHERES": {
-    "message": "缓存已处理的内容"
-  },
   "HZ_PLACEMENT_CURCENTER": {
     "message": "鼠标指针置于弹出视图正中间"
   },
@@ -415,9 +388,6 @@
   },
   "GRNT_HELP": {
     "message": "基本语法：<b>操作符:URL</b>\n操作符：<b>!</b> （阻止）, <b>~</b>（允许）。\n在一行以 <b>;</b>（分号）打头表示设为非活动状态。\n如要在 URL 中使用正则表达式，则需要再输入一个相同的操作符。\n* （型号）表示任意 URL。\n\n仅允许在 imgur 使用\n<code>!:*\n~:https://imgur.com/</code>\n<br>\n阻止多个站点\n<code>!:flickr.com/\n!:youtube.com/\n!!:^https?://www\\.ebay\\.\n!!:^ftp://</code>\n\n仅允许在 reddit 的 /r/pics 和 /r/funny\\ 中使用n<code>!:https://www.reddit.com/\n~~:^https://www\\.reddit\\.com/r/(?:pics|funny)/</code>"
-  },
-  "APP_VERSIONINFO": {
-    "message": "关注此次发布版本<a data-hl>高亮部分的内容</a>，或查看完整的<a data-cl>更新日志</a>！"
   },
   "HZ_DELAYONIDLE": {
     "message": "鼠标移动时重置延迟时间"
@@ -445,15 +415,6 @@
   },
   "HZ_CAP_WRAP": {
     "message": "默认环绕标题"
-  },
-  "APP_READY": {
-    "message": "太好了！$APP_NAME$ 现已准备就绪。",
-    "placeholders": {
-      "app_name": {
-        "content": "$1",
-        "example": "BAIM"
-      }
-    }
   },
   "SIV_REN_RULE": {
     "message": "重命名规则"
@@ -490,9 +451,6 @@
   },
   "SIV_TOG_RULE": {
     "message": "禁用/启用规则"
-  },
-  "HZ_HOVER_CSS": {
-    "message": "可缩放元素的样式 (CSS)"
   },
   "HZ_MARKONHOVER_STYLED": {
     "message": "轮廓（自定义样式）"

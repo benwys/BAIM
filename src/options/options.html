@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 	<meta charset="utf-8">
 	<title> </title>
@@ -1031,9 +1031,19 @@
 			<pre id="app_installed" data-lng="APP_INSTALLED"></pre>
 			<pre id="app_updated" data-lng="APP_UPDATED"></pre>
 			<div data-lng="INFO_SIEVE_COMMUNITY" data-lngargs="sieve:href,target,rel" data-sieve-href="https://github.com/benwys/BAIM" data-sieve-target="_blank" data-sieve-rel="noopener noreferrer"></div>
+			<p class="info_onboarding_row">
+				<a id="reopen_onboarding" class="inline_btn" href="./onboarding.html" data-lng="INFO_REOPEN_ONBOARDING"></a>
+			</p>
 
 			<div class="tiptop tipvis">
 				<h3 data-lng="TRANSLATIONS"></h3>
+			</div>
+
+			<div class="locale_export_bar">
+				<label for="locale_export_select" data-lng="TRANSLATIONS_EXPORT_LABEL"></label>
+				<select id="locale_export_select"></select>
+				<button type="button" id="locale_export_btn" class="inline_btn" data-lng="TRANSLATIONS_EXPORT_BTN"></button>
+				<span id="locale_export_status" class="locale_export_status" role="status" aria-live="polite"></span>
 			</div>
 
 			<div class="locales_table_wrap">
@@ -1041,6 +1051,7 @@
 				<thead>
 					<tr>
 						<th data-lng="LANGUAGE"></th>
+						<th data-lng="TRANSLATIONS_COMPLETENESS"></th>
 						<th data-lng="TRANSLATORS"></th>
 					</tr>
 				</thead>

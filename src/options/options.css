@@ -1174,6 +1174,34 @@ textarea.expanded {
 #locales_table td:last-child {
     text-align: center;
 }
+#locales_table td.locale_pct {
+    text-align: right;
+    white-space: nowrap;
+}
+.info_onboarding_row {
+    margin: 12px 0 6px;
+}
+#reopen_onboarding {
+    display: inline-block;
+    text-decoration: none;
+}
+.locale_export_bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 10px;
+    margin: 8px 0 12px;
+}
+.locale_export_bar select {
+    max-width: 100%;
+}
+.locale_export_status {
+    font-size: 12px;
+    color: var(--text-muted);
+}
+.locale_export_status.error {
+    color: var(--danger-color);
+}
 
 section.warning {
     width: calc(100% - 28px);
