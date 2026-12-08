@@ -268,7 +268,7 @@ All of them are deterministic functions with no I/O. They are the first unit-tes
 | `open_failed` | NOTIFY | B→C | `{}` to the frame that sent `open` (B1, Core #539). Content shows the localized `OPEN_FAILED` toast |
 | `options` | NOTIFY | C→B | `{}`: opens the options page (toolbar button and key). The `msg` constant is `OPEN_OPTIONS` |
 | `player_open` | REQ | C→B | Reserved for W4-A (`docs/spikes/S1-video-iframe.md` §3.2): `{ src, type, … }` → `{ token }`. The player frame pairs through `runtime.connect` ports named `player:<token>` and `player-host:<token>` |
-| `history_add` | REQ | C→B | `{ url, toggle }` → `{ ok }` or `{ error:"no_permission" }` |
+| `history_add` | REQ | C→B | `{ url, toggle }` → `{ ok }`, `{ error:"incognito" }` or `{ error:"no_permission" }`. A sender in a private tab gets `incognito` before the permission check, and the background never touches history for it (Q4, Core #586) |
 | `site_toggle` | REQ | C→B | `{}` → `{ enabled }` (same effect as the toolbar click) |
 | `ignore_url` | REQ | C→B | `{ rule }` → `{ ok }` |
 | `prefs_get` | REQ | C/O→B | `{ keys[] }` → `{ …values }` |
