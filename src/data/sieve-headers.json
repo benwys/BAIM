@@ -1,0 +1,66 @@
+{
+  "entries": [
+    {
+      "marker": "ddg_header",
+      "hosts": ["https://duckduckgo.com/*"],
+      "headers": {
+        "Referer": "https://duckduckgo.com/"
+      },
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L88-L94"
+    },
+    {
+      "marker": "fb_header",
+      "hosts": ["www.facebook.com", "facebook.com", "fb.watch"],
+      "headers": {
+        "Origin": "https://www.facebook.com"
+      },
+      "source": "https://www.reddit.com/r/imagus/comments/1qtwswg/help_facebook_images_on_google_images_not/"
+    },
+    {
+      "marker": "instagram_header",
+      "hosts": ["www.instagram.com", "instagram.com", "i.instagram.com", "instagr.am", "www.instagr.am", "i.instagr.am"],
+      "methods": ["GET", "HEAD", "POST"],
+      "headers": {
+        "Origin": "https://www.instagram.com",
+        "Referer": "https://www.instagram.com/"
+      },
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L382-L395"
+    },
+    {
+      "marker": "turboimagehost_header",
+      "hosts": ["turboimagehost.com", "www.turboimagehost.com"],
+      "headers": {
+        "Referer": "https://www.turboimagehost.com/"
+      },
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L683-L689"
+    }
+  ],
+  "unsupported": [
+    "bunkr_header",
+    "dcinside_header",
+    "imagebam_header",
+    "instagram_stories_header",
+    "kemono_header",
+    "mp4upload_header",
+    "reddit_post_header",
+    "sankaku_header"
+  ],
+  "unsupportedSources": {
+    "dcinside_header": {
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml",
+      "reason": "No verified request header for this marker in the published snapshot."
+    },
+    "imagebam_header": {
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L291-L304",
+      "reason": "The published rules modify Cookie and a response header. Both are outside the adapter allow-list."
+    },
+    "instagram_stories_header": {
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L368-L395",
+      "reason": "The published Instagram request headers cover a different marker. No verified Stories rule is available."
+    },
+    "reddit_post_header": {
+      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L571-L577",
+      "reason": "The published Reddit rule modifies a response header by host. No verified request header for this marker is available."
+    }
+  }
+}

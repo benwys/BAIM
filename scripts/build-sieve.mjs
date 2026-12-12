@@ -10,6 +10,7 @@
  *   node scripts/build-sieve.mjs [--profile=sfw|full] [--out=path] [--meta=path] [--dry-run]
  */
 
+import { compileHeaderTable } from "../src/background/headers.mjs";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -203,6 +204,27 @@ function orderEntries(entries, dateSentinel) {
     return ordered;
 }
 
+// S4 §3.1: check only rules that survive this profile, including custom rules.
+// Validate the shipped table with the same allow-list as the Firefox listener.
+export function checkHeaderCoverage(rules, table) {
+    const { entries } = compileHeaderTable(table);
+    const unsupported = new Set(table.unsupported);
+    const missing = new Set();
+    for (const [name, rule] of Object.entries(rules)) {
+        for (const [field, value] of Object.entries(rule)) {
+            if (field === "note" || typeof value !== "string") continue;
+            for (const [, marker] of value.matchAll(/#([a-z0-9_]+_header)\b/gi)) {
+                if (!entries.has(marker) && !unsupported.has(marker)) {
+                    missing.add(`${name}.${field}: #${marker}`);
+                }
+            }
+        }
+    }
+    if (missing.size) {
+        throw new Error(`Unclassified marker(s) in bundled sieve. Update src/data/sieve-headers.json:\n${[...missing].join("\n")}`);
+    }
+}
+
 export function buildBundledSieve({
     profile = "sfw",
     outPath,
@@ -289,6 +311,7 @@ export function buildBundledSieve({
     }
 
     const ordered = orderEntries(patchedEntries, dateSentinel);
+    checkHeaderCoverage(ordered, loadJson(path.join(REPO_ROOT, "src/data/sieve-headers.json")));
 
     const { parse, transform, validate } = loadValidatorAndTransform();
     const validation = validate(ordered, { parse, transform, stages: [2, 3, 4, 5, 6, 7] });
