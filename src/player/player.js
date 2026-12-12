@@ -112,7 +112,7 @@
             },
         });
 
-        player.baimMediaControls();
+        player.baimMediaControls(rate => send("speedselected", { rate }));
         player.one("loadedmetadata", () => {
             audio = player.videoHeight() === 0;
             if (audio) setControls(true);

@@ -169,6 +169,9 @@
             case "timeupdate":
                 PVI.updateCaption({ type: "timeupdate" });
                 break;
+            case "speedselected":
+                video.speedSelected(frame.player, message.rate);
+                break;
             case "volumechange":
                 video.rememberVolume(frame.player);
                 break;

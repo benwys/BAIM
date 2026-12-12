@@ -91,10 +91,38 @@
 
     videojs.registerComponent("BaimQualitySelector", BaimQualitySelector);
 
-    const audioPoster = `data:image/svg+xml;base64,PHN2ZyB2aWV3Qm94PSIwIDAgMTAwIDc1IiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciPjxyZWN0IHdpZHRoPSIxMDAiIGhlaWdodD0iNzUiIGZpbGw9IiNmZmYiLz48cGF0aCBkPSJtMjkuNzYgMThoMi41MTg2djAuODE1MDNjNi4zMDI1IDEuMzkzOCA3LjAyMjcgNC4zMzExIDMuMzY4OSA4LjkzNzggMC4zODY1My00LjU3OTEtMC4wODk1MS01LjU1OTUtMy4zNjg5LTUuNzcyMnYxMS41NzZhMS40NzI5IDEuNDI1MyAwIDAgMSAwIDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY0MTYgMy4zMzQ5cy0zLjYzNzUtMC42MTAyOS0zLjYzNzUtMi4xMTgzYzAtMi4wNTE0IDIuOTEzMi0zLjgzNSA0Ljc2MDUtMy4yMDV6bTM3LjE0OCAwaDIuNTE4NnYwLjgxNTAzYzYuMjk4NSAxLjM5MzggNy4wMTg2IDQuMzMxMSAzLjM2NDkgOC45Mzc4IDAuNDA2ODgtNC41NzkxLTAuMDg5NTEtNS41NTk1LTMuMzY0OS01Ljc3MjJ2MTEuNTc2IDAuMTg1MDZjMCAxLjUwNDEtMS42Mjc1IDIuOTk2My0zLjY2MTkgMy4zMzQ5LTIuMDM0NCAwLjMzODYxLTMuNjYxOS0wLjYxMDI5LTMuNjYxOS0yLjExODMgMC0yLjA1MTQgMi45MTMyLTMuODM1IDQuNzYwNS0zLjIwNXYtMTMuNzUzem0tMTMuMjE5IDI3LjAyNmE0LjU4MTQgNC40MzM1IDAgMCAxIDEuODMwOSAwLjAzMTV2LTEyLjQzOGwtMTMuNjAyIDMuNzc1OXEwIDcuMzQ3MSAwIDE0LjY4NmMwIDIuMjkxNS0yLjYxMjIgMy45NjEtNC43MDc2IDQuMzMxMS0yLjU5OTkgMC40MzMxMS00LjcxMTYtMC43ODc0Ny00LjcxMTYtMi43NTYyczIuMTIzOS0zLjg3NDQgNC43MDc2LTQuMzA3NWE1LjI4OTQgNS4xMTg2IDAgMCAxIDIuNjQwNiAwLjE2NTM3di0xNy43ODFsMTcuNzE1LTMuOTAxOXYyMC4wMzNjMC4xOTUzIDIuMTI2Mi0yLjAzNDQgMy43MzY2LTMuODg5NyA0LjA0NzYtMi4xNzI3IDAuMzYyMjQtMy45MzA0LTAuNjYxNDgtMy45MzA0LTIuMjg3NiAwLTEuNjI2MSAxLjc1NzctMy4yMzY1IDMuOTMwNC0zLjU5ODd6Ii8+PC9zdmc+`;
+    // Embedded SVG follows the popup's color-scheme, including live theme changes.
+    const audioPoster = "data:image/svg+xml," + encodeURIComponent(`
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 75">
+            <style>
+                rect { fill: #f8f8ff }
+                path { fill: #181820 }
+                @media (prefers-color-scheme: dark) {
+                    rect { fill: #1c1c22 }
+                    path { fill: #f0f0f5 }
+                }
+            </style>
+            <rect width="100" height="75"/>
+            <path d="M43 24l19-4v22a5 4 -15 1 1-3-4V26l-13 3v17a5 4 -15 1 1-3-4z"/>
+        </svg>`);
 
-    videojs.registerPlugin("baimMediaControls", function() {
-        this.getChild("ControlBar").addChild("BaimQualitySelector");
+    videojs.registerPlugin("baimMediaControls", function(onSpeedSelected) {
+        const bar = this.getChild("ControlBar");
+        bar.addChild("BaimQualitySelector");
+        for (const item of bar.getChild("PlaybackRateMenuButton").items) {
+            const select = event => {
+                if (event.isTrusted && (event.type === "click" || event.key === " " || event.key === "Enter")) {
+                    onSpeedSelected(item.rate);
+                }
+            };
+            const element = item.el();
+            element.addEventListener("click", select);
+            element.addEventListener("keydown", select);
+            item.one("dispose", () => {
+                element.removeEventListener("click", select);
+                element.removeEventListener("keydown", select);
+            });
+        }
         this.on("loadedmetadata", () => {
             const original = Array.from(this.audioTracks()).find(track =>
                 /original/i.test(track.id) || /original/i.test(track.label));

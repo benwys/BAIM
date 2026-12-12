@@ -10,7 +10,7 @@
     const METADATA_MS = 4950;
     const SPEED_STEP = 0.25;
     const MIN_SPEED = 0.25;
-    const MAX_SPEED = 4;
+    const MAX_SPEED = 16;
     const VOLUME_SAVE_DEBOUNCE_MS = 200;
 
     let playerSeq = 0;
@@ -150,7 +150,7 @@
 
     function configuredRate() {
         const raw = Number(runtime.cfg.current?.hz?.videoRate);
-        return Number.isFinite(raw) && raw >= MIN_SPEED && raw <= 16 ? raw : 1;
+        return Number.isFinite(raw) && raw >= MIN_SPEED && raw <= MAX_SPEED ? raw : 1;
     }
 
     function shouldLoop(duration) {
@@ -331,20 +331,29 @@
         return true;
     }
 
+    // Only explicit choices count. Media loads and hold-to-speed also fire ratechange.
+    function speedSelected(player, rate) {
+        if (PVI.PLAYER !== player || !Number.isFinite(rate) || rate < MIN_SPEED || rate > MAX_SPEED) return;
+        PVI.showMsg(rate.toLocaleString(browser.i18n.getUILanguage()) + "×");
+        const hz = runtime.cfg.current?.hz;
+        if (!hz?.videoRememberRate || hz.videoRate === rate) return;
+        const previous = hz.videoRate;
+        hz.videoRate = rate;
+        runtime.messaging.send({ cmd: "prefs_patch", patch: { hz: { videoRate: rate } } }).then(result => {
+            if (result?.ok) return;
+            if (hz.videoRate === rate) hz.videoRate = previous;
+            console.warn("[BAIM video] Could not remember playback speed", result?.error);
+        });
+    }
+
     function changeSpeed(delta) {
         if (PVI.state !== 4 || !PVI.isVideo?.() || !PVI.PLAYER) return false;
         const current = Number(PVI.PLAYER.playbackRate?.()) || 1;
-        const next = Math.round((current + delta) * 100) / 100;
+        const next = delta === 0 ? 1 : Math.round((current + delta) * 100) / 100;
         const clamped = Math.max(MIN_SPEED, Math.min(MAX_SPEED, next));
         PVI.PLAYER.playbackRate(clamped);
         PVI.PLAYER.userActive?.(true);
-        return true;
-    }
-
-    function resetSpeed() {
-        if (PVI.state !== 4 || !PVI.isVideo?.() || !PVI.PLAYER) return false;
-        PVI.PLAYER.playbackRate(1);
-        PVI.PLAYER.userActive?.(true);
+        speedSelected(PVI.PLAYER, clamped);
         return true;
     }
 
@@ -390,6 +399,7 @@
         sourceType,
         configuredVolume,
         configuredRate,
+        speedSelected,
         shouldLoop,
         isPipSupported,
         isPipActive,
@@ -454,6 +464,7 @@
                 const cleanSrc = src.split("#")[0];
                 if (request) request.inlinePlayer = PVI.PLAYER;
                 inlineStreams.set(PVI.PLAYER, request);
+                PVI.PLAYER.defaultPlaybackRate(configuredRate());
                 PVI.PLAYER.src(type ? { src: cleanSrc, type } : { src: cleanSrc });
             };
 
@@ -540,7 +551,7 @@
                 PVI.setPlayerSize(400, 300);
                 attachPipListeners(getVideoElement(), player);
                 const qLevels = player.qualityLevels();
-                player.baimMediaControls();
+                player.baimMediaControls(rate => speedSelected(player, rate));
 
                 const setSize = (width, height) => {
                     if (!player.isFullscreen() && width && height) {
@@ -683,7 +694,7 @@
     if (BAIM.actions?.register) {
         BAIM.actions.register("videoSpeedUp", () => changeSpeed(SPEED_STEP));
         BAIM.actions.register("videoSpeedDown", () => changeSpeed(-SPEED_STEP));
-        BAIM.actions.register("videoSpeedReset", () => resetSpeed());
+        BAIM.actions.register("videoSpeedReset", () => changeSpeed(0));
         BAIM.actions.register("videoLoop", () => PVI.toggleVideoLoop());
         BAIM.actions.register("pip", () => PVI.togglePip());
     }
