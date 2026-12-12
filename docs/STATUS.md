@@ -1,7 +1,7 @@
 # BAIM status and resume notes
 
-Checkpoint: 2026-12-12, after V2-W3 was accepted. All 48 tasks of the swarm `sw-20261206-113521-4b07` are accepted
-(T48 is release 0.3.0).
+Checkpoint: 2026-12-12, after release 0.3.0 was accepted (V81). All 48 tasks of the swarm `sw-20261206-113521-4b07`
+are accepted; T48 is release 0.3.0.
 
 The v2 plan is [ROADMAP-v2.md](ROADMAP-v2.md), approved by the user on 2026-12-08 with decisions U1–U11
 ([SPEC.md](SPEC.md) §11, permission review §11.1). The v2 IDs are in SPEC §12, the release procedure is
@@ -15,11 +15,11 @@ The v2 plan is [ROADMAP-v2.md](ROADMAP-v2.md), approved by the user on 2026-12-0
 | Release 0.2.0 | Built as `dist/baim-0.2.0.xpi`; not signed or published (RELEASE.md §4.1–§4.3 are the user's steps) |
 | V2-W2 robustness, performance, tests, accessibility | Done: T34–T40 accepted (V60, V72). S3 and S4 documents are in `docs/spikes/` |
 | V2-W3 features | Done: T41–T47 accepted (N15–N23, N27, N29, MD5–MD8, R2) |
-| Release 0.3.0 | Built as `dist/baim-0.3.0.xpi` by @test (T48, gate results on the board); not signed or published. The user asked to release without the final rev-cx review |
+| Release 0.3.0 | Built as `dist/baim-0.3.0.xpi` (T48, accepted in V81); not signed or published (RELEASE.md §4.1–§4.3 are the user's steps) |
 | V2-W4 release 1.0.0 | Not started |
 
-Open findings: F122 and F129 wait for the rev-cx re-check (Codex was out at release time). F125 and F126 (intermittent
-console errors on 140 ESR under automation) remain deferred.
+Findings: F122 and F127–F129 were closed in V80 (ESR 104/104). F125 and F126 (intermittent console errors on 140 ESR
+under automation) remain deferred to V2-W4.
 
 ## Resuming the swarm
 
@@ -34,8 +34,8 @@ $TSWARM resume --no-broker --discard-pending
 ```
 
 Then move members back to their usual accounts if needed (`$TSWARM migrate <name> --peer <peer> --model <model>
---effort xhigh --no-wake`) and wake the workers with a board post. Next: the rev-cx re-check of F122 and F129, then
-V2-W4. Do not use `--auto-fallback`.
+--effort xhigh --no-wake`) and wake the workers with a board post. Next: V2-W4, including the
+deferred F125 and F126. Do not use `--auto-fallback`.
 
 Operational lessons:
 - The merge queue integrates a batch only while its author is idle; wake an author only after its batch integrates.
