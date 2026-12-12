@@ -99,6 +99,10 @@
     }
 
     function numberRow(id, labelKey, tipKey, attrs) {
+        return fieldRow(id, labelKey, tipKey, { tag: "input", attrs: { type: "number", ...attrs } });
+    }
+
+    function fieldRow(id, labelKey, tipKey, field) {
         const nodes = [];
         if (tipKey) {
             nodes.push({ tag: "div", attrs: { class: "tip", "data-lng": tipKey } });
@@ -108,7 +112,7 @@
             {
                 tag: "span",
                 nodes: [
-                    { tag: "input", attrs: Object.assign({ id, name: id, type: "number" }, attrs) },
+                    { ...field, attrs: { id, name: id, ...field.attrs } },
                 ],
             }
         );
@@ -144,42 +148,29 @@
                 attrs: { id: "md_dependent_group", class: "md_dependent md_inactive" },
                 nodes: [
                     { tag: "h3", attrs: { "data-lng": "MD_SECTION_GENERAL" } },
-                    {
-                        tag: "div",
-                        attrs: { class: "prow tiptop" },
+                    fieldRow("md_saveDir", "MD_SAVEDIR", "MD_SAVEDIR_TIP", {
+                        tag: "input", attrs: { type: "text", value: "" },
+                    }),
+                    fieldRow("md_filename", "MD_FILENAME", "MD_FILENAME_TIP", {
+                        tag: "input", attrs: { type: "text", value: "{name}.{ext}" },
+                    }),
+                    fieldRow("md_conflictAction", "MD_CONFLICT_ACTION", "", {
+                        tag: "select",
                         nodes: [
-                            { tag: "div", attrs: { class: "tip", "data-lng": "MD_SAVEDIR_TIP" } },
-                            { tag: "label", attrs: { for: "md_saveDir", "data-lng": "MD_SAVEDIR" } },
-                            {
-                                tag: "span",
-                                nodes: [
-                                    { tag: "input", attrs: { id: "md_saveDir", name: "md_saveDir", type: "text", value: "" } },
-                                ],
-                            },
+                            { tag: "option", attrs: { value: "uniquify", selected: "", "data-lng": "MD_CONFLICT_UNIQUIFY" } },
+                            { tag: "option", attrs: { value: "overwrite", "data-lng": "MD_CONFLICT_OVERWRITE" } },
+                            { tag: "option", attrs: { value: "prompt", "data-lng": "MD_CONFLICT_PROMPT" } },
                         ],
-                    },
-                    {
-                        tag: "div",
-                        attrs: { class: "prow tiptop" },
+                    }),
+                    checkboxRow("md_crossSessionDedup", "MD_CROSS_SESSION_DEDUP", "MD_CROSS_SESSION_DEDUP_TIP", false),
+                    fieldRow("md_albumMode", "MD_ALBUM_MODE", "MD_ALBUM_MODE_TIP", {
+                        tag: "select",
                         nodes: [
-                            { tag: "div", attrs: { class: "tip", "data-lng": "MD_ALBUM_MODE_TIP" } },
-                            { tag: "label", attrs: { for: "md_albumMode", "data-lng": "MD_ALBUM_MODE" } },
-                            {
-                                tag: "span",
-                                nodes: [
-                                    {
-                                        tag: "select",
-                                        attrs: { id: "md_albumMode", name: "md_albumMode" },
-                                        nodes: [
-                                            { tag: "option", attrs: { value: "visible", selected: "", "data-lng": "MD_ALBUM_VISIBLE" } },
-                                            { tag: "option", attrs: { value: "current", "data-lng": "MD_ALBUM_CURRENT" } },
-                                            { tag: "option", attrs: { value: "all", "data-lng": "MD_ALBUM_ALL" } },
-                                        ],
-                                    },
-                                ],
-                            },
+                            { tag: "option", attrs: { value: "visible", selected: "", "data-lng": "MD_ALBUM_VISIBLE" } },
+                            { tag: "option", attrs: { value: "current", "data-lng": "MD_ALBUM_CURRENT" } },
+                            { tag: "option", attrs: { value: "all", "data-lng": "MD_ALBUM_ALL" } },
                         ],
-                    },
+                    }),
                     { tag: "h3", attrs: { "data-lng": "MD_SECTION_FILTERS" } },
                     numberRow("md_minImageSize", "MD_MIN_IMAGE_SIZE", "MD_MIN_IMAGE_SIZE_TIP", {
                         min: "0", max: "1048576", step: "1", value: "0",
@@ -313,6 +304,9 @@
         };
         setVal("md_enabled", md.enabled);
         setVal("md_saveDir", md.saveDir || "");
+        setVal("md_filename", md.filename ?? "{name}.{ext}");
+        setVal("md_conflictAction", md.conflictAction || "uniquify");
+        setVal("md_crossSessionDedup", md.crossSessionDedup);
         setVal("md_albumMode", md.albumMode || "visible");
         setVal("md_minImageSize", bytesToKb(md.minImageSize));
         setVal("md_minVideoSize", bytesToKb(md.minVideoSize));
@@ -340,6 +334,9 @@
         return {
             enabled: Boolean(getEl("md_enabled")?.checked),
             saveDir: String(getEl("md_saveDir")?.value || ""),
+            filename: getEl("md_filename")?.value ?? "{name}.{ext}",
+            conflictAction: getEl("md_conflictAction")?.value || "uniquify",
+            crossSessionDedup: Boolean(getEl("md_crossSessionDedup")?.checked),
             albumMode: String(getEl("md_albumMode")?.value || "visible"),
             minImageSize: kbToBytes(readNum("md_minImageSize", 0, 1048576, 0)),
             minVideoSize: kbToBytes(readNum("md_minVideoSize", 0, 1048576, 0)),

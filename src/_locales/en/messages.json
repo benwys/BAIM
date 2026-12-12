@@ -974,11 +974,50 @@
   "HZ_ALBUMSTEP_TIP": {
     "message": "Number of items skipped when using the album jump shortcuts."
   },
+  "HZ_ALBUM_FILMSTRIP": {
+    "message": "Show album thumbnails in a filmstrip"
+  },
+  "HZ_SAVE_CONVERT": {
+    "message": "Convert WebP and AVIF images when saving"
+  },
+  "HZ_SAVE_PNG": {
+    "message": "PNG"
+  },
+  "HZ_SAVE_JPEG": {
+    "message": "JPEG"
+  },
+  "HZ_DRAG_TO_SAVE": {
+    "message": "Drag to save media"
+  },
+  "HZ_VIDEO_RATE": {
+    "message": "Video playback speed (×)"
+  },
+  "HZ_VIDEO_REMEMBER_RATE": {
+    "message": "Remember playback speed for the next video"
+  },
+  "HZ_VIDEO_FRAME_STEP": {
+    "message": "Frame step (seconds)"
+  },
+  "HZ_VIDEO_FRAME_STEP_TIP": {
+    "message": "How far to move forward or back with the frame shortcuts. For 25 frames per second, enter 0.04."
+  },
+  "HZ_CAP_MEDIA_BADGE": {
+    "message": "Show dimensions and file type on hover"
+  },
+  "HZ_FZ_PLACEMENT": {
+    "message": "Full zoom position"
+  },
+  "HZ_FZ_CENTER": {
+    "message": "Center of the screen"
+  },
+  "HZ_FZ_CURSOR": {
+    "message": "Near the pointer"
+  },
   "HZ_SAVEFILENAME": {
     "message": "Filename template"
   },
   "HZ_SAVEFILENAME_TIP": {
-    "message": "Template used when saving media. Default: {name}.{ext}\nTokens: {name} {ext} {index} {album} {page_host} {link_host} {file_host} {Y} {M} {D} {h} {m} {s} {title}"
+    "message": "Template used when saving media. Default: {name}.{ext}\nTokens: {name} {ext} {index} {total} {caption} {album} {page_host} {link_host} {file_host} {Y} {M} {D} {h} {m} {s} {title}"
   },
   "SAVE_RULES_HEADING": {
     "message": "Per-site save folders"
@@ -1484,6 +1523,30 @@
   },
   "MD_SAVEDIR_TIP": {
     "message": "Subfolder inside Firefox's Downloads directory for bulk saves (supports tokens such as {host}, {date}, {title}; empty saves to Downloads root)."
+  },
+  "MD_FILENAME": {
+    "message": "File name template"
+  },
+  "MD_FILENAME_TIP": {
+    "message": "Use {index:03}_{name}.{ext} to number files from 001. The same site folder rules apply as for individual saves."
+  },
+  "MD_CONFLICT_ACTION": {
+    "message": "If a file already exists"
+  },
+  "MD_CONFLICT_UNIQUIFY": {
+    "message": "Add a number to the name"
+  },
+  "MD_CONFLICT_OVERWRITE": {
+    "message": "Overwrite the file"
+  },
+  "MD_CONFLICT_PROMPT": {
+    "message": "Ask where to save"
+  },
+  "MD_CROSS_SESSION_DEDUP": {
+    "message": "Skip previous downloads across sessions"
+  },
+  "MD_CROSS_SESSION_DEDUP_TIP": {
+    "message": "Remember successful downloads locally to skip them in future scans, even after Firefox restarts."
   },
   "MD_ALBUM_MODE": {
     "message": "Album handling mode"

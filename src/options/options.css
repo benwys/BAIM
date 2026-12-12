@@ -775,6 +775,9 @@ input[type="number"] {
     box-shadow: none;
     width: 68px;
 }
+#hz_videoFrameStep {
+    width: 21ch;
+}
 input[type="range"] {
     height: 24px;
     vertical-align: middle;

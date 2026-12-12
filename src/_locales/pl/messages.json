@@ -974,11 +974,50 @@
   "HZ_ALBUMSTEP_TIP": {
     "message": "Liczba elementów pomijanych przy użyciu skrótów przeskoku w albumie."
   },
+  "HZ_ALBUM_FILMSTRIP": {
+    "message": "Pokaż pasek miniatur albumu"
+  },
+  "HZ_SAVE_CONVERT": {
+    "message": "Konwertuj obrazy WebP i AVIF przy zapisie"
+  },
+  "HZ_SAVE_PNG": {
+    "message": "PNG"
+  },
+  "HZ_SAVE_JPEG": {
+    "message": "JPEG"
+  },
+  "HZ_DRAG_TO_SAVE": {
+    "message": "Przeciągnij, aby zapisać multimedia"
+  },
+  "HZ_VIDEO_RATE": {
+    "message": "Prędkość odtwarzania wideo (×)"
+  },
+  "HZ_VIDEO_REMEMBER_RATE": {
+    "message": "Zapamiętaj prędkość odtwarzania dla kolejnych filmów"
+  },
+  "HZ_VIDEO_FRAME_STEP": {
+    "message": "Krok przewijania klatek (w sekundach)"
+  },
+  "HZ_VIDEO_FRAME_STEP_TIP": {
+    "message": "O ile przesunąć film po użyciu skrótu do następnej lub poprzedniej klatki. Dla 25 klatek na sekundę wpisz 0,04."
+  },
+  "HZ_CAP_MEDIA_BADGE": {
+    "message": "Pokaż wymiary i typ pliku po najechaniu kursorem"
+  },
+  "HZ_FZ_PLACEMENT": {
+    "message": "Położenie przy pełnym powiększeniu"
+  },
+  "HZ_FZ_CENTER": {
+    "message": "Na środku ekranu"
+  },
+  "HZ_FZ_CURSOR": {
+    "message": "W pobliżu kursora"
+  },
   "HZ_SAVEFILENAME": {
     "message": "Szablon nazwy pliku"
   },
   "HZ_SAVEFILENAME_TIP": {
-    "message": "Szablon używany przy zapisywaniu multimediów. Domyślnie: {name}.{ext}\nTokeny: {name} {ext} {index} {album} {page_host} {link_host} {file_host} {Y} {M} {D} {h} {m} {s} {title}"
+    "message": "Szablon używany przy zapisywaniu multimediów. Domyślnie: {name}.{ext}\nTokeny: {name} {ext} {index} {total} {caption} {album} {page_host} {link_host} {file_host} {Y} {M} {D} {h} {m} {s} {title}"
   },
   "SAVE_RULES_HEADING": {
     "message": "Foldery zapisu dla witryn"
@@ -1484,6 +1523,30 @@
   },
   "MD_SAVEDIR_TIP": {
     "message": "Podfolder w katalogu Pobrane przeglądarki Firefox dla masowego zapisu (obsługuje tokeny, np. {host}, {date}, {title}; puste zapisuje w katalogu głównym Pobrane)."
+  },
+  "MD_FILENAME": {
+    "message": "Szablon nazwy pliku"
+  },
+  "MD_FILENAME_TIP": {
+    "message": "Użyj {index:03}_{name}.{ext}, aby numerować pliki od 001. Reguły wyboru folderu dla witryn są takie same jak przy zapisie pojedynczych plików."
+  },
+  "MD_CONFLICT_ACTION": {
+    "message": "Jeśli plik już istnieje"
+  },
+  "MD_CONFLICT_UNIQUIFY": {
+    "message": "Dodaj numer do nazwy"
+  },
+  "MD_CONFLICT_OVERWRITE": {
+    "message": "Nadpisz plik"
+  },
+  "MD_CONFLICT_PROMPT": {
+    "message": "Zapytaj, gdzie zapisać"
+  },
+  "MD_CROSS_SESSION_DEDUP": {
+    "message": "Pomijaj pliki pobrane w poprzednich sesjach"
+  },
+  "MD_CROSS_SESSION_DEDUP_TIP": {
+    "message": "Zapamiętuj lokalnie udane pobrania, aby pomijać je przy kolejnych skanowaniach, także po ponownym uruchomieniu Firefoksa."
   },
   "MD_ALBUM_MODE": {
     "message": "Tryb obsługi albumów"

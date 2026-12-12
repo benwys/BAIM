@@ -901,6 +901,8 @@ var save = async function () {
     for (i = 0; i < fields.length; ++i) {
         fld = fields[i];
         if (fld.readOnly) continue;
+        // Playback can update the remembered speed while Options is open.
+        if (fld.id === "hz_videoRate" && !isElementDirty(fld)) continue;
         pref = fld.name.split("_");
         if (!prefs[pref[0]]) prefs[pref[0]] = {};
         if (pref[0] === "tls" && pref[1] === "sendToHosts") {
@@ -984,6 +986,7 @@ var save = async function () {
     }
     clearOptionsError();
     await readPrefs();
+    $("hz_videoRate").value = cfg.hz.videoRate;
     BAIM.options.theme.apply(cfg.ui?.theme);
     applyCustomCssOptions();
     renderSaveRules(cfg.saveRules);

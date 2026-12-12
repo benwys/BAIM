@@ -221,6 +221,14 @@
 				</span>
 			</div>
 
+			<div class="prow">
+				<label for="hz_albumFilmstrip" data-lng="HZ_ALBUM_FILMSTRIP"></label>
+				<span>
+					<input id="hz_albumFilmstrip" name="hz_albumFilmstrip" type="checkbox">
+					<label for="hz_albumFilmstrip" class="checkbox" aria-hidden="true"></label>
+				</span>
+			</div>
+
 			<div class="prow tiptop">
 				<div class="tip" data-lng="HZ_ALBUMSTEP_TIP"></div>
 				<label for="hz_albumStep" data-lng="HZ_ALBUMSTEP"></label>
@@ -258,6 +266,25 @@
 				<label for="hz_saveFilename" data-lng="HZ_SAVEFILENAME"></label>
 				<span>
 					<input id="hz_saveFilename" name="hz_saveFilename" type="text" value="{name}.{ext}">
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_saveConvert" data-lng="HZ_SAVE_CONVERT"></label>
+				<span>
+					<select id="hz_saveConvert" name="hz_saveConvert">
+						<option value="off" selected data-lng="DISABLED"></option>
+						<option value="png" data-lng="HZ_SAVE_PNG"></option>
+						<option value="jpeg" data-lng="HZ_SAVE_JPEG"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_dragToSave" data-lng="HZ_DRAG_TO_SAVE"></label>
+				<span>
+					<input id="hz_dragToSave" name="hz_dragToSave" type="checkbox">
+					<label for="hz_dragToSave" class="checkbox" aria-hidden="true"></label>
 				</span>
 			</div>
 
@@ -334,6 +361,29 @@
 				</span>
 			</div>
 
+			<div class="prow">
+				<label for="hz_videoRate" data-lng="HZ_VIDEO_RATE"></label>
+				<span>
+					<input id="hz_videoRate" name="hz_videoRate" type="number" step="any" min="0.25" max="16" value="1">
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_videoRememberRate" data-lng="HZ_VIDEO_REMEMBER_RATE"></label>
+				<span>
+					<input id="hz_videoRememberRate" name="hz_videoRememberRate" type="checkbox">
+					<label for="hz_videoRememberRate" class="checkbox" aria-hidden="true"></label>
+				</span>
+			</div>
+
+			<div class="prow tiptop">
+				<div class="tip" data-lng="HZ_VIDEO_FRAME_STEP_TIP"></div>
+				<label for="hz_videoFrameStep" data-lng="HZ_VIDEO_FRAME_STEP"></label>
+				<span>
+					<input id="hz_videoFrameStep" name="hz_videoFrameStep" type="number" step="any" min="0.001" max="10" value="0.03333333333333333">
+				</span>
+			</div>
+
 			<div class="prow tiptop">
 				<div class="tip" data-lng="HZ_VIDEO_LOOP_TIP"></div>
 				<label for="hz_videoLoop" data-lng="HZ_VIDEO_LOOP"></label>
@@ -406,6 +456,14 @@
 				</span>
 			</div>
 
+			<div class="prow">
+				<label for="hz_capMediaBadge" data-lng="HZ_CAP_MEDIA_BADGE"></label>
+				<span>
+					<input id="hz_capMediaBadge" name="hz_capMediaBadge" type="checkbox">
+					<label for="hz_capMediaBadge" class="checkbox" aria-hidden="true"></label>
+				</span>
+			</div>
+
 			<div class="prow advanced">
 				<label for="hz_capWH" data-lng="HZ_CAP_WH"></label>
 				<span>
@@ -429,8 +487,18 @@
 				<span>
 					<select id="hz_fzOnPress" name="hz_fzOnPress" class="number">
 						<option value="0" data-lng="DISABLED"></option>
-						<option value="1" data-lng="HZ_FZONPRESS_CLICK"></option>
-						<option value="2" selected data-lng="HZ_FZONPRESS_LONG"></option>
+						<option value="1" selected data-lng="HZ_FZONPRESS_CLICK"></option>
+						<option value="2" data-lng="HZ_FZONPRESS_LONG"></option>
+					</select>
+				</span>
+			</div>
+
+			<div class="prow">
+				<label for="hz_fzPlacement" data-lng="HZ_FZ_PLACEMENT"></label>
+				<span>
+					<select id="hz_fzPlacement" name="hz_fzPlacement">
+						<option value="center" selected data-lng="HZ_FZ_CENTER"></option>
+						<option value="cursor" data-lng="HZ_FZ_CURSOR"></option>
 					</select>
 				</span>
 			</div>

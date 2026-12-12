@@ -65,9 +65,22 @@
 		"zoomStep": 25,
 		"zoomInHover": false,
 		"fzExitTo": "close",
+		"fzPlacement": "center",
+		"videoRate": 1,
+		"videoRememberRate": false,
+		"videoFrameStep": 0.03333333333333333,
+		"albumFilmstrip": false,
 		"albumStep": 5,
+		"capMediaBadge": false,
+		"saveConvert": "off",
+		"dragToSave": false,
 		"saveFilename": "{name}.{ext}",
 		"numpadAsNav": false
+	},
+	"md": {
+		"filename": "{name}.{ext}",
+		"conflictAction": "uniquify",
+		"crossSessionDedup": false
 	},
 	"tls": {
 		"advanced": false,
