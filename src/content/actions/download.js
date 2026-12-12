@@ -41,6 +41,90 @@
         return new Blob(chunks, { type: contentType || "" });
     }
 
+    // N21: optional WebP/AVIF -> PNG/JPEG conversion on save (hz.saveConvert).
+    const CONVERT_TARGETS = Object.freeze({
+        png: Object.freeze({ mime: "image/png", ext: "png" }),
+        jpeg: Object.freeze({ mime: "image/jpeg", ext: "jpg" }),
+    });
+    const CONVERTIBLE_RE = /^image\/(?:webp|avif)$/i;
+    const CONVERTIBLE_EXT_RE = /\.(?:webp|avif)$/i;
+    // Memory cap: 40 megapixels is about 160 MB of RGBA pixels while encoding.
+    const MAX_CONVERT_PIXELS = 40_000_000;
+    const HEAD_TIMEOUT_MS = 5000;
+
+    function bytesText(bytes, start, end) {
+        return String.fromCharCode(...bytes.subarray(start, end));
+    }
+
+    function sniffImageType(bytes) {
+        if (bytes.length >= 12 && bytesText(bytes, 0, 4) === "RIFF" && bytesText(bytes, 8, 12) === "WEBP") {
+            return "image/webp";
+        }
+        if (bytes.length >= 12 && bytesText(bytes, 4, 8) === "ftyp" && /^avi[fs]$/.test(bytesText(bytes, 8, 12))) {
+            return "image/avif";
+        }
+        return "";
+    }
+
+    function baseMime(value) {
+        return String(value || "").split(";")[0].trim().toLowerCase();
+    }
+
+    function mayConvert(src, sniffedMime) {
+        if (CONVERTIBLE_RE.test(baseMime(sniffedMime))) return true;
+        if (/^data:/i.test(src)) return CONVERTIBLE_RE.test(baseMime(/^data:([^;,]+)/i.exec(src)?.[1]));
+        return CONVERTIBLE_EXT_RE.test(url.parse(src, win.location.href)?.pathname || "");
+    }
+
+    async function convertForSave(src, target) {
+        const knownPixels = (PVI.CNT?.naturalWidth || 0) * (PVI.CNT?.naturalHeight || 0);
+        if (knownPixels > MAX_CONVERT_PIXELS) throw new Error("The image is too large to convert");
+        const response = await fetch(src, { credentials: "include" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const contentType = baseMime(response.headers.get("Content-Type"));
+        const blob = await readCappedBlob(response, contentType);
+        const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+        const type = sniffImageType(head) || contentType;
+        // Not WebP or AVIF after all: the caller saves the original.
+        if (!CONVERTIBLE_RE.test(type)) return null;
+        const bitmap = await createImageBitmap(blob);
+        try {
+            if (bitmap.width * bitmap.height > MAX_CONVERT_PIXELS) throw new Error("The image is too large to convert");
+            const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+            const ctx = canvas.getContext("2d");
+            if (target.mime === "image/jpeg") {
+                // JPEG has no alpha channel: flatten transparent pixels onto white.
+                ctx.fillStyle = "#fff";
+                ctx.fillRect(0, 0, bitmap.width, bitmap.height);
+            }
+            ctx.drawImage(bitmap, 0, 0);
+            return await canvas.convertToBlob({ type: target.mime, quality: 0.92 });
+        } finally {
+            bitmap.close();
+        }
+    }
+
+    // P8: private and container tabs cannot use the background HEAD probe, so
+    // the content script reads the MIME type of an extensionless URL itself.
+    async function probeMime(src) {
+        if (!/^https?:/i.test(src) || url.extension(src)) return null;
+        const controller = new AbortController();
+        const timer = runtime.lifecycle.timeout(() => controller.abort(), HEAD_TIMEOUT_MS);
+        try {
+            const response = await fetch(src, { method: "HEAD", credentials: "include", signal: controller.signal });
+            if (!response.ok) return null;
+            return {
+                mime: response.headers.get("Content-Type") || "",
+                disposition: response.headers.get("Content-Disposition") || "",
+            };
+        } catch (error) {
+            console.warn("[BAIM download] MIME probe failed; the background decides the extension", error);
+            return null;
+        } finally {
+            runtime.lifecycle.cancelTimer(timer);
+        }
+    }
+
     async function download(message) {
         try {
             if (message?.alterDownload) {
@@ -80,7 +164,7 @@
             const link = target?.href || target?.IMGS_c_resolved?.URL || "";
             const type = PVI.isVideo() ? (PVI.isAudio ? "audio" : "video") : PVI.CNT?.audio ? "audio" : "img";
             PVI.showMsg(runtime.i18n._("DOWNLOAD_START"));
-            const result = await runtime.messaging.send({
+            const request = {
                 cmd: commands.DOWNLOAD,
                 url: src,
                 referer: win.location.href,
@@ -90,12 +174,31 @@
                     ext: { img: "jpg", video: "mp4", audio: "mp3" }[type],
                     index: isAlbum ? String(album[0]) : "",
                     album: isAlbum ? (album.title || doc.title || "") : "",
+                    total: isAlbum ? String(album.length - 1) : "",
+                    caption: target?.IMGS_caption || "",
                     title: doc.title || "",
                     page_host: win.location.hostname,
                     link_host: url.parse(link, win.location.href)?.hostname || "",
                     file_host: url.host(src),
                 },
-            });
+            };
+            const probed = await probeMime(src);
+            if (probed) Object.assign(request, probed);
+
+            const convertTo = CONVERT_TARGETS[runtime.cfg.current.hz.saveConvert];
+            if (type === "img" && convertTo && mayConvert(src, request.mime)) {
+                try {
+                    const converted = await convertForSave(src, convertTo);
+                    if (converted) {
+                        Object.assign(request, { blob: converted, mime: convertTo.mime, priorityExt: convertTo.ext });
+                        request.filenameCtx.ext = convertTo.ext;
+                    }
+                } catch (error) {
+                    console.warn("[BAIM download] Conversion failed; saving the original file", error);
+                    PVI.showMsg(runtime.i18n._("SAVE_CONVERT_SKIPPED"));
+                }
+            }
+            const result = await runtime.messaging.send(request);
             if (!result.ok) throw new Error(result.message || result.error);
         } catch (error) {
             console.warn("[BAIM download] Download failed", error);

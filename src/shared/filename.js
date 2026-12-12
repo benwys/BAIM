@@ -70,7 +70,10 @@
         "name", "ext", "index", "album",
         "page_host", "link_host", "file_host",
         "Y", "M", "D", "h", "m", "s", "title",
+        "caption", "total",
     ]);
+    // N21: a caption can be a whole paragraph; keep {caption} to a readable stem.
+    const CAPTION_TOKEN_CHARS = 120;
 
     function codePointBytes(cp) {
         if (cp <= 0x7f) return 1;
@@ -176,6 +179,10 @@
             ext: rawExt,
             index: c.index !== undefined && c.index !== null ? String(c.index) : "",
             album: c.album !== undefined && c.album !== null ? String(c.album) : "",
+            caption: c.caption !== undefined && c.caption !== null
+                ? Array.from(String(c.caption).replace(/\s+/g, " ").trim()).slice(0, CAPTION_TOKEN_CHARS).join("").trim()
+                : "",
+            total: c.total !== undefined && c.total !== null ? String(c.total) : "",
             page_host: c.page_host !== undefined && c.page_host !== null
                 ? String(c.page_host)
                 : (c.pageHost !== undefined && c.pageHost !== null ? String(c.pageHost) : ""),
