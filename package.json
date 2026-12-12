@@ -1,6 +1,6 @@
 {
   "name": "baim",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Born Again Imagus - Firefox add-on",
   "type": "module",
