@@ -135,6 +135,10 @@ describe('W3-D: Mass Download pure modules (SPEC §7.3 MD1, MD3)', () => {
     assert.equal(keys.classifyUrlQuality('https://cdn.test/thumb/12345_s.jpg'), 'low');
     assert.equal(keys.classifyUrlQuality('https://cdn.test/samples/sample_12345.jpg'), 'low');
 
+    // MD7: page rewrites preserve the gallery identity, including its numeric ID.
+    const first = 'https://site.test/gallery/123/page/1';
+    assert.equal(keys.sameGallery(first, 'https://site.test/gallery/123/?page=2'), true);
+    assert.equal(keys.sameGallery(first, 'https://site.test/gallery/124/page/2'), false);
     // sameGallery distinguishes same-origin gallery URLs from unrelated origins.
     assert.equal(typeof keys.sameGallery('https://site.test/g/1/a.jpg', 'https://site.test/g/1/b.jpg'), 'boolean');
     assert.equal(keys.sameGallery('https://site-a.test/g/1', 'https://site-b.test/g/2'), false);
@@ -335,4 +339,36 @@ describe('W3-D: Mass Download pure modules (SPEC §7.3 MD1, MD3)', () => {
     assert.doesNotThrow(() => engine.onTabRemoved(99999));
     assert.doesNotThrow(() => engine.onDownloadChange({ id: 99999, state: { current: 'complete' } }));
   });
+});
+
+test('MD5: filenames use the first matching page rule, template folders and Firefox conflict mode', async () => {
+  const { createEngine } = await import('../../src/mass-download/engine.mjs');
+  const previous = globalThis.browser;
+  const calls = [];
+  globalThis.browser = { downloads: { download: async options => calls.push(options) } };
+  try {
+    for (const conflictAction of ['uniquify', 'overwrite', 'prompt']) {
+      const engine = createEngine();
+      try {
+        const result = await engine.handleMessage({
+          cmd: 'md:enqueueItems', items: [{ url: 'https://cdn.test/photo.png' }],
+        }, { tab: { id: 5, url: 'https://sub.gallery.test/' } }, {
+          saveRules: [{ host: 'cdn.test', dir: 'wrong' }, { host: 'gallery.test', dir: 'photos' },
+            { host: 'gallery.test', dir: 'later' }],
+          md: { enabled: true, filename: 'set/{index:03}_{name}.{ext}', conflictAction },
+        });
+        assert.equal(result.enqueued, 1);
+        assert.equal(calls.length, 1);
+        const call = calls.pop();
+        assert.equal(call.filename, 'photos/set/001_photo.png');
+        if (conflictAction === 'prompt') assert.equal(call.saveAs, true);
+        else assert.equal(call.conflictAction, conflictAction);
+      } finally {
+        engine.onDisabled();
+      }
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.browser;
+    else globalThis.browser = previous;
+  }
 });

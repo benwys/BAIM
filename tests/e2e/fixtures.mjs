@@ -122,6 +122,7 @@ export async function serveFixtures() {
   const openStreams = new Set();
   let albumRefresh;
   let b3SlowGate;
+  const mdHops = { active: 0, peak: 0 };
   let mdFailGet = false;
   let mdFailUrl = '';
   let b7ChunkedGets = 0;
@@ -152,6 +153,7 @@ export async function serveFixtures() {
       method: request.method,
       url: url.href,
       pathname: url.pathname,
+      mode: request.headers['sec-fetch-mode'],
       referer: request.headers.referer ?? '',
       cookie: request.headers.cookie ?? '',
     });
@@ -290,6 +292,31 @@ export async function serveFixtures() {
       }).end(large.body);
       return;
     }
+    if (url.pathname === '/md-lazy') {
+      response.writeHead(200, { 'Content-Type': 'text/html' }).end('album');
+      return;
+    }
+    if (url.pathname.startsWith('/md-hop/')) {
+      mdHops.peak = Math.max(mdHops.peak, ++mdHops.active);
+      response.once('close', () => mdHops.active--);
+      setTimeout(() => response.writeHead(200, { 'Content-Type': 'text/html' })
+        .end(url.pathname.split('/').pop()), 80);
+      return;
+    }
+    if (url.pathname.startsWith('/md8-')) {
+      const png = files.get('/large.png').body;
+      const headers = { 'Cache-Control': 'no-store', 'Content-Type': 'image/png' };
+      if (request.method === 'HEAD') {
+        response.writeHead(200, { ...headers, 'Content-Length': png.length }).end();
+      } else if (request.headers['sec-fetch-mode'] !== 'cors') {
+        const html = url.pathname === '/md8-html.png';
+        response.writeHead(html ? 200 : 403, { ...headers, 'Content-Type': 'text/html' }).end('<html>Blocked</html>');
+      } else {
+        const bytes = url.pathname === '/md8-limit.png' ? Buffer.alloc(10 * 1024 * 1024 + 1) : png;
+        response.writeHead(200, { ...headers, 'Content-Length': bytes.length }).end(bytes);
+      }
+      return;
+    }
     if (url.pathname === '/q6-alter-overcap.png') {
       const large = files.get('/large.png');
       if (request.method === 'HEAD') {
@@ -417,6 +444,7 @@ export async function serveFixtures() {
     origin,
     port,
     requests,
+    mdHops,
     clearRequests() {
       requests.length = 0;
     },

@@ -179,6 +179,16 @@ return [
   ['${origin}/album-two.png?same=2', 'Same gallery item 2'],
 ];`,
     },
+    _BAIM_E2E_MD_LAZY: {
+      link: `^${host}/md-lazy$`,
+      res: `:
+return Array.from({ length: 20 }, (_, i) => ['${origin}/md-hop/' + i, 'Slide ' + i]);`,
+    },
+    _BAIM_E2E_MD_HOP: {
+      link: `^${host}/md-hop/([0-9]+)$`,
+      res: `:
+return '${origin}/large.png?slide=' + $._.trim();`,
+    },
     _BAIM_E2E_MD1_PROBE: {
       link: `^${host}/md1-probe$`,
       to: `:

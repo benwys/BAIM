@@ -306,12 +306,12 @@ export async function registerMdSuite(t, ctx) {
     }
   });
 
-  await t.test('MD2, F43 & F44: gallery grid ignores untrusted clicks, updates native checkboxes on trusted clicks, and downloads in md.saveDir order', baimFeatureOptions, async () => {
+  await t.test('MD2, MD5, F43 & F44: gallery grid ignores untrusted clicks, updates native checkboxes on trusted clicks, and downloads in md.saveDir order', baimFeatureOptions, async () => {
     assert.equal(existsSync(join(directory, 'mass-download', 'content-gallery.js')), true,
       'MD2: src/mass-download/content-gallery.js must exist.');
     const prev = await getPrefs(browser, optionsUrl, ['md']);
     await patchPrefs(browser, optionsUrl, {
-      md: { ...prev.md, enabled: true, saveDir: 'md-gal', showProgressTab: false, delayMs: 0 },
+      md: { ...prev.md, enabled: true, saveDir: 'md-gal', filename: 'selected/{index:03}_{name}.{ext}', showProgressTab: false, delayMs: 0 },
     });
     try {
       await openFixture(page, `${fixtures.origin}/mass-download.html`);
@@ -379,6 +379,8 @@ export async function registerMdSuite(t, ctx) {
       assert.equal(done.length, 2, `MD2: Selecting 2 of 3 items should create 2 downloads, got ${JSON.stringify(done)}`);
       assert(done.every(d => d.filename.replaceAll('\\', '/').includes('/md-gal/')),
         `MD2: Downloads should save into md.saveDir (md-gal/), got ${JSON.stringify(done)}`);
+      assert.deepEqual(done.map(d => d.filename.replaceAll('\\', '/').split('/md-gal/').pop()),
+        ['selected/001_album-one.png', 'selected/002_large.png']);
       assert.deepEqual(
         done.map(d => d.url),
         [`${fixtures.origin}/album-one.png?n7=1`, `${fixtures.origin}/large.png?n7=3`],
@@ -679,4 +681,127 @@ export async function registerMdSuite(t, ctx) {
       await opt.close().catch(() => {});
     }
   });
+
+  await t.test('MD6: pause retains the queue, resume finishes it, history skips repeats until forgotten',
+    baimFeatureOptions, () => withScan(ctx, { concurrency: 1, delayMs: 1000, crossSessionDedup: true },
+      async ({ progress, start, until, status }) => {
+        await openFixture(page, `${fixtures.origin}/mass-download.html`);
+        const added = await start();
+        await until(s => s.stats.completed === 1 && s.stats.queued === 2);
+        await progress.click('#md-pause-resume');
+        await until(s => s.phase === 'paused');
+        await delay(1200);
+        assert.equal((await added()).length, 1);
+        assert.equal((await status()).stats.queued, 2);
+        await progress.click('#md-pause-resume');
+        await until(s => s.stats.completed === 3);
+        assert.equal((await added()).filter(d => d.state === 'complete').length, 3);
+        const repeat = await start();
+        const skipped = await until(s => s.stats.skipped === 3);
+        assert(skipped.rows.every(row => row.reason === 'previous_download'));
+        assert.deepEqual(await repeat(), []);
+        await progress.click('#md-forget-history');
+        const again = await start();
+        await until(s => s.stats.completed === 3);
+        assert.equal((await again()).filter(d => d.state === 'complete').length, 3);
+      }));
+
+  await t.test('MD7: visible skips foreign albums, all resolves 20 lazy slides with bounded concurrency and a CSS picker',
+    baimFeatureOptions, () => withScan(ctx, {}, async ({ progress, start, until, configure }) => {
+      await page.evaluate(() => {
+        document.querySelector('main').innerHTML = `<a href="/md-lazy">Foreign album</a>
+          <div style="width:600px;height:600px;background-image:url('/large.png?css=1')"></div>`;
+      });
+      const visible = await start();
+      await until(s => s.stats.completed === 1 && !s.active);
+      assert.deepEqual((await visible()).map(d => d.url), [`${fixtures.origin}/large.png?css=1`]);
+      assert(!fixtures.requests.some(r => r.pathname.startsWith('/md-')));
+      await configure({ albumMode: 'all' });
+      const added = await start(true);
+      const review = await until(s => s.stats.queued === 21);
+      assert.deepEqual(review.rows.map(r => r.url).sort(), [
+        ...Array.from({ length: 20 }, (_, i) => `${fixtures.origin}/large.png?slide=${i}`),
+        `${fixtures.origin}/large.png?css=1`,
+      ].sort());
+      assert.equal(new Set(fixtures.requests.filter(r => r.pathname.startsWith('/md-hop/')).map(r => r.pathname)).size, 20);
+      assert(fixtures.mdHops.peak > 0 && fixtures.mdHops.peak <= 4, `peak ${fixtures.mdHops.peak}`);
+      assert.deepEqual(await added(), []);
+      await progress.waitForSelector('tr[data-row-id] input.md-pick');
+      const selected = await progress.evaluate(() => {
+        const boxes = Array.from(document.querySelectorAll('tr[data-row-id] input.md-pick'));
+        for (const box of boxes.slice(1)) box.click();
+        return boxes[0].closest('tr').dataset.rowId;
+      });
+      await progress.click('#md-save-selected');
+      await until(s => !s.active && s.stats.completed === 1);
+      assert.deepEqual((await added()).map(d => d.url), [review.rows.find(r => r.id === selected).url]);
+    }));
+
+  await t.test('MD8: page fetch recovers blocked and HTML downloads and reports a localized 10 MiB limit',
+    baimFeatureOptions, () => withScan(ctx, {}, async ({ progress, start, until }) => {
+      await page.evaluate(() => {
+        document.querySelector('main').innerHTML = ['blocked', 'html', 'limit'].map(id =>
+          `<a href="/md8-${id}.png"><img src="/thumb.png" alt="${id}"></a>`).join('');
+      });
+      const added = await start();
+      const result = await until(s => !s.active && s.stats.total === 3);
+      assert.equal(result.stats.completed, 2, JSON.stringify([result, fixtures.requests]));
+      assert.equal(result.rows.find(r => r.url.endsWith('/md8-limit.png')).error, 'md_blob_too_large');
+      await progress.waitForSelector('tr[data-status="failed"]');
+      const details = await progress.$eval('tr[data-status="failed"] .col-details', el => el.innerText);
+      assert.match(details, /10 MiB/);
+      assert.doesNotMatch(details, /md_blob_too_large/i);
+      for (const row of result.rows) {
+        const gets = fixtures.requests.filter(r => r.url === row.url && r.method === 'GET');
+        assert.deepEqual(gets.map(r => r.mode), ['no-cors', 'cors']);
+      }
+      const files = (await added()).filter(d => d.state === 'complete');
+      assert.deepEqual(files.map(d => d.filename.split('/').pop()).sort(), ['md8-blocked.png', 'md8-html.png']);
+      assert(files.every(d => d.url.startsWith('blob:')));
+    }));
+}
+
+async function withScan(ctx, prefs, run) {
+  const { browser, optionsUrl, extensionOrigin, page, fixtures } = ctx;
+  const previous = await getPrefs(browser, optionsUrl, ['md']);
+  const progress = await browser.newPage();
+  const configure = patch => patchPrefs(browser, optionsUrl, {
+    md: { ...previous.md, enabled: true, albumMode: 'visible', showProgressTab: false,
+      minImageSize: 500, delayMs: 0, ...prefs, ...patch },
+  });
+  const message = (cmd, extra) => progress.evaluate(payload =>
+    window.browser.runtime.sendMessage(payload), { cmd, ...extra });
+  const status = () => message('md:getStatus');
+  const downloads = () => progress.evaluate(async () =>
+    (await window.browser.downloads.search({})).map(({ id, url, filename, state }) => ({ id, url, filename, state })));
+  const start = async (picker = false) => {
+    const tabId = await progress.evaluate(async url =>
+      (await window.browser.tabs.query({})).find(tab => tab.url === url)?.id, page.url());
+    assert(tabId);
+    const before = new Set((await downloads()).map(d => d.id));
+    const result = await message('md:start', { tabId, picker });
+    assert.equal(result.ok, true, JSON.stringify(result));
+    await progress.evaluate(async () => window.browser.tabs.update((await window.browser.tabs.getCurrent()).id, { active: true }));
+    return async () => (await downloads()).filter(d => !before.has(d.id));
+  };
+  const until = async predicate => {
+    const result = await tryWaitFor(async () => {
+      const current = await status();
+      return predicate(current) ? current : null;
+    }, { limitMs: 10000, intervalMs: 60 });
+    if (!result.matched) assert.fail(JSON.stringify([await status(), fixtures.requests.slice(-6)]));
+    return result.value;
+  };
+  try {
+    await configure({});
+    await navigateOptions(progress, browser, `${extensionOrigin}/options/mass-download-progress.html`);
+    await progress.waitForSelector('#md-count-total');
+    await openFixture(page, `${fixtures.origin}/md4-retry.html`);
+    fixtures.clearRequests();
+    await run({ progress, start, until, configure, status });
+  } finally {
+    await message('md:stop');
+    await progress.close();
+    await patchPrefs(browser, optionsUrl, { md: previous.md });
+  }
 }
