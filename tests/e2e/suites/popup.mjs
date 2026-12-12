@@ -414,52 +414,71 @@ export async function registerPopupSuite(t, ctx) {
     await waitForPopup(page, 'Popup should hide after P3 check', s => !s.visible);
   });
 
-  await t.test('N21: Ctrl+S preserves WebP bytes when conversion is off', baimFeatureOptions, async () => {
-    const prev = await getPrefs(browser, optionsUrl, ['hz']);
-    await patchPrefs(browser, optionsUrl, { hz: {
-      ...prev.hz, saveConvert: 'off', saveFilename: 'original.{ext}',
-    } });
-    try {
-      await openFixture(page, fixtures.origin + '/w2-features.html');
-      await page.hover('#webp-link img');
-      const url = fixtures.origin + '/x.webp';
-      await waitForPopup(page, 'N21: enlarge the WebP', s => showsImage(s, url, largeImage));
-      await page.keyboard.down('Control');
-      try {
-        await page.keyboard.press('s');
-      } finally {
-        await page.keyboard.up('Control');
-      }
-      const saved = await waitForDownload(browser, optionsUrl, 'N21: download the original WebP',
-        d => d.state === 'complete' && d.url === url && d.filename.endsWith('original.webp'));
-      assert.deepEqual(await readFile(saved.filename), await readFile(new URL('../fixtures/x.webp', import.meta.url)));
-    } finally {
-      await patchPrefs(browser, optionsUrl, { hz: prev.hz });
-    }
-  });
-
-  await t.test('N21: Ctrl+S on a data URL returns and leaves keyboard input responsive', baimFeatureOptions, async () => {
-    // #987 concerns a hang during input.performActions. F136 tracks file creation separately.
-    await openFixture(page, fixtures.origin + '/w2-features.html');
-    const url = await page.$eval('#standalone-img', img => {
-      const canvas = document.createElement('canvas');
-      canvas.width = img.naturalWidth;
-      canvas.height = img.naturalHeight;
-      canvas.getContext('2d').drawImage(img, 0, 0);
-      img.src = canvas.toDataURL();
-      return img.src;
-    });
-    await page.hover('#standalone-img');
-    await waitForPopup(page, 'N21: enlarge a data PNG', s => showsImage(s, url, largeImage));
+  async function saveImage(selector, url) {
+    await page.hover(selector);
+    await waitForPopup(page, 'N21: enlarge ' + selector, s => showsImage(s, url, largeImage));
     await page.keyboard.down('Control');
     try {
       await page.keyboard.press('s');
     } finally {
       await page.keyboard.up('Control');
     }
-    await waitForPopup(page, 'N21: the save shortcut should produce feedback', s => s.visible && s.toast);
-    await page.keyboard.press('Escape');
-    await waitForPopup(page, 'N21: Escape still closes the popup after saving', s => !s.visible);
+  }
+
+  for (const convert of ['off', 'png']) {
+    const name = convert === 'off' ? 'original.webp' : 'converted.png';
+    await t.test('N21: Ctrl+S saves the WebP fixture as ' + name, baimFeatureOptions, async () => {
+      const prev = await getPrefs(browser, optionsUrl, ['hz']);
+      await patchPrefs(browser, optionsUrl, { hz: {
+        ...prev.hz, saveConvert: convert, saveFilename: name.split('.')[0] + '.{ext}',
+      } });
+      try {
+        await openFixture(page, fixtures.origin + '/w2-features.html');
+        const url = fixtures.origin + '/x.webp';
+        await saveImage('#webp-link img', url);
+        const saved = await waitForDownload(browser, optionsUrl, 'N21: download ' + name,
+          d => d.state === 'complete' && d.filename.endsWith(name));
+        const bytes = await readFile(saved.filename);
+        if (convert === 'off') {
+          assert.equal(saved.url, url);
+          assert.deepEqual(bytes, await readFile(new URL('../fixtures/x.webp', import.meta.url)));
+        } else {
+          assert.equal(bytes.subarray(0, 8).toString('hex'), '89504e470d0a1a0a');
+          assert.equal(bytes.toString('ascii', 12, 16), 'IHDR');
+          assert.equal(bytes.readUInt32BE(16), largeImage.width);
+          assert.equal(bytes.readUInt32BE(20), largeImage.height);
+        }
+      } finally {
+        await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+      }
+    });
+  }
+
+  await t.test('N21: Ctrl+S saves a data PNG intact and leaves keyboard input responsive', baimFeatureOptions, async () => {
+    const prev = await getPrefs(browser, optionsUrl, ['hz']);
+    await patchPrefs(browser, optionsUrl, { hz: {
+      ...prev.hz, saveConvert: 'off', saveFilename: 'data-image.{ext}',
+    } });
+    try {
+      await openFixture(page, fixtures.origin + '/w2-features.html');
+      const url = await page.$eval('#standalone-img', img => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        canvas.getContext('2d').drawImage(img, 0, 0);
+        img.src = canvas.toDataURL();
+        return img.src;
+      });
+      await saveImage('#standalone-img', url);
+      await waitForPopup(page, 'N21: the save shortcut should produce feedback', s => s.visible && s.toast);
+      await page.keyboard.press('Escape');
+      await waitForPopup(page, 'N21: Escape still closes the popup after saving', s => !s.visible);
+      const saved = await waitForDownload(browser, optionsUrl, 'N21: download the data PNG',
+        d => d.state === 'complete' && d.filename.endsWith('data-image.png'));
+      assert.deepEqual(await readFile(saved.filename), Buffer.from(url.split(',')[1], 'base64'));
+    } finally {
+      await patchPrefs(browser, optionsUrl, { hz: prev.hz });
+    }
   });
 
   await t.test('K6, D12, N5 & P8: Ctrl+S downloads with saveRules folder, Referer, MIME ext, and standalone image', baimFeatureOptions, async () => {
