@@ -78,12 +78,16 @@
             muted: setting("muted", "volume"),
             playbackRate: setting("rate"),
             loop: setting("loop"),
-            controls: setting("controls", "controls", "value"),
+            controls(value) {
+                if (value === undefined) return frame.controls;
+                if (frame.send("controls", { value, pinned: frame.pinned })) frame.controls = value;
+            },
             userActive(active) {
-                if (active && frame.controls) frame.send("controls", { value: true });
+                if (active && frame.controls) player.controls(true);
             },
             options({ inactivityTimeout }) {
-                if (inactivityTimeout === 0) player.userActive(true);
+                // Hold-to-speed pins the bar until keyup restores the configured delay.
+                frame.pinned = inactivityTimeout === 0;
             },
             dispose: () => closeFrame(frame),
         };
@@ -94,7 +98,6 @@
         runtime.lifecycle.cancelTimer(request.metadataTimer);
         request.loaded = true;
         frame.player._isAudio = frame.height === 0;
-        if (frame.player._isAudio) frame.player.controls(true);
         const loop = video.shouldLoop(frame.duration);
         frame.player.loop(loop);
         video.syncToolbarButtonState("videoLoop", loop);
@@ -151,13 +154,12 @@
         }
         if (!active) return;
 
-        for (const key of ["currentTime", "duration", "paused", "rate", "volume", "muted", "width", "height"]) {
+        for (const key of ["currentTime", "duration", "paused", "rate", "volume", "muted", "width", "height", "controls"]) {
             if (Object.hasOwn(message, key)) frame[key] = message[key];
         }
         switch (message.ev) {
             case "ready":
                 runtime.lifecycle.cancelTimer(frame.readyTimer);
-                frame.player.controls(frame.controls);
                 if (runtime.cfg.current.hz.autoplay) frame.player.play();
                 break;
             case "loadedmetadata":

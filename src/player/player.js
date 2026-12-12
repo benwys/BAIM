@@ -21,6 +21,9 @@
     let updateTimer;
     let startTime;
     let playAttempt = 0;
+    let hideControlsDelay;
+    let audio = false;
+    let pinned = false;
 
     function dispose() {
         if (closed) return;
@@ -45,6 +48,7 @@
             currentTime: player.currentTime(),
             duration: player.duration(),
             paused: player.paused(),
+            controls: player.controls(),
             rate: player.playbackRate(),
             pip: player.isInPictureInPicture(),
         };
@@ -68,11 +72,28 @@
         send("timeupdate", playbackState());
     }
 
+    function setControls(value) {
+        const timeout = audio || pinned ? 0 : hideControlsDelay;
+        player.controls(value);
+        // Video.js restores this cached timeout on mouseleave from the control bar.
+        player.cache_.inactivityTimeout = timeout;
+        player.options({ inactivityTimeout: player.controlBar.el().matches(":hover") ? 0 : timeout });
+        if (value) {
+            player.userActive(true);
+            player.reportUserActivity();
+        }
+    }
+
     function initialize(settings) {
         startTime = settings.startTime;
+        hideControlsDelay = Number.isFinite(settings.hideControlsDelay) ? settings.hideControlsDelay : 2000;
         videojs.log.history.disable();
         player = videojs(document.getElementById("video"), {
-            controls: true,
+            controls: hideControlsDelay >= 0,
+            inactivityTimeout: hideControlsDelay,
+            controlBar: {
+                volumePanel: { inline: settings.mediaVolOrient !== "vertical" },
+            },
             experimentalSvgIcons: true,
             liveui: true,
             playbackRates: [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 2],
@@ -91,7 +112,10 @@
             },
         });
 
+        player.baimMediaControls();
         player.one("loadedmetadata", () => {
+            audio = player.videoHeight() === 0;
+            if (audio) setControls(true);
             if (startTime > 0) player.currentTime(startTime);
             send("loadedmetadata", {
                 ...playbackState(),
@@ -99,7 +123,11 @@
                 height: player.videoHeight(),
             });
         });
-        player.on("playing", () => send("playing", playbackState()));
+        player.on("playing", () => {
+            setControls(audio || pinned || hideControlsDelay >= 0);
+            send("playing", playbackState());
+        });
+        player.on("pause", () => setControls(true));
         player.on("ended", () => send("ended", playbackState()));
         player.on("volumechange", () => send("volumechange", { volume: player.volume(), muted: player.muted() }));
         player.on(["timeupdate", "pause", "ratechange", "durationchange",
@@ -197,10 +225,10 @@
         loop: ({ loop }) => {
             if (typeof loop === "boolean") player.loop(loop);
         },
-        controls: ({ value }) => {
+        controls: ({ value, pinned: keepVisible }) => {
             if (typeof value !== "boolean") return;
-            player.controls(value);
-            if (value) player.userActive(true);
+            pinned = keepVisible === true;
+            setControls(value);
         },
         pip: () => player.isInPictureInPicture() ? player.exitPictureInPicture() : player.requestPictureInPicture(),
     };

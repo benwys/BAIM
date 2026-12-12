@@ -11,3 +11,14 @@ body {
     width: 100%;
     height: 100%;
 }
+
+/* The quality selector sits at the end of the bar, against the frame edge. */
+.vjs-max-quality-selector-button .vjs-menu {
+    left: auto;
+    right: 0;
+    width: 14em;
+}
+
+.vjs-max-quality-selector-button .vjs-menu .vjs-menu-content {
+    max-height: calc(100vh - 3em);
+}

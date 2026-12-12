@@ -4,7 +4,7 @@ const events = new Set([
     "ready", "loadedmetadata", "playing", "timeupdate", "volumechange", "ended", "error", "key", "wheel", "capture",
 ]);
 
-export function openPlayer(message, sender) {
+export function openPlayer(message, sender, hz) {
     const tabId = sender?.tab?.id;
     const frameId = sender?.frameId ?? 0;
     if (!Number.isInteger(tabId)) return { error: "no_tab" };
@@ -27,6 +27,11 @@ export function openPlayer(message, sender) {
         },
         timer: setTimeout(() => dispose(token, session), 3000),
     };
+    // Only the background supplies display preferences. Never forward a caller's options.
+    if (hz) {
+        session.settings.hideControlsDelay = hz.hideControlsDelay;
+        session.settings.mediaVolOrient = hz.mediaVolOrient;
+    }
     pending.set(token, session);
     return { token };
 }

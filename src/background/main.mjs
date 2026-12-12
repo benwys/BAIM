@@ -391,7 +391,7 @@ const REQUEST = new Map([
     [msg.RULE_CODE, ruleCode],
     [msg.RESOLVE, resolveWithSieve],
     [msg.TRANSFORM_ASYNC, msg => transformAsync(msg.code)],
-    [msg.PLAYER_OPEN, openPlayer],
+    [msg.PLAYER_OPEN, (msg, sender) => openPlayer(msg, sender, prefs.hz)],
     [msg.GET_ASSET, msg => getAsset(msg.name)],
     [msg.DOWNLOAD, (msg, sender) => download(msg, sender, prefs)],
     [msg.HISTORY_ADD, historyAdd],
