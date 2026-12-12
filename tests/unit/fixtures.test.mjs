@@ -11,6 +11,13 @@ test('the loopback server serves local fixtures and rejects proxy traffic to oth
   const local = await fetch(fixtures.origin);
   assert.equal(local.status, 200);
   assert.match(await local.text(), /BAIM media fixtures/);
+  const webp = await fetch(fixtures.origin + '/x.webp');
+  assert.equal(webp.status, 200);
+  assert.equal(webp.headers.get('content-type'), 'image/webp');
+  const bytes = Buffer.from(await webp.arrayBuffer());
+  assert.equal(bytes.toString('ascii', 0, 4), 'RIFF');
+  assert.equal(bytes.toString('ascii', 8, 12), 'WEBP');
+
   const video = await fetch(`${fixtures.origin}/clip.webm`, { headers: { Range: 'bytes=0-3' } });
   assert.equal(video.status, 206);
   assert.match(video.headers.get('content-range'), /^bytes 0-3\/\d+$/);

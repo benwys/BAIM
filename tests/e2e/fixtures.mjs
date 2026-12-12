@@ -27,6 +27,7 @@ const routes = {
   '/s1-worker-none.html': ['s1-csp-hls.html', 'text/html; charset=utf-8'],
   '/s1-default-none.html': ['s1-csp-hls.html', 'text/html; charset=utf-8'],
   '/thumb.png': ['thumb.png', 'image/png'],
+  '/x.webp': ['x.webp', 'image/webp'],
   '/large.png': ['large.png', 'image/png'],
   '/noext-image': ['large.png', 'image/png'],
   '/album-one.png': ['album-one.png', 'image/png'],

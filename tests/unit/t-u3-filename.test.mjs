@@ -130,6 +130,16 @@ describe('T-U3: shared/filename (SPEC §3, D12, P8, N5)', () => {
     assert.doesNotMatch(safe, /[\\:*?"<>|]/);
   });
 
+  test('N21: caption and album total expand safely within a filename', t => {
+    const filename = requireShared(t, 'filename', 'N21');
+    const template = '{index}-of-{total}_{caption}.{ext}';
+    const ctx = { index: 2, total: 14, caption: ' A  cat\n on\ta mat ', ext: 'png' };
+    assert.equal(filename.expand(template, ctx), '2-of-14_A cat on a mat.png');
+    assert.equal(filename.expand(template, { ...ctx, caption: 'x'.repeat(121) }),
+      '2-of-14_' + 'x'.repeat(120) + '.png');
+    assert.doesNotMatch(filename.expand(template, { ...ctx, caption: '../dir\\bad:name' }), /[/:\\]/);
+  });
+
   test('P9: dated sieve export template matches BAIM_sieve_YYYY-MM-DD.json', t => {
     const filename = requireShared(t, 'filename', 'M1-B');
     if (!filename) return;

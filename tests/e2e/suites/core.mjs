@@ -1524,6 +1524,32 @@ export function registerCoreIsolatedTests({ directory }) {
       await waitForPopup(targetPage, `${label}: popup should hide after B1 modes`, s => !s.visible);
     }
 
+    async function checkMimeProbe(target, jar) {
+      await target.hover('#outside');
+      await waitForPopup(target, 'N21: hide the preceding download popup', s => !s.visible);
+      await target.hover('#noext-img');
+      const url = fixtures.origin + '/noext-image';
+      await waitForPopup(target, 'N21: open the extensionless PNG', s => showsImage(s, url, largeImage));
+      const prior = new Set((await getDownloadList()).map(d => d.id));
+      fixtures.clearRequests();
+      await target.keyboard.down('Control');
+      try {
+        await target.keyboard.press('s');
+      } finally {
+        await target.keyboard.up('Control');
+      }
+      const saved = await waitFor(async () => (await getDownloadList()).find(d =>
+        !prior.has(d.id) && d.url === url && d.state === 'complete'),
+      { description: 'N21: save the extensionless PNG in ' + jar });
+      assert.match(saved.filename, /\.png$/i);
+      const requests = fixtures.requests.filter(r => r.url === url);
+      assert(requests.some(r => r.method === 'HEAD'), 'N21: missing MIME probe in ' + jar);
+      assert(requests.every(r => r.cookie === (jar === 'container' ? 'baim_jar=container' : '')),
+        'N21: wrong cookie jar for ' + jar + ': ' + JSON.stringify(requests));
+      await target.hover('#outside');
+      await waitForPopup(target, 'N21: hide the extensionless PNG', s => !s.visible);
+    }
+
     // 1. Seed a distinct cookie in the default container.
     const defaultPage = (await browser.pages()).find(p => p !== opt) ?? await browser.newPage();
     defaultPage.setDefaultTimeout(timeout);
@@ -1586,6 +1612,8 @@ export function registerCoreIsolatedTests({ directory }) {
     assert(cDlReqs.some(r => r.cookie.includes('baim_jar=container')),
       `Q4 container: download should carry container cookie, saw ${JSON.stringify(cDlReqs)}`);
 
+    await checkMimeProbe(containerPage, 'container');
+
     // B1 open modes from container tab.
     await assertB1OpenModes(containerPage, containerTab.cookieStoreId, false, 'container');
     await containerPage.close();
@@ -1647,6 +1675,8 @@ export function registerCoreIsolatedTests({ directory }) {
       `Q4 private: download must NEVER send default or container cookies, saw ${JSON.stringify(pDlReqs)}`);
     await privPage.hover('#outside');
     await waitForPopup(privPage, 'Q4 private: popup should hide after download', s => !s.visible);
+
+    await checkMimeProbe(privPage, 'private');
 
     // Q4 private history_add: returns { error: 'incognito' } and writes 0 history entries even with history permission granted.
     const histProbeUrl = `${fixtures.origin}/large.png?q4-private-history=1`;
