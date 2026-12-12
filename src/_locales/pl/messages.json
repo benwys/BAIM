@@ -1784,6 +1784,18 @@
   "MD_PROG_STAT_CANCELED": {
     "message": "Anulowane"
   },
+  "MD_PROG_PAUSE": {
+    "message": "Wstrzymaj"
+  },
+  "MD_PROG_RESUME": {
+    "message": "Wznów"
+  },
+  "MD_PROG_PHASE_PAUSED": {
+    "message": "Wstrzymano"
+  },
+  "MD_PROG_PREVIOUS_DOWNLOAD": {
+    "message": "Pobrano wcześniej"
+  },
   "MD_PROG_CANCEL_ALL": {
     "message": "Anuluj wszystkie"
   },

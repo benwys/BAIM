@@ -1784,6 +1784,18 @@
   "MD_PROG_STAT_CANCELED": {
     "message": "Canceled"
   },
+  "MD_PROG_PAUSE": {
+    "message": "Pause"
+  },
+  "MD_PROG_RESUME": {
+    "message": "Resume"
+  },
+  "MD_PROG_PHASE_PAUSED": {
+    "message": "Paused"
+  },
+  "MD_PROG_PREVIOUS_DOWNLOAD": {
+    "message": "Downloaded previously"
+  },
   "MD_PROG_CANCEL_ALL": {
     "message": "Cancel all"
   },
