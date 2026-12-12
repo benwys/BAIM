@@ -1,3 +1,4 @@
+import "../shared/filename.js";
 import "./keys.js";
 import "./filters.js";
 
@@ -63,18 +64,23 @@ function normalizeDirTemplate(template) {
     );
 }
 
-function fallbackSanitizeSegment(raw) {
-    if (typeof raw !== "string") return "";
-    let clean = raw
-        .replace(/[\\/:*?"<>|]+/g, "_")
-        .replace(/[\u0000-\u001f\u007f]+/g, "")
-        .replace(/[. ]+$/g, "")
-        .trim();
-    if (!clean || clean === "." || clean === "..") return "";
-    if (/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(clean)) {
-        clean = `_${clean}`;
+// Match single-download saveRules in order against the page, even for CDN files.
+function directoryForPage(rules, pageHost, fallback) {
+    if (!pageHost || !Array.isArray(rules)) return fallback;
+    for (const rule of rules) {
+        if (typeof rule?.host !== "string" || typeof rule.dir !== "string") continue;
+        const pattern = rule.host.trim().toLowerCase();
+        if (pattern === "*") return rule.dir;
+        const host = parseUrlSafe(pattern.includes("://")
+            ? pattern : `https://${pattern.replace(/^\*\./, "")}`)?.hostname;
+        if (host && (pageHost === host || pageHost.endsWith(`.${host}`))) return rule.dir;
     }
-    return clean.slice(0, 200);
+    return fallback;
+}
+
+function padIndexes(template, index) {
+    // Limit width before allocating padding for an imported template.
+    return template.replace(/\{index:0(\d{1,2})\}/g, (_, width) => index.padStart(Number(width), "0"));
 }
 
 function filenameFromUrlPath(pathname) {
@@ -102,7 +108,7 @@ export function createEngine(deps = {}) {
     const getDownloadsApi = () => deps.downloads ?? globalThis.browser?.downloads;
     const getTabsApi = () => deps.tabs ?? globalThis.browser?.tabs;
     const getRuntimeApi = () => deps.runtime ?? globalThis.browser?.runtime;
-    const getFilenameLib = () => deps.filenameLib ?? globalThis.BAIM?.lib?.filename ?? null;
+    const filenameLib = deps.filenameLib ?? globalThis.BAIM.lib.filename;
     const nowFn = typeof deps.now === "function" ? deps.now : () => Date.now();
     const sleepFn = typeof deps.sleep === "function"
         ? deps.sleep
@@ -152,6 +158,7 @@ export function createEngine(deps = {}) {
     let pumping = false;
     let pumpRequested = false;
     let currentMdPrefs = null;
+    let saveRules = [];
     let progressTabId = null;
 
     let session = {
@@ -241,23 +248,21 @@ export function createEngine(deps = {}) {
     }
 
     function buildTargetFilename(task, candidateUrl, mdPrefs) {
-        const filenameLib = getFilenameLib();
         const parsedUrl = parseUrlSafe(candidateUrl);
         const parsedPage = parseUrlSafe(task.pageUrl || task.referer || "");
-        const sanitize = filenameLib?.sanitizeSegment || fallbackSanitizeSegment;
+        const sanitize = filenameLib.sanitizeSegment;
 
         const rawBaseName = task.filename ||
             (isHttpUrl(candidateUrl) ? filenameFromUrlPath(parsedUrl?.pathname) : "") ||
             `media_${task.index}`;
         const sanitizedBase = sanitize(rawBaseName) || `media_${task.index}`;
-        const urlExt = filters.extFromUrl(candidateUrl);
-        const mimeExt = filters.extFromMime(task.mime || "");
-        const ext = filters.normalizeExt(task.ext || urlExt || mimeExt || "");
-
-        let stem = sanitizedBase;
-        if (ext && stem.toLowerCase().endsWith(`.${ext}`)) {
-            stem = stem.slice(0, -(ext.length + 1)) || `media_${task.index}`;
-        }
+        // Preserve an existing media suffix (including aliases like .jpeg) even
+        // when the response filename differs from the URL or MIME type.
+        const dot = sanitizedBase.lastIndexOf(".");
+        const inferred = filters.normalizeExt(task.ext) || filters.extFromUrl(candidateUrl) || filters.extFromMime(task.mime);
+        const hasSuffix = dot > 0 && filenameLib.withExtension(sanitizedBase, inferred || "__probe__") === sanitizedBase;
+        const ext = hasSuffix ? sanitizedBase.slice(dot + 1) : inferred;
+        const stem = hasSuffix ? sanitizedBase.slice(0, dot) : sanitizedBase;
 
         const expandCtx = {
             name: stem,
@@ -271,23 +276,11 @@ export function createEngine(deps = {}) {
             date: new Date(nowFn()),
         };
 
-        const dirTemplate = normalizeDirTemplate(mdPrefs?.saveDir || "");
-        let directory = "";
-        if (dirTemplate) {
-            if (filenameLib?.expand) {
-                directory = filenameLib.expand(dirTemplate, expandCtx);
-            } else {
-                directory = dirTemplate
-                    .split("/")
-                    .map((seg) => sanitize(seg))
-                    .filter(Boolean)
-                    .join("/");
-            }
-        }
-
-        const finalName = filenameLib?.withExtension
-            ? filenameLib.withExtension(sanitizedBase, ext)
-            : (ext && !sanitizedBase.toLowerCase().endsWith(`.${ext}`) ? `${sanitizedBase}.${ext}` : sanitizedBase);
+        const dirTemplate = normalizeDirTemplate(directoryForPage(saveRules, expandCtx.page_host, mdPrefs?.saveDir));
+        const nameTemplate = mdPrefs?.filename || "{name}.{ext}";
+        const directory = filenameLib.expand(padIndexes(dirTemplate, expandCtx.index), expandCtx);
+        const expanded = filenameLib.expand(padIndexes(nameTemplate, expandCtx.index), expandCtx);
+        const finalName = sanitize(filenameLib.withExtension(expanded || sanitizedBase, ext));
 
         return [directory, finalName].filter(Boolean).join("/");
     }
@@ -430,7 +423,9 @@ export function createEngine(deps = {}) {
 
         const options = {
             url: downloadUrl,
-            conflictAction: "uniquify",
+            conflictAction: currentMdPrefs?.conflictAction === "overwrite" ? "overwrite" : "uniquify",
+            // Firefox ESR rejects conflictAction "prompt". Use its native file picker.
+            ...(currentMdPrefs?.conflictAction === "prompt" ? { saveAs: true } : {}),
             incognito: Boolean(task.incognito),
         };
         if (targetFilename) options.filename = targetFilename;
@@ -445,7 +440,9 @@ export function createEngine(deps = {}) {
         } catch (err) {
             if (objectUrl) revokeObjectURL(objectUrl);
             activeCount = Math.max(0, activeCount - 1);
-            if (task.status !== "canceled") {
+            if (options.saveAs && /download cancel(?:l)?ed by the user/i.test(err?.message)) {
+                transitionStatus(task, "canceled", { reason: "user_canceled" });
+            } else if (task.status !== "canceled") {
                 handleTaskFailure(task, err?.message || "download_failed", { allowTransientRetry: false });
             }
             pumpQueue();
@@ -488,6 +485,12 @@ export function createEngine(deps = {}) {
         }
     }
 
+    function downloadLimit() {
+        // Avoid opening multiple native file pickers at once.
+        if (currentMdPrefs?.conflictAction === "prompt") return 1;
+        return breather.concurrencyLimit(clampConcurrency(currentMdPrefs?.concurrency));
+    }
+
     async function pumpQueue() {
         if (pumping) {
             pumpRequested = true;
@@ -498,9 +501,7 @@ export function createEngine(deps = {}) {
             do {
                 pumpRequested = false;
                 while (session.active && queue.length > 0) {
-                    const maxConc = clampConcurrency(currentMdPrefs?.concurrency);
-                    const effectiveConc = breather.concurrencyLimit(maxConc);
-                    if (activeCount >= effectiveConc) break;
+                    if (activeCount >= downloadLimit()) break;
 
                     const configuredDelay = Math.max(0, Number(currentMdPrefs?.delayMs) || 0);
                     const breatherPause = breather.consumePause();
@@ -513,7 +514,7 @@ export function createEngine(deps = {}) {
                         }
                     }
 
-                    if (activeCount >= breather.concurrencyLimit(clampConcurrency(currentMdPrefs?.concurrency))) {
+                    if (activeCount >= downloadLimit()) {
                         break;
                     }
 
@@ -1003,6 +1004,7 @@ export function createEngine(deps = {}) {
             return { error: "md_disabled" };
         }
         const mdPrefs = prefs.md;
+        saveRules = prefs.saveRules;
         currentMdPrefs = mdPrefs;
         const cmd = message?.cmd;
 
