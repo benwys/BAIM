@@ -17,17 +17,20 @@ import {
 } from './helpers.mjs';
 import { registerCoreIsolatedTests, registerCoreSuite } from './suites/core.mjs';
 import { registerFreshSuite } from './suites/fresh.mjs';
+import { registerHeaderTests } from './suites/headers.mjs';
+import { registerInteractionSuite } from './suites/interactions.mjs';
 import { registerMdSuite } from './suites/md.mjs';
 import { registerPopupSuite } from './suites/popup.mjs';
 import { registerSieveSuite } from './suites/sieve.mjs';
 import { registerVideoIsolatedTests, registerVideoSuite } from './suites/video.mjs';
 
-const VALID_SUITES = ['core', 'popup', 'sieve', 'video', 'md', 'fresh'];
+const VALID_SUITES = ['core', 'popup', 'sieve', 'video', 'interactions', 'md', 'fresh'];
 const MAIN_SUITE_REGISTRARS = {
   core: registerCoreSuite,
   popup: registerPopupSuite,
   sieve: registerSieveSuite,
   video: registerVideoSuite,
+  interactions: registerInteractionSuite,
   md: registerMdSuite,
 };
 
@@ -78,7 +81,7 @@ const directory = resolve(explicitExt ?? fileURLToPath(
   new URL('../../src', import.meta.url),
 ));
 const hasOnboardingPage = existsSync(join(directory, 'options/onboarding.html'));
-const mainSuites = ['core', 'popup', 'sieve', 'video', 'md'].filter(s => selectedSuites.has(s));
+const mainSuites = ['core', 'popup', 'sieve', 'video', 'interactions', 'md'].filter(s => selectedSuites.has(s));
 
 if (mainSuites.length > 0) {
   test(`Firefox add-on at ${directory}`, { timeout: 300_000 }, async t => {
@@ -224,3 +227,5 @@ if (selectedSuites.has('video') && !explicitExt && existsSync(join(directory, 'p
 if (selectedSuites.has('core') && !explicitExt && existsSync(join(directory, 'player/player.html'))) {
   registerCoreIsolatedTests({ directory });
 }
+
+if (selectedSuites.has('sieve') && !explicitExt) registerHeaderTests(directory);

@@ -726,6 +726,7 @@ export async function launchFirefox(profile, extension, fixtures, {
   seedStorage = true,
   allowPrivateBrowsing = false,
   extraPermissions = [],
+  autoGrantOptional = false,
 } = {}) {
   const { seededStorage } = await seedProfile(profile, extension, fixtures, seedStorage, {
     allowPrivateBrowsing,
@@ -737,6 +738,7 @@ export async function launchFirefox(profile, extension, fixtures, {
   const puppeteer = await loadPuppeteer();
   const prefs = buildFirefoxPrefs(extension, fixtures, downloadsDir, seededStorage);
 
+  if (autoGrantOptional) prefs['extensions.webextOptionalPermissionPrompts'] = false;
   const major = detectFirefoxMajorVersion(executablePath);
   if ((major !== null && major < 145) || process.env.BAIM_MARIONETTE === '1') {
     return launchFirefoxWithMarionette(puppeteer, executablePath, profile, prefs);
@@ -979,4 +981,15 @@ export async function getScriptErrors(browser, origin) {
     })),
   [origin], 'Firefox could not read the browser console for smoke checks.');
   return JSON.parse(raw);
+}
+
+// Firefox BiDi lacks Puppeteer's CDP media emulation. Restore the exact previous user pref.
+export async function setContentColorScheme(browser, value) {
+  return evalChrome(browser, override => {
+    const key = 'layout.css.prefers-color-scheme.content-override';
+    const old = Services.prefs.prefHasUserValue(key) ? Services.prefs.getIntPref(key) : null;
+    if (override === null) Services.prefs.clearUserPref(key);
+    else Services.prefs.setIntPref(key, override);
+    return old;
+  }, [value]);
 }

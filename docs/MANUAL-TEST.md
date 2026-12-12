@@ -19,6 +19,9 @@ Run before milestone releases (especially W4-D) on both **Firefox 161+** and **F
 - [ ] **Container tab cookie isolation (§6.4, N5):** Open a site logged in inside a Firefox Multi-Account Container (e.g. "Personal") while logged out in the default container. Confirm hover `resolve` fetches and `Ctrl+S` downloads (`cookieStoreId`) succeed using that container's cookies without leaking into the default jar.
 - [ ] **No unexpected network traffic on fresh install:** Watch Browser Toolbox Network Monitor during install and normal browsing with `tls.sieveConsent = false`. Confirm BAIM makes **zero** background requests to GitHub, jsDelivr, or any remote sieve host.
 
+- [ ] **N29 native permission prompt.** On a clean profile open Options and enable sieve headers. Deny the Firefox prompt and verify that the switch stays off with an explanation. Enable it again and grant both permissions. Check that the switch stays on after reopening Options without pressing Save. Turn it off and verify both permissions are removed.
+- [ ] **N29 Reddit post.** With other header modifiers disabled, enable sieve headers and hover a Reddit post handled by the bundled rule. In Browser Toolbox verify that the marked rule request gets Origin `https://www.reddit.com` and Referer `https://www.reddit.com/`. Confirm the preview opens. Disable the switch, reload and verify that BAIM no longer adds those headers.
+
 ## 3. Real-World Sites
 
 Test hover preview, full zoom (`Z`/`Enter`), rotate (`E`/`R`), album navigation (`ArrowRight`/`ArrowLeft`, gallery `A`), and save (`Ctrl+S`) on each site:

@@ -33,6 +33,10 @@ const routes = {
   '/album-one.png': ['album-one.png', 'image/png'],
   '/album-two.png': ['album-two.png', 'image/png'],
   '/clip.webm': ['clip.webm', 'video/webm'],
+  '/silent.mp3': ['silent.mp3', 'audio/mpeg'],
+  '/hls/master.m3u8': ['hls/master.m3u8', 'application/vnd.apple.mpegurl'],
+  '/hls/high.m3u8': ['hls/high.m3u8', 'application/vnd.apple.mpegurl'],
+  '/hls/high0.ts': ['hls/high0.ts', 'video/mp2t'],
   '/hls/clip.m3u8': ['hls/clip.m3u8', 'application/vnd.apple.mpegurl'],
   '/hls/clip0.ts': ['hls/clip0.ts', 'video/mp2t'],
   '/favicon.ico': ['thumb.png', 'image/png'],
@@ -135,6 +139,13 @@ export async function serveFixtures() {
     const url = URL.parse(request.url, origin);
     if (!url || (url.origin !== origin && !virtualOrigins.has(url.origin))) {
       response.writeHead(403).end('BAIM fixtures allow loopback only.');
+      return;
+    }
+    if (url.pathname === '/n29') {
+      let body = '';
+      for await (const chunk of request) body += chunk;
+      requests.push({ pathname: url.pathname, method: request.method, headers: request.headers, body });
+      response.writeHead(200, { 'Cache-Control': 'no-store' }).end('ok');
       return;
     }
     requests.push({
