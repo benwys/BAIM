@@ -18,6 +18,8 @@
         ? ext.i18n.getMessage.bind(ext.i18n)
         : null;
 
+    const documentKey = root.crypto.getRandomValues(new Uint32Array(4)).join("-");
+    const pageFetches = new Map();
     const PROBE_CONCURRENCY = 4;
     const DEFAULT_PROBE_TIMEOUT_MS = 8000;
     const DEFAULT_RESOLVE_TIMEOUT_MS = 8000;
@@ -475,6 +477,50 @@
         }
     }
 
+    // Fetch in the original tab using its container and cookies. Count decoded
+    // bytes too, since Content-Length may be missing or describe compressed data.
+    async function fetchDownloadBlob(message) {
+        if (message.documentKey !== documentKey || !/^https?:\/\//i.test(message.url) ||
+            getBridge()?.getPrefs?.()?.md?.enabled === false) return { error: "page_unavailable" };
+        const controller = new AbortController();
+        pageFetches.set(message.requestId, controller);
+        const timeout = createLinkedAbort(controller.signal, 30000);
+        const limit = 10 * 1024 * 1024;
+        try {
+            const response = await root.fetch(message.url, { credentials: "include", signal: timeout.signal });
+            const mime = parseContentType(response.headers);
+            const oversized = parseContentLength(response.headers) > limit;
+            if (!response.ok || oversized || !response.body || getFilters().isHtmlContent(response.url, mime)) {
+                await response.body?.cancel();
+                return { error: oversized ? "md_blob_too_large" : response.ok ? "html_content" : `http_${response.status}` };
+            }
+            const reader = response.body.getReader();
+            const chunks = [];
+            let size = 0;
+            try {
+                for (;;) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    size += value.byteLength;
+                    if (size > limit) {
+                        await reader.cancel();
+                        return { error: "md_blob_too_large" };
+                    }
+                    chunks.push(value);
+                }
+            } finally {
+                reader.releaseLock();
+            }
+            if (!size) return { error: "empty_download" };
+            return { blob: new Blob(chunks, { type: mime }) };
+        } catch (error) {
+            return { error: error.message || "page_fetch_failed" };
+        } finally {
+            pageFetches.delete(message.requestId);
+            timeout.cleanup();
+        }
+    }
+
     async function probeCandidateUrl(url, { signal, timeoutMs = DEFAULT_PROBE_TIMEOUT_MS, minSize = 0, breaker = null } = {}) {
         const keysApi = getKeys();
         const filtersApi = getFilters();
@@ -539,7 +585,7 @@
                     breaker?.recordSuccess(url);
                     return { ok: true, url, finalUrl: headFinalUrl, status: headResp.status, mime: headMime, size: headSize, filename: headFilename, method: "HEAD" };
                 }
-            } else if (headResp.status !== 405 && headResp.status !== 501 && headResp.status !== 400) {
+            } else if (headResp.status !== 403 && headResp.status !== 405 && headResp.status !== 501 && headResp.status !== 400) {
                 if (headResp.status >= 500 || headResp.status === 429) {
                     breaker?.recordFailure(url);
                 }
@@ -736,10 +782,58 @@
             .map((entry) => entry.url);
     }
 
+    // The bridge needs a connected element. Keep synthetic links out of
+    // the page's layout and remove them even on timeout or a stopped scan.
+    async function resolveAlbumItem(item, signal) {
+        const bridge = getBridge();
+        const keys = getKeys();
+        if (!bridge?.resolveElement || item.candidates.some(url => keys.isDirectMediaUrl(url))) return item;
+        const urls = [];
+        for (const url of item.candidates) {
+            if (signal?.aborted) break;
+            const anchor = root.document.createElement("a");
+            anchor.hidden = true;
+            anchor.href = url;
+            const host = root.document.createElement("span");
+            host.hidden = true;
+            host.attachShadow({ mode: "closed" }).appendChild(anchor);
+            root.document.documentElement.appendChild(host);
+            try {
+                const result = await bridge.resolveElement(anchor, { timeoutMs: DEFAULT_RESOLVE_TIMEOUT_MS });
+                for (const resolved of dedupeCandidates(result?.urls || [], url)) {
+                    if (resolved !== url) urls.push(resolved);
+                }
+            } finally {
+                host.remove();
+            }
+        }
+        if (!urls.length) return item;
+        const candidates = dedupeCandidates(urls, root.location.href);
+        return { ...item, url: candidates[0], candidates };
+    }
+
+    function backgroundUrls(el, pageUrl) {
+        const value = root.getComputedStyle?.(el)?.backgroundImage;
+        if (!value || value === "none") return [];
+        const urls = [];
+        for (const match of value.matchAll(/url\(\s*(?:"([^"]*)"|'([^']*)'|([^)]*))\s*\)/gi)) {
+            const url = match[1] || match[2] || match[3]?.trim();
+            if (url && !url.startsWith("#")) urls.push(url);
+        }
+        return dedupeCandidates(urls, pageUrl);
+    }
+
     async function resolveSingleElement(el, bridge, baseUrl, mdPrefs, signal) {
         const keysApi = getKeys();
         const tag = (el.tagName || "").toLowerCase();
         const direct = extractDirectUrls(el, baseUrl);
+        // Resolving a thumbnail can also follow its enclosing link. Skip both
+        // paths for disallowed galleries, retaining the visible thumbnail itself.
+        const link = el.closest?.("a[href]");
+        if (link && !keysApi.isDirectMediaUrl(link.href) &&
+            !albumModeAllows(mdPrefs.albumMode, link.href, baseUrl)) {
+            return { urls: tag === "a" ? [] : direct, albumEntries: [] };
+        }
         let bridgeUrls = [];
         let albumEntries = [];
 
@@ -749,7 +843,7 @@
                 if (signal?.aborted) return { urls: [], albumEntries: [] };
                 if (res && typeof res === "object") {
                     if (res.album) {
-                        const sourceUrl = tag === "a" ? (el.href || baseUrl) : baseUrl;
+                        const sourceUrl = link?.href || baseUrl;
                         if (albumModeAllows(mdPrefs.albumMode || "visible", sourceUrl, baseUrl)) {
                             albumEntries = extractAlbumEntries(res.album, baseUrl);
                         }
@@ -1005,31 +1099,41 @@
             bridge?.setHoverSuppressed?.(true);
             updateBanner(_("MD_SCAN_START", null, "Scanning page for media..."), { running: true });
 
-            const rawNodes = doc && typeof doc.querySelectorAll === "function"
-                ? doc.querySelectorAll("a[href], img, video, audio")
-                : [];
             const elements = [];
-            for (let i = 0; i < rawNodes.length; i++) elements.push(rawNodes[i]);
-
             const covered = new WeakSet();
-            const rawEntries = [];
-
-            for (let i = 0; i < elements.length; i++) {
-                if (scanState.signal.aborted) break;
-                const el = elements[i];
+            for (const el of doc.querySelectorAll("*")) {
                 if (covered.has(el) || !isElementVisible(el)) continue;
-                scanStats.scanned += 1;
+                if (el.matches("a[href]") && keysApi.isDirectMediaUrl(el.href)) markDescendantsCovered(el, covered);
+                const backgrounds = backgroundUrls(el, pageUrl);
+                const media = el.matches("a[href], img, video, audio");
+                if (media || backgrounds.length) elements.push({ el, backgrounds, media });
+            }
 
-                const tag = (el.tagName || "").toLowerCase();
+            // A global pool also bounds requests when different links resolve
+            // to a shared CDN. Consume results in DOM order for stable indices.
+            const signal = scanState.signal;
+            const resultsByElement = await runPool(elements, PROBE_CONCURRENCY, signal, ({ el, media }) =>
+                media ? resolveSingleElement(el, bridge, pageUrl, resolvedPrefs, signal) : null);
+            const rawEntries = [];
+            for (let i = 0; i < elements.length; i++) {
+                if (signal.aborted) break;
+                const { el, backgrounds } = elements[i];
+                if (covered.has(el)) continue;
+                scanStats.scanned += 1;
+                const tag = el.tagName.toLowerCase();
                 const meta = extractElementMetadata(el, pageUrl);
-                const { urls, albumEntries } = await resolveSingleElement(el, bridge, pageUrl, resolvedPrefs, scanState.signal);
-                if (scanState.signal.aborted) break;
+                for (const url of backgrounds) {
+                    rawEntries.push({ candidates: [url], meta, title: meta.title || doc.title, sourceEl: el, isLink: false });
+                }
+                if (!resultsByElement[i]) continue;
+                const { urls, albumEntries } = resultsByElement[i];
 
                 if (albumEntries.length > 0) {
                     markDescendantsCovered(el, covered);
                     const albumName = meta.title || doc?.title || "";
                     for (const entry of albumEntries) {
                         rawEntries.push({
+                            albumItem: true,
                             candidates: entry.candidates,
                             meta: { ...meta, title: entry.title || meta.title },
                             album: albumName,
@@ -1095,6 +1199,10 @@
                 updateBanner(_("MD_SCAN_STOPPED", null, "Mass Download stopped."), { running: false, autoHide: true });
                 return { ok: false, status: "stopped", scanStats };
             }
+
+            await runPool(rawEntries.filter(entry => entry.albumItem), PROBE_CONCURRENCY, signal, async entry => {
+                entry.candidates = (await resolveAlbumItem(entry, signal)).candidates;
+            });
 
             // Merge intersecting candidate groups while preserving document order and metadata.
             const mergedUrlsList = filtersApi.mergeIntersectingGroups(
@@ -1191,6 +1299,8 @@
                 const batch = acceptedItems.slice(offset, offset + ENQUEUE_BATCH_SIZE);
                 const res = await sendRuntimeMessage({
                     cmd: "md:enqueueItems",
+                    documentKey,
+                    sessionId,
                     items: batch,
                     pageUrl,
                     referer: pageUrl,
@@ -1303,6 +1413,12 @@
                 return Promise.resolve({ ok: true, stopped });
             }
 
+            if (message.cmd === "md:abortFetch" && message.documentKey === documentKey) {
+                pageFetches.get(message.requestId)?.abort();
+                return Promise.resolve({ ok: true });
+            }
+            if (message.cmd === "md:fetchBlob") return fetchDownloadBlob(message);
+
             if (message.cmd === "md:probeUrl") {
                 if (typeof message.url !== "string" || !message.url) {
                     return Promise.resolve({ ok: false, error: "invalid_url" });
@@ -1339,11 +1455,13 @@
     }
 
     md.scan = Object.freeze({
+        documentKey,
         parseSrcset,
         isElementVisible,
         extractDirectUrls,
         extractAlbumEntries,
         albumModeAllows,
+        resolveAlbumItem,
         probeCandidateUrl,
         runPageScan,
         stopActiveScan,

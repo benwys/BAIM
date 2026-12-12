@@ -24,6 +24,7 @@
 		idle: { key: "MD_PROG_PHASE_IDLE", fallback: "Idle" },
 		scanning: { key: "MD_PROG_PHASE_SCANNING", fallback: "Scanning page..." },
 		downloading: { key: "MD_PROG_PHASE_DOWNLOADING", fallback: "Downloading..." },
+		picking: { key: "MD_PROG_PICKING", fallback: "Choose files" },
 		paused: { key: "MD_PROG_PHASE_PAUSED", fallback: "Paused" },
 		done: { key: "MD_PROG_PHASE_DONE", fallback: "Complete" },
 		disabled: { key: "DISABLED", fallback: "Disabled" },
@@ -32,6 +33,13 @@
 	const PAUSE = { key: "MD_PROG_PAUSE", fallback: "Pause" };
 	const RESUME = { key: "MD_PROG_RESUME", fallback: "Resume" };
 	const PREVIOUS = { key: "MD_PROG_PREVIOUS_DOWNLOAD", fallback: "Downloaded previously" };
+	const labels = {
+		picker: ["MD_PROG_PICKER", "Review files before downloading from scans this session"],
+		forget: ["MD_PROG_FORGET", "Forget download history"],
+		forgot: ["MD_PROG_FORGOT", "Download history cleared"],
+		forgetError: ["MD_PROG_FORGET_ERROR", "Could not clear download history"],
+		tooLarge: ["MD_BLOB_TOO_LARGE", "Page retry exceeds the 10 MiB limit"],
+	};
 	const rowRecords = new Map();
 	let activeFilter = "all";
 	let mdDisabled = false;
@@ -124,6 +132,9 @@
 
 	function setDisabledState(disabled) {
 		mdDisabled = Boolean(disabled);
+		els.forget.disabled = mdDisabled;
+		els.picker.disabled = mdDisabled;
+		if (mdDisabled) els.saveSelected.hidden = true;
 		if (els.disabledBanner) {
 			els.disabledBanner.hidden = !mdDisabled;
 		}
@@ -167,7 +178,8 @@
 
 	function detailTextForRow(row) {
 		const parts = [];
-		if (row.error) parts.push(String(row.error));
+		if (row.error === "md_blob_too_large") parts.push(_(...labels.tooLarge));
+		else if (row.error) parts.push(String(row.error));
 		else if (row.reason === "previous_download") parts.push(_(PREVIOUS.key, PREVIOUS.fallback));
 		else if (row.reason) parts.push(String(row.reason));
 		if (typeof row.attempts === "number" && row.attempts > 1) {
@@ -205,7 +217,24 @@
 		els.phase.textContent = _(meta.key, meta.fallback);
 	}
 
+	function updateSelection() {
+		const picking = lastState.phase === "picking";
+		els.saveSelected.hidden = !picking;
+		let count = 0;
+		for (const rec of rowRecords.values()) {
+			rec.pick.hidden = !picking || rec.status !== "queued";
+			if (!rec.pick.hidden && rec.pick.checked) count++;
+		}
+		if (picking) {
+			els.saveSelected.disabled = count === 0;
+			els.saveSelected.textContent = getI18nMessage("MD_GAL_SAVE_SELECTED", [String(count)]);
+		}
+	}
+
 	function updateStats(stats, meta = {}) {
+		const wasPicking = lastState.phase === "picking";
+		if (typeof meta.picker === "boolean") lastState.picker = meta.picker;
+		if (meta.active === false) lastState.picker = false;
 		if (stats && typeof stats === "object") {
 			lastState.stats = {
 				total: Number(stats.total) || 0,
@@ -233,6 +262,7 @@
 		if (mdDisabled) return;
 
 		updatePhase(lastState.phase);
+		if (wasPicking || lastState.phase === "picking") updateSelection();
 		const hasActive = lastState.active || st.inProgress > 0 || st.queued > 0;
 		const hasRetryable = st.failed > 0 || st.canceled > 0;
 		const hasFinishedRows = Array.from(rowRecords.values()).some(
@@ -242,10 +272,10 @@
 		if (els.pauseResume) {
 			const action = lastState.phase === "paused" ? RESUME : PAUSE;
 			els.pauseResume.textContent = _(action.key, action.fallback);
-			els.pauseResume.disabled = !lastState.active;
+			els.pauseResume.disabled = !lastState.active || lastState.picker;
 		}
 		if (els.cancelAll) els.cancelAll.disabled = !hasActive;
-		if (els.retryFailed) els.retryFailed.disabled = !hasRetryable;
+		if (els.retryFailed) els.retryFailed.disabled = !hasRetryable || lastState.picker;
 		if (els.clearCompleted) els.clearCompleted.disabled = !hasFinishedRows;
 		if (els.clearAll) els.clearAll.disabled = hasActive || (st.total === 0 && rowRecords.size === 0);
 	}
@@ -357,6 +387,14 @@
 		const actionsWrap = document.createElement("div");
 		actionsWrap.className = "row-actions";
 
+		const pick = document.createElement("input");
+		pick.type = "checkbox";
+		pick.className = "md-pick";
+		pick.checked = true;
+		pick.hidden = true;
+		pick.setAttribute("aria-label", displayNameForRow(row));
+		actionsWrap.appendChild(pick);
+
 		const cancelBtn = document.createElement("button");
 		cancelBtn.type = "button";
 		cancelBtn.className = "btn btn-danger btn-sm";
@@ -390,6 +428,7 @@
 			url: typeof row.url === "string" ? row.url : "",
 			statusBadge,
 			detailCell,
+			pick,
 			cancelBtn,
 			retryBtn,
 			status: row.status || "queued",
@@ -536,10 +575,12 @@
 		}
 
 		setDisabledState(false);
+		els.picker.checked = res.pickerEnabled;
 		resetRows(res.rows || []);
 		updateStats(res.stats, {
 			sessionId: res.sessionId,
 			active: Boolean(res.active),
+			picker: res.picker,
 			phase: res.phase || "idle",
 		});
 	}
@@ -580,6 +621,7 @@
 			updateStats(msg.stats, {
 				sessionId: msg.sessionId,
 				active: msg.active,
+				picker: msg.picker,
 				phase: msg.phase,
 			});
 			return undefined;
@@ -634,6 +676,33 @@
 		els.filterBtns = Array.from(document.querySelectorAll(".filter-btn[data-filter]"));
 
 		applyLanguage();
+		els.forget = document.getElementById("md-forget-history");
+		els.picker = document.getElementById("md-picker-enabled");
+		els.saveSelected = document.getElementById("md-save-selected");
+		document.getElementById("md-picker-label").textContent = _(...labels.picker);
+		els.forget.textContent = _(...labels.forget);
+		els.forget.addEventListener("click", async () => {
+			els.forget.disabled = true;
+			const result = await sendRequest({ cmd: "md:forgetHistory" });
+			els.forget.disabled = mdDisabled;
+			if (result?.ok) {
+				showError("");
+				els.forget.textContent = _(...labels.forgot);
+				setTimeout(() => { els.forget.textContent = _(...labels.forget); }, 2500);
+			} else showError(_(...labels.forgetError));
+		});
+		els.picker.addEventListener("change", async () => {
+			const result = await sendRequest({ cmd: "md:setPicker", enabled: els.picker.checked });
+			if (!result?.ok) {
+				els.picker.checked = !els.picker.checked;
+				showError(result?.message || result?.error);
+			}
+		});
+		els.tbody.addEventListener("change", updateSelection);
+		els.saveSelected.addEventListener("click", () => {
+			const ids = [...rowRecords.values()].filter(rec => !rec.pick.hidden && rec.pick.checked).map(rec => rec.id);
+			runCommand({ cmd: "md:saveSelected", sessionId: lastState.sessionId, ids }, els.saveSelected);
+		});
 
 		if (els.pauseResume) {
 			els.pauseResume.textContent = _(PAUSE.key, PAUSE.fallback);

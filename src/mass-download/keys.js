@@ -282,13 +282,16 @@
         }
         if (a.origin.toLowerCase() !== b.origin.toLowerCase()) return false;
 
-        const pathA = a.pathname.length > 1 && a.pathname.endsWith("/") ? a.pathname.slice(0, -1) : a.pathname;
-        const pathB = b.pathname.length > 1 && b.pathname.endsWith("/") ? b.pathname.slice(0, -1) : b.pathname;
-        if (pathA !== pathB) return false;
-
-        const qA = sortedQueryString(a.search, (lk) => !PAGINATION_PARAMS.has(lk));
-        const qB = sortedQueryString(b.search, (lk) => !PAGINATION_PARAMS.has(lk));
-        return qA === qB;
+        // A gallery can rewrite ?page=2 as /page/2, or add tracking
+        // parameters. Preserve identifiers, path case and the origin boundary.
+        const path = u => u.pathname.replace(/\/+$/, "").replace(/\/(?:page|p)\/\d+$/i, "")
+            .replace(/%[0-9a-f]{2}/gi, code => {
+                const c = String.fromCharCode(parseInt(code.slice(1), 16));
+                return /[a-z0-9._~-]/i.test(c) ? c : code.toUpperCase();
+            });
+        const query = u => sortedQueryString(u.search, k =>
+            !PAGINATION_PARAMS.has(k) && !k.startsWith("utm_") && k !== "fbclid" && k !== "gclid");
+        return path(a) === path(b) && query(a) === query(b);
     }
 
     md.keys = Object.freeze({

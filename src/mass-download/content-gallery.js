@@ -277,7 +277,8 @@
                 const listIdx = sorted[i];
                 const item = extractCandidatesFromEntry(gallerySnapshot.list[listIdx], listIdx, gallerySnapshot.gridEl, pageUrl);
                 if (item) {
-                    items.push(item);
+                    items.push(await md.scan.resolveAlbumItem(item));
+                    if (saveToken !== activeSaveSeq) return { ok: false, error: "canceled" };
                 } else {
                     skipped.push({ url: "", reason: "no_media" });
                 }
@@ -298,6 +299,7 @@
                 const batch = items.slice(offset, offset + ENQUEUE_CHUNK_SIZE);
                 const res = await sendRuntimeMessageWithTimeout({
                     cmd: "md:enqueueItems",
+                    documentKey: md.scan.documentKey,
                     items: batch,
                     pageUrl,
                     referer: pageUrl,

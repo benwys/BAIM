@@ -157,6 +157,7 @@ export function createEngine(deps = {}) {
     let itemIndex = 0;
     let activeCount = 0;
     let lastDownloadStartAt = null;
+    let pickerEnabled = false;
     let paused = false;
     let pumping = false;
     let pumpRequested = false;
@@ -222,6 +223,7 @@ export function createEngine(deps = {}) {
             sessionId: session.id,
             active: session.active,
             phase: progressPhase(),
+            picker: session.picker,
             stats: { ...stats },
         });
     }
@@ -288,7 +290,11 @@ export function createEngine(deps = {}) {
         const nameTemplate = mdPrefs?.filename || "{name}.{ext}";
         const directory = filenameLib.expand(padIndexes(dirTemplate, expandCtx.index), expandCtx);
         const expanded = filenameLib.expand(padIndexes(nameTemplate, expandCtx.index), expandCtx);
-        const finalName = sanitize(filenameLib.withExtension(expanded || sanitizedBase, ext));
+        // expand sanitizes each segment. Only the last one can grow when
+        // withExtension appends a missing suffix.
+        const parts = filenameLib.withExtension(expanded || sanitizedBase, ext).split("/");
+        parts[parts.length - 1] = sanitize(parts.at(-1));
+        const finalName = parts.join("/");
 
         return [directory, finalName].filter(Boolean).join("/");
     }
@@ -336,6 +342,7 @@ export function createEngine(deps = {}) {
         if (queue.length === 0 && activeCount === 0 && retryTimers.size === 0 && session.phase !== "scanning") {
             session.active = false;
             paused = false;
+            session.picker = false;
             session.phase = "done";
             session.finishedAt = nowFn();
             const snapshotStats = { ...stats };
@@ -400,6 +407,27 @@ export function createEngine(deps = {}) {
         transitionStatus(task, "failed", { error: errorCode || "download_failed" });
     }
 
+    function abortPageFetch(task) {
+        if (!task.requestId) return;
+        getTabsApi().sendMessage(task.tabId, {
+            cmd: "md:abortFetch", documentKey: task.documentKey, requestId: task.requestId,
+        }, { frameId: 0 }).catch(error => console.warn("[BAIM md] Could not stop page fetch", error));
+        task.requestId = null;
+    }
+
+    function queuePageRetry(task, error) {
+        if (!session.active || task.blob || !task.documentKey || !isHttpUrl(task.url) ||
+            task.pageAttempt === task.url || !/^(?:SERVER_(?:FORBIDDEN|UNAUTHORIZED|FAILED|BAD_CONTENT)|NETWORK_FAILED|html_content|.*\b403\b.*)$/i.test(error)) {
+            return false;
+        }
+        task.pageAttempt = task.url;
+        task.fetchFromPage = true;
+        task.downloadId = null;
+        transitionStatus(task, "queued", { error, reason: "page_retry" });
+        queue.unshift(task.id);
+        return true;
+    }
+
     async function removeBadDownload(downloadId) {
         const downloadsApi = getDownloadsApi();
         if (!downloadsApi) return;
@@ -424,11 +452,43 @@ export function createEngine(deps = {}) {
         }
 
         const candidateUrl = task.url;
-        const objectUrl = task.blob ? createObjectURL(task.blob) : undefined;
+        let blob = task.blob;
+        if (task.fetchFromPage) {
+            task.fetchFromPage = false;
+            const requestId = `${task.id}-${++task.attempts}`;
+            task.requestId = requestId;
+            let response;
+            try {
+                response = await getTabsApi().sendMessage(task.tabId, {
+                    cmd: "md:fetchBlob", url: candidateUrl, documentKey: task.documentKey, requestId,
+                }, { frameId: 0 });
+            } catch (error) {
+                response = { error: error.message };
+            }
+            if (task.requestId !== requestId) return;
+            task.requestId = null;
+            blob = response?.blob;
+            if (!blob || blob.size > 10 * 1024 * 1024 || isHtmlDownload(blob.type, "")) {
+                activeCount--;
+                const error = response?.error || "invalid_page_download";
+                if (error === "md_blob_too_large") transitionStatus(task, "failed", { error });
+                else handleTaskFailure(task, error);
+                pumpQueue();
+                return;
+            }
+            if (paused) {
+                activeCount--;
+                task.fetchFromPage = true;
+                transitionStatus(task, "queued");
+                queue.unshift(task.id);
+                return;
+            }
+        }
+        const objectUrl = blob ? createObjectURL(blob) : undefined;
         const downloadUrl = objectUrl || candidateUrl;
         const targetFilename = buildTargetFilename(task, candidateUrl, currentMdPrefs);
         task.targetFilename = targetFilename;
-        task.attempts += 1;
+        const dispatch = ++task.attempts;
 
         const options = {
             url: downloadUrl,
@@ -448,25 +508,20 @@ export function createEngine(deps = {}) {
             downloadId = await downloadsApi.download(options);
         } catch (err) {
             if (objectUrl) revokeObjectURL(objectUrl);
+            if (task.status !== "in_progress" || task.attempts !== dispatch) return;
             activeCount = Math.max(0, activeCount - 1);
             if (options.saveAs && /download cancel(?:l)?ed by the user/i.test(err?.message)) {
                 transitionStatus(task, "canceled", { reason: "user_canceled" });
-            } else if (task.status !== "canceled") {
+            } else if (!queuePageRetry(task, err?.message)) {
                 handleTaskFailure(task, err?.message || "download_failed", { allowTransientRetry: false });
             }
             pumpQueue();
             return;
         }
 
-        if (!session.active || task.status === "canceled") {
+        if (task.status !== "in_progress" || task.attempts !== dispatch) {
             if (objectUrl) revokeObjectURL(objectUrl);
-            activeCount = Math.max(0, activeCount - 1);
             await Promise.resolve(downloadsApi.cancel?.(downloadId)).catch(() => {});
-            if (task.status !== "canceled") {
-                transitionStatus(task, "canceled", { reason: "stopped" });
-            }
-            checkSessionComplete();
-            pumpQueue();
             return;
         }
 
@@ -509,7 +564,7 @@ export function createEngine(deps = {}) {
         try {
             do {
                 pumpRequested = false;
-                while (session.active && !paused && queue.length > 0) {
+                while (session.active && !session.picker && !paused && queue.length > 0) {
                     if (activeCount >= downloadLimit()) break;
 
                     const task = rowsById.get(queue[0]);
@@ -587,8 +642,18 @@ export function createEngine(deps = {}) {
         const task = activeByDownloadId.get(id);
         const state = delta.state?.current;
         const error = delta.error?.current;
-        const mime = delta.mime?.current || "";
-        const filename = delta.filename?.current || "";
+        let mime = delta.mime?.current || "";
+        let filename = delta.filename?.current || "";
+        if (state === "complete" && !mime && !task._objectUrl && getDownloadsApi()?.search) {
+            try {
+                const [item] = await getDownloadsApi().search({ id });
+                mime = item?.mime || "";
+                filename ||= item?.filename || "";
+            } catch (err) {
+                console.warn("[BAIM md] Could not verify completed download", err);
+            }
+            if (activeByDownloadId.get(id) !== task) return true;
+        }
 
         // Reject HTML error/login pages delivered for a media download
         if (isHtmlDownload(mime, filename) && (state === "complete" || state === "in_progress" || !state)) {
@@ -597,9 +662,13 @@ export function createEngine(deps = {}) {
                 revokeObjectURL(task._objectUrl);
                 task._objectUrl = null;
             }
-            activeCount = Math.max(0, activeCount - 1);
             await removeBadDownload(id);
-
+            if (task.status !== "in_progress" || task.downloadId !== id) return true;
+            activeCount = Math.max(0, activeCount - 1);
+            if (queuePageRetry(task, "html_content")) {
+                pumpQueue();
+                return true;
+            }
             const nextIdx = findNextOpenCandidate(task, task.candidateIdx + 1);
             if (session.active && nextIdx >= 0) {
                 task.candidateIdx = nextIdx;
@@ -636,7 +705,7 @@ export function createEngine(deps = {}) {
             transitionStatus(task, "completed");
         } else if (error === "USER_CANCELED" || !session.active) {
             transitionStatus(task, "canceled", { error: error || null, reason: "canceled" });
-        } else {
+        } else if (!queuePageRetry(task, error)) {
             handleTaskFailure(task, error || "interrupted", { allowTransientRetry: true });
         }
 
@@ -766,6 +835,7 @@ export function createEngine(deps = {}) {
                 tabId: context?.tabId ?? null,
                 incognito: Boolean(context?.incognito),
                 cookieStoreId: context?.cookieStoreId || undefined,
+                documentKey: context.documentKey,
                 blob: item.blob || null,
                 status: validCandidates.length > 0 ? "queued" : "skipped",
                 error: null,
@@ -866,21 +936,20 @@ export function createEngine(deps = {}) {
     async function stopAll(reason = "stopped") {
         session.active = false;
         paused = false;
+        session.picker = false;
         session.phase = "idle";
         session.finishedAt = nowFn();
 
         for (const timer of retryTimers) clearTimeout(timer);
         retryTimers.clear();
 
-        while (queue.length > 0) {
-            const taskId = queue.shift();
-            const task = rowsById.get(taskId);
-            if (task && task.status === "queued") {
-                transitionStatus(task, "canceled", { reason });
-            }
-        }
+        queue = [];
 
         const downloadsApi = getDownloadsApi();
+        for (const task of rowsById.values()) {
+            abortPageFetch(task);
+            if (task.status === "in_progress" || task.status === "queued") transitionStatus(task, "canceled", { reason });
+        }
         const activeDownloads = [...activeByDownloadId.entries()];
         activeByDownloadId.clear();
         activeCount = 0;
@@ -893,7 +962,6 @@ export function createEngine(deps = {}) {
             if (downloadsApi?.cancel) {
                 await Promise.resolve(downloadsApi.cancel(downloadId)).catch(() => {});
             }
-            transitionStatus(task, "canceled", { reason });
         }
 
         const tabsApi = getTabsApi();
@@ -921,11 +989,10 @@ export function createEngine(deps = {}) {
             return { ok: true, id: task.id };
         }
 
+        abortPageFetch(task);
         const downloadId = task.downloadId;
-        if (downloadId !== null && activeByDownloadId.has(downloadId)) {
-            activeByDownloadId.delete(downloadId);
-            activeCount = Math.max(0, activeCount - 1);
-        }
+        activeByDownloadId.delete(downloadId);
+        activeCount = Math.max(0, activeCount - 1);
         if (task._objectUrl) {
             revokeObjectURL(task._objectUrl);
             task._objectUrl = null;
@@ -952,6 +1019,9 @@ export function createEngine(deps = {}) {
             breaker.reset(cUrl);
         }
         breather.noteSuccess();
+        task.downloadId = null;
+        task.pageAttempt = null;
+        task.fetchFromPage = false;
         task.candidateIdx = 0;
         task.url = task.candidates[0];
         task.transientRetries = 0;
@@ -1024,6 +1094,8 @@ export function createEngine(deps = {}) {
             sessionId: session.id,
             active: session.active,
             phase: progressPhase(),
+            pickerEnabled,
+            picker: session.picker,
             stats: { ...stats },
             ...(compact ? {} : { rows: rowOrder.map((id) => serializeRow(rowsById.get(id))).filter(Boolean) }),
         };
@@ -1048,7 +1120,40 @@ export function createEngine(deps = {}) {
         currentMdPrefs = mdPrefs;
         const cmd = message?.cmd;
 
+        if (cmd === "md:forgetHistory") {
+            try {
+                await history.clear();
+                return { ok: true };
+            } catch (error) {
+                console.warn("[BAIM md] Could not clear history", error);
+                return { error: "history_clear_failed" };
+            }
+        }
+
+        if (cmd === "md:setPicker") {
+            pickerEnabled = Boolean(message.enabled);
+            return { ok: true, pickerEnabled };
+        }
+
+        if (cmd === "md:saveSelected") {
+            if (session.phase !== "picking" || session.id !== message.sessionId || !Array.isArray(message.ids)) {
+                return { error: "invalid_selection" };
+            }
+            const selected = new Set(message.ids);
+            session.picker = false;
+            session.phase = "downloading";
+            queue = queue.filter(id => {
+                if (selected.has(id)) return true;
+                transitionStatus(rowsById.get(id), "skipped");
+                return false;
+            });
+            emitStats();
+            pumpQueue();
+            return getStatus(true);
+        }
+
         if (cmd === "md:start") {
+            const picker = message.picker ?? pickerEnabled;
             const tabsApi = getTabsApi();
             let targetTab = null;
             if (typeof message.tabId === "number" && tabsApi?.get) {
@@ -1065,6 +1170,9 @@ export function createEngine(deps = {}) {
 
             const injected = await ensureInjected(targetTab.id);
             if (injected.error) return injected;
+            if (session.active && (picker || session.picker || session.phase === "scanning")) {
+                return { error: "session_active" };
+            }
 
             ensureSessionStarted(
                 { tabId: targetTab.id, pageUrl: targetTab.url },
@@ -1072,11 +1180,20 @@ export function createEngine(deps = {}) {
                 "scanning",
                 { reset: message.reset !== false }
             );
-            await openProgressTabIfConfigured(mdPrefs);
+            session.picker = Boolean(picker);
+            emitStats();
+            const scanId = session.id;
+            await openProgressTabIfConfigured(mdPrefs, { focus: session.picker });
+            if (!session.active || session.id !== scanId) return { error: "stale_scan" };
+            if (session.picker && progressTabId === null) {
+                await stopAll("picker_unavailable");
+                return { error: "picker_unavailable" };
+            }
 
             if (!tabsApi?.sendMessage) {
                 if (queue.length === 0 && activeCount === 0) {
                     session.active = false;
+                    session.picker = false;
                     session.phase = "idle";
                     emitStats();
                 }
@@ -1106,6 +1223,7 @@ export function createEngine(deps = {}) {
                 }
                 if (queue.length === 0 && activeCount === 0) {
                     session.active = false;
+                    session.picker = false;
                     session.phase = "idle";
                     emitStats();
                 }
@@ -1124,6 +1242,7 @@ export function createEngine(deps = {}) {
         }
 
         if (cmd === "md:pause" || cmd === "md:resume") {
+            if (session.picker) return { error: "selection_pending" };
             paused = session.active && cmd === "md:pause";
             emitStats();
             if (!paused) pumpQueue();
@@ -1135,9 +1254,14 @@ export function createEngine(deps = {}) {
         }
 
         if (cmd === "md:enqueueItems") {
+            if (session.picker && session.active && message.sessionId !== session.id) return { error: "selection_pending" };
+            if (message.sessionId && (!session.active || session.id !== message.sessionId)) {
+                return { error: "stale_scan" };
+            }
             const tab = sender?.tab || {};
             const context = {
-                tabId: message.tabId ?? tab.id ?? null,
+                documentKey: message.documentKey,
+                tabId: tab.id ?? message.tabId ?? null,
                 pageUrl: message.pageUrl || tab.url || "",
                 referer: message.referer || message.pageUrl || tab.url || "",
                 incognito: Boolean(tab.incognito || message.incognito),
@@ -1151,9 +1275,11 @@ export function createEngine(deps = {}) {
         }
 
         if (cmd === "md:enqueueGroups") {
+            if (session.picker && session.active) return { error: "selection_pending" };
             const tab = sender?.tab || {};
             const context = {
-                tabId: message.tabId ?? tab.id ?? null,
+                documentKey: message.documentKey,
+                tabId: tab.id ?? message.tabId ?? null,
                 pageUrl: message.pageUrl || tab.url || "",
                 referer: message.referer || message.pageUrl || tab.url || "",
                 incognito: Boolean(tab.incognito || message.incognito),
@@ -1163,11 +1289,12 @@ export function createEngine(deps = {}) {
         }
 
         if (cmd === "md:scanDone") {
+            if (message.sessionId && message.sessionId !== session.id) return { error: "stale_scan" };
             if (message.scanStats && typeof message.scanStats === "object") {
                 session.scanStats = { ...message.scanStats };
             }
             if (session.active && session.phase === "scanning") {
-                session.phase = queue.length > 0 || activeCount > 0 ? "downloading" : "done";
+                session.phase = session.picker && queue.length ? "picking" : "downloading";
                 checkSessionComplete();
                 emitStats();
             }
@@ -1237,6 +1364,10 @@ export function createEngine(deps = {}) {
             return cancelItem(message.id);
         }
 
+        if (session.picker && (cmd === "md:retryItem" || cmd === "md:retryFailed")) {
+            return { error: "selection_pending" };
+        }
+
         if (cmd === "md:retryItem") {
             return retryItem(message.id, mdPrefs);
         }
@@ -1272,7 +1403,10 @@ export function createEngine(deps = {}) {
 
     function onTabRemoved(tabId) {
         injectedTabs.delete(tabId);
-        if (progressTabId === tabId) progressTabId = null;
+        if (progressTabId === tabId) {
+            progressTabId = null;
+            if (session.picker && session.active) return stopAll("picker_closed");
+        }
     }
 
     // A settings change need not send an engine command. Honor opt-out even

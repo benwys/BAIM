@@ -54,5 +54,15 @@ export function createHistory() {
         });
     }
 
-    return { lookup, remember };
+    async function clear() {
+        const db = await database();
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(STORE, "readwrite");
+            tx.oncomplete = () => resolve();
+            tx.onabort = () => reject(tx.error);
+            tx.objectStore(STORE).clear();
+        });
+    }
+
+    return { lookup, remember, clear };
 }
