@@ -243,5 +243,77 @@
         }
     }
 
-    Object.assign(runtime.download, { download });
+    // N23: opt-in drag-to-save (hz.dragToSave). Dragging the popup image at
+    // least DRAG_SAVE_MIN px and releasing the button saves it like the Save
+    // action; Escape or releasing near the start cancels. The native drag is
+    // cancelled, so nothing is dropped on the page and the file is saved once,
+    // with BAIM's file name rules.
+    const DRAG_SAVE_MIN = 32;
+    let dragGesture = null;
+
+    function dragDistance(event) {
+        return Math.hypot(event.clientX - dragGesture.x, event.clientY - dragGesture.y);
+    }
+
+    function endDragGesture() {
+        if (!dragGesture) return;
+        const { unlisten } = runtime.lifecycle;
+        unlisten(win, "mousemove", onDragMove, true);
+        unlisten(win, "mouseup", onDragUp, true);
+        unlisten(win, "keydown", onDragKey, true);
+        PVI.DIV?.classList.remove("drag-save");
+        dragGesture = null;
+    }
+
+    function onDragMove(event) {
+        if (!dragGesture || !event.isTrusted) return;
+        if (!(event.buttons & 1)) {
+            endDragGesture();
+            return;
+        }
+        PVI.DIV?.classList.toggle("drag-save", dragDistance(event) >= DRAG_SAVE_MIN);
+    }
+
+    function onDragKey(event) {
+        if (event.isTrusted && event.key === "Escape") endDragGesture();
+    }
+
+    function onDragUp(event) {
+        if (!dragGesture || !event.isTrusted || event.button !== 0) return;
+        const { target, src } = dragGesture;
+        const far = dragDistance(event) >= DRAG_SAVE_MIN;
+        endDragGesture();
+        if (!far || PVI.TRG !== target || runtime.open.getSrc() !== src || PVI.state !== 4) return;
+        // The click that follows the release must not close the full-zoom popup.
+        runtime.state.mdownstart = false;
+        runtime.lifecycle.timeout(() => {
+            if (runtime.state.mdownstart === false) runtime.state.mdownstart = null;
+        }, 0);
+        runtime.dom.pdsp(event);
+        download({});
+    }
+
+    // Called for every dragstart in the popup; true when the gesture took it.
+    function dragStart(event) {
+        if (!runtime.cfg.current?.hz?.dragToSave || !event?.isTrusted) return false;
+        const target = event.composedPath?.()[0] ?? event.target;
+        if (target !== PVI.CNT || target !== PVI.IMG || PVI.state !== 4 || PVI.galleryState === 2) return false;
+        const src = runtime.open.getSrc();
+        if (!src) return false;
+        event.preventDefault();
+        endDragGesture();
+        dragGesture = {
+            target: PVI.TRG,
+            src,
+            x: event.clientX,
+            y: event.clientY,
+        };
+        const { listen } = runtime.lifecycle;
+        listen(win, "mousemove", onDragMove, true);
+        listen(win, "mouseup", onDragUp, true);
+        listen(win, "keydown", onDragKey, true);
+        return true;
+    }
+
+    Object.assign(runtime.download, { download, dragStart, cancelDrag: endDragGesture });
 })();

@@ -641,6 +641,7 @@
             runtime.create.updateBackdrop(false);
             PVI.DIV.classList.remove("video1", "video2", "audio", "album");
             runtime.gallery?.clearFilmstrip?.();
+            runtime.download?.cancelDrag?.();
             if (PVI.CNT === PVI.IMG) PVI.CNT.removeAttribute("src");
             runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             PVI.TBAR.style.display = "";

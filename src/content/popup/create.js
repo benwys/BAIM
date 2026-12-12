@@ -222,6 +222,7 @@
             }, true);
             runtime.lifecycle.listen(PVI.DIV, "dragstart",
                 function (e) {
+                    runtime.download.dragStart(e);
                     runtime.dom.pdsp(e, false);
                 },
                 true

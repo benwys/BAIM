@@ -158,6 +158,11 @@
   animation: jump .2s ease-in forwards;
 }
 
+/* N23: the drag-to-save gesture is past its threshold. */
+#imagus-popup.drag-save,
+#imagus-popup.drag-save * {
+    cursor: copy !important;
+}
 #imagus-popup.dragging {
     transition: all 0s;
 }
