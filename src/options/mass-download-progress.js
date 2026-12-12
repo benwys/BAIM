@@ -24,10 +24,14 @@
 		idle: { key: "MD_PROG_PHASE_IDLE", fallback: "Idle" },
 		scanning: { key: "MD_PROG_PHASE_SCANNING", fallback: "Scanning page..." },
 		downloading: { key: "MD_PROG_PHASE_DOWNLOADING", fallback: "Downloading..." },
+		paused: { key: "MD_PROG_PHASE_PAUSED", fallback: "Paused" },
 		done: { key: "MD_PROG_PHASE_DONE", fallback: "Complete" },
 		disabled: { key: "DISABLED", fallback: "Disabled" },
 	});
 
+	const PAUSE = { key: "MD_PROG_PAUSE", fallback: "Pause" };
+	const RESUME = { key: "MD_PROG_RESUME", fallback: "Resume" };
+	const PREVIOUS = { key: "MD_PROG_PREVIOUS_DOWNLOAD", fallback: "Downloaded previously" };
 	const rowRecords = new Map();
 	let activeFilter = "all";
 	let mdDisabled = false;
@@ -125,6 +129,7 @@
 		}
 		if (mdDisabled) {
 			updatePhase("disabled");
+			if (els.pauseResume) els.pauseResume.disabled = true;
 			if (els.cancelAll) els.cancelAll.disabled = true;
 			if (els.retryFailed) els.retryFailed.disabled = true;
 			if (els.clearCompleted) els.clearCompleted.disabled = true;
@@ -163,6 +168,7 @@
 	function detailTextForRow(row) {
 		const parts = [];
 		if (row.error) parts.push(String(row.error));
+		else if (row.reason === "previous_download") parts.push(_(PREVIOUS.key, PREVIOUS.fallback));
 		else if (row.reason) parts.push(String(row.reason));
 		if (typeof row.attempts === "number" && row.attempts > 1) {
 			parts.push(`#${row.attempts}`);
@@ -233,6 +239,11 @@
 			(rec) => rec.status !== "queued" && rec.status !== "in_progress"
 		);
 
+		if (els.pauseResume) {
+			const action = lastState.phase === "paused" ? RESUME : PAUSE;
+			els.pauseResume.textContent = _(action.key, action.fallback);
+			els.pauseResume.disabled = !lastState.active;
+		}
 		if (els.cancelAll) els.cancelAll.disabled = !hasActive;
 		if (els.retryFailed) els.retryFailed.disabled = !hasRetryable;
 		if (els.clearCompleted) els.clearCompleted.disabled = !hasFinishedRows;
@@ -612,6 +623,7 @@
 		els.countFailed = document.getElementById("md-count-failed");
 		els.countSkipped = document.getElementById("md-count-skipped");
 		els.countCanceled = document.getElementById("md-count-canceled");
+		els.pauseResume = document.getElementById("md-pause-resume");
 		els.cancelAll = document.getElementById("md-cancel-all");
 		els.retryFailed = document.getElementById("md-retry-failed");
 		els.clearCompleted = document.getElementById("md-clear-completed");
@@ -623,6 +635,13 @@
 
 		applyLanguage();
 
+		if (els.pauseResume) {
+			els.pauseResume.textContent = _(PAUSE.key, PAUSE.fallback);
+			els.pauseResume.addEventListener("click", () => {
+				const cmd = lastState.phase === "paused" ? "md:resume" : "md:pause";
+				runCommand({ cmd }, els.pauseResume);
+			});
+		}
 		if (els.cancelAll) {
 			els.cancelAll.addEventListener("click", () => runCommand({ cmd: "md:stop" }, els.cancelAll));
 		}

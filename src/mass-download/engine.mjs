@@ -1,6 +1,7 @@
 import "../shared/filename.js";
 import "./keys.js";
 import "./filters.js";
+import { createHistory } from "./history.mjs";
 
 export const keys = globalThis.BAIM.md.keys;
 export const filters = globalThis.BAIM.md.filters;
@@ -142,6 +143,7 @@ export function createEngine(deps = {}) {
         now: nowFn,
     });
 
+    const history = deps.history ?? createHistory();
     const injectedTabs = new Set();
     const activeByDownloadId = new Map();
     const rowsById = new Map();
@@ -155,6 +157,7 @@ export function createEngine(deps = {}) {
     let itemIndex = 0;
     let activeCount = 0;
     let lastDownloadStartAt = null;
+    let paused = false;
     let pumping = false;
     let pumpRequested = false;
     let currentMdPrefs = null;
@@ -209,11 +212,16 @@ export function createEngine(deps = {}) {
             });
     }
 
+    // Pausing gates dispatch only. A scan can finish while downloads are held.
+    function progressPhase() {
+        return session.active && paused ? "paused" : session.phase;
+    }
+
     function emitStats() {
         emitProgress("md:progressStats", {
             sessionId: session.id,
             active: session.active,
-            phase: session.phase,
+            phase: progressPhase(),
             stats: { ...stats },
         });
     }
@@ -327,6 +335,7 @@ export function createEngine(deps = {}) {
         if (!session.active) return;
         if (queue.length === 0 && activeCount === 0 && retryTimers.size === 0 && session.phase !== "scanning") {
             session.active = false;
+            paused = false;
             session.phase = "done";
             session.finishedAt = nowFn();
             const snapshotStats = { ...stats };
@@ -500,8 +509,33 @@ export function createEngine(deps = {}) {
         try {
             do {
                 pumpRequested = false;
-                while (session.active && queue.length > 0) {
+                while (session.active && !paused && queue.length > 0) {
                     if (activeCount >= downloadLimit()) break;
+
+                    const task = rowsById.get(queue[0]);
+                    if (!task || task.status !== "queued") {
+                        queue.shift();
+                        continue;
+                    }
+                    // Keep the row queued while awaiting storage, so pause, stop
+                    // and cancel can still act on it. Recheck before dispatch.
+                    if (task.checkHistory && currentMdPrefs?.crossSessionDedup) {
+                        try {
+                            const result = await history.lookup(task.fileKey, task.cookieStoreId);
+                            if (!task.checkHistory || queue[0] !== task.id || task.status !== "queued") continue;
+                            if (result.found && currentMdPrefs?.crossSessionDedup) {
+                                queue.shift();
+                                transitionStatus(task, "skipped", { reason: "previous_download" });
+                                continue;
+                            }
+                            task.historyKey = result.key;
+                        } catch (error) {
+                            console.warn("[BAIM md] Could not check download history", error);
+                        } finally {
+                            task.checkHistory = false;
+                        }
+                        continue;
+                    }
 
                     const configuredDelay = Math.max(0, Number(currentMdPrefs?.delayMs) || 0);
                     const breatherPause = breather.consumePause();
@@ -510,7 +544,7 @@ export function createEngine(deps = {}) {
                         const elapsed = nowFn() - lastDownloadStartAt;
                         if (elapsed < requiredGap) {
                             await sleepFn(requiredGap - elapsed);
-                            if (!session.active) break;
+                            if (!session.active || paused) break;
                         }
                     }
 
@@ -518,10 +552,8 @@ export function createEngine(deps = {}) {
                         break;
                     }
 
-                    const taskId = queue.shift();
-                    if (!taskId) break;
-                    const task = rowsById.get(taskId);
-                    if (!task || task.status !== "queued") continue;
+                    if (queue[0] !== task.id || task.status !== "queued") continue;
+                    queue.shift();
 
                     if (breaker.isOpen(task.url)) {
                         const altIdx = findNextOpenCandidate(task, task.candidateIdx + 1);
@@ -596,6 +628,11 @@ export function createEngine(deps = {}) {
         if (state === "complete") {
             breaker.recordSuccess(task.url);
             breather.noteSuccess();
+            if (task.historyKey && currentMdPrefs?.crossSessionDedup) {
+                history.remember(task.historyKey).catch(error => {
+                    console.warn("[BAIM md] Could not save download history", error);
+                });
+            }
             transitionStatus(task, "completed");
         } else if (error === "USER_CANCELED" || !session.active) {
             transitionStatus(task, "canceled", { error: error || null, reason: "canceled" });
@@ -610,6 +647,7 @@ export function createEngine(deps = {}) {
     function ensureSessionStarted(context, mdPrefs, phase = "downloading", { reset = false } = {}) {
         currentMdPrefs = mdPrefs;
         if (!session.active) {
+            paused = false;
             sessionSeq += 1;
             session = {
                 id: sessionSeq,
@@ -631,7 +669,7 @@ export function createEngine(deps = {}) {
                 emitProgress("md:progressReset", {
                     sessionId: session.id,
                     active: session.active,
-                    phase: session.phase,
+                    phase: progressPhase(),
                     stats: { ...stats },
                     rows: [],
                 });
@@ -711,6 +749,7 @@ export function createEngine(deps = {}) {
                 id: `md-${session.id}-${++taskSeq}`,
                 index: ++itemIndex,
                 fileKey: fKey,
+                checkHistory: Boolean(mdPrefs.crossSessionDedup && !context?.incognito && fKey),
                 candidates: validCandidates.length > 0 ? validCandidates : [absCandidates[0]],
                 candidateIdx: 0,
                 url: validCandidates.length > 0 ? validCandidates[0] : absCandidates[0],
@@ -826,6 +865,7 @@ export function createEngine(deps = {}) {
 
     async function stopAll(reason = "stopped") {
         session.active = false;
+        paused = false;
         session.phase = "idle";
         session.finishedAt = nowFn();
 
@@ -951,7 +991,7 @@ export function createEngine(deps = {}) {
             emitProgress("md:progressReset", {
                 sessionId: session.id,
                 active: session.active,
-                phase: session.phase,
+                phase: progressPhase(),
                 stats: { ...stats },
                 rows: [],
             });
@@ -971,7 +1011,7 @@ export function createEngine(deps = {}) {
         emitProgress("md:progressReset", {
             sessionId: session.id,
             active: session.active,
-            phase: session.phase,
+            phase: progressPhase(),
             stats: { ...stats },
             rows: rowOrder.map((id) => serializeRow(rowsById.get(id))),
         });
@@ -983,7 +1023,7 @@ export function createEngine(deps = {}) {
             ok: true,
             sessionId: session.id,
             active: session.active,
-            phase: session.phase,
+            phase: progressPhase(),
             stats: { ...stats },
             ...(compact ? {} : { rows: rowOrder.map((id) => serializeRow(rowsById.get(id))).filter(Boolean) }),
         };
@@ -992,7 +1032,7 @@ export function createEngine(deps = {}) {
     function getLog() {
         return {
             ok: true,
-            session: { ...session },
+            session: { ...session, phase: progressPhase() },
             stats: { ...stats },
             throttled: breather.isThrottled(),
             rows: rowOrder.map((id) => serializeRow(rowsById.get(id))).filter(Boolean),
@@ -1083,6 +1123,13 @@ export function createEngine(deps = {}) {
             return ensureInjected(tabId);
         }
 
+        if (cmd === "md:pause" || cmd === "md:resume") {
+            paused = session.active && cmd === "md:pause";
+            emitStats();
+            if (!paused) pumpQueue();
+            return getStatus(true);
+        }
+
         if (cmd === "md:stop") {
             return stopAll("user_stopped");
         }
@@ -1093,8 +1140,8 @@ export function createEngine(deps = {}) {
                 tabId: message.tabId ?? tab.id ?? null,
                 pageUrl: message.pageUrl || tab.url || "",
                 referer: message.referer || message.pageUrl || tab.url || "",
-                incognito: message.incognito ?? Boolean(tab.incognito),
-                cookieStoreId: message.cookieStoreId || tab.cookieStoreId || undefined,
+                incognito: Boolean(tab.incognito || message.incognito),
+                cookieStoreId: tab.cookieStoreId || message.cookieStoreId || undefined,
             };
             const res = enqueueItems(message.items, context, mdPrefs, { reset: Boolean(message.reset) });
             if (res.enqueued > 0 && message.openProgress !== false) {
@@ -1109,8 +1156,8 @@ export function createEngine(deps = {}) {
                 tabId: message.tabId ?? tab.id ?? null,
                 pageUrl: message.pageUrl || tab.url || "",
                 referer: message.referer || message.pageUrl || tab.url || "",
-                incognito: message.incognito ?? Boolean(tab.incognito),
-                cookieStoreId: message.cookieStoreId || tab.cookieStoreId || undefined,
+                incognito: Boolean(tab.incognito || message.incognito),
+                cookieStoreId: tab.cookieStoreId || message.cookieStoreId || undefined,
             };
             return enqueueGroups(message.groups, context, mdPrefs);
         }
@@ -1228,7 +1275,17 @@ export function createEngine(deps = {}) {
         if (progressTabId === tabId) progressTabId = null;
     }
 
+    // A settings change need not send an engine command. Honor opt-out even
+    // for queued items, in-flight storage checks, and downloads still finishing.
+    function disableHistory() {
+        for (const task of rowsById.values()) {
+            task.checkHistory = false;
+            task.historyKey = null;
+        }
+    }
+
     async function onDisabled() {
+        disableHistory();
         injectedTabs.clear();
         await stopAll("md_disabled");
         breaker.reset();
@@ -1241,6 +1298,7 @@ export function createEngine(deps = {}) {
         onTabNavigated,
         onTabRemoved,
         onDisabled,
+        disableHistory,
         ensureInjected,
         getStatus,
         getLog,
@@ -1251,6 +1309,9 @@ export function createEngine(deps = {}) {
 }
 
 const defaultEngine = createEngine();
+globalThis.browser?.storage?.local?.onChanged?.addListener(changes => {
+    if (changes.md && !changes.md.newValue?.crossSessionDedup) defaultEngine.disableHistory();
+});
 
 export function handleMessage(message, sender, prefs) {
     return defaultEngine.handleMessage(message, sender, prefs);
