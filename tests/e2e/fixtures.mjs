@@ -264,7 +264,7 @@ export async function serveFixtures() {
       return;
     }
 
-    // Q6 alterDownload HTML fallback and 512 MiB cap fixtures.
+    // Q6 alterDownload HTML fallback and 100 MiB limit fixtures.
     if (url.pathname === '/q6-alter-html.png') {
       const large = files.get('/large.png');
       if (request.method === 'HEAD') {
@@ -345,8 +345,8 @@ export async function serveFixtures() {
         }).end(errBody);
         return;
       }
-      // GET #3+: advertise 513 MiB (> 512 MiB alterDownload cap) and stream gently so client aborts pre-body.
-      const declaredBytes = 513 * 1024 * 1024;
+      // GET #3+: advertise 100 MiB + 1 byte (> the 100 MiB alterDownload fallback limit) and stream gently so client aborts pre-body.
+      const declaredBytes = 100 * 1024 * 1024 + 1;
       response.writeHead(200, {
         'Content-Type': 'image/png',
         'Cache-Control': 'no-store',

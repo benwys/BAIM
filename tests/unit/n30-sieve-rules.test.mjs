@@ -76,32 +76,24 @@ describe('N30: site-gap rules, ShutterStock anchoring, and sieve:bump dry-run (S
     const sieveTest = requireShared(t, 'sieveTest', 'N30');
     if (!sieveTest) return;
 
-    if (/proxy/i.test(String(sieve.Misskey?.link || ''))) {
-      // Post-F114 (#878): Misskey/Sharkey/Firefish media-proxy unwrapper.
-      const expected = 'https://media.misskeyusercontent.jp/io/12345678-1234-1234-1234-123456789abc.png';
-      for (const proxyUrl of [
-        'https://misskey.io/proxy/image.webp?url=https%3A%2F%2Fmedia.misskeyusercontent.jp%2Fio%2F12345678-1234-1234-1234-123456789abc.png&preview=1',
-        'https://proxy.misskeyusercontent.jp/avatar.webp?url=https%3A%2F%2Fmedia.misskeyusercontent.jp%2Fio%2F12345678-1234-1234-1234-123456789abc.png',
-        'https://misskey.io/proxy/static.webp?static=1&url=https%3A%2F%2Fmedia.misskeyusercontent.jp%2Fio%2F12345678-1234-1234-1234-123456789abc.png',
-      ]) {
-        const hit = findHit(sieveTest, proxyUrl, 'Misskey');
-        assert(hit, `N30 Misskey (F114): Expected match for ${proxyUrl}`);
-        assert.deepEqual(hit.results, [expected],
-          `N30 Misskey (F114): Expected unwrapped media URL, got ${JSON.stringify(hit)}`);
-      }
-      assert.equal(
-        findHit(sieveTest, 'https://misskey.io/files/thumbnail-12345678-1234-1234-1234-123456789abc.webp', 'Misskey'),
-        null,
-        'N30 Misskey (F114): Must not rewrite unrelated thumbnail-<uuid> URLs.',
-      );
-    } else {
-      // Pre-F114 snapshot: matches thumbnail-<uuid> and rejects non-file note URLs.
-      const thumbUrl = 'https://misskey.example/files/thumbnail-01234567-89ab-cdef-0123-456789abcdef.webp';
-      const hit = findHit(sieveTest, thumbUrl, 'Misskey');
-      assert(hit, `N30 Misskey: Expected match for ${thumbUrl}`);
-      assert((Array.isArray(hit.results) && hit.results.length > 0) || hit.needsPageContext,
-        `N30 Misskey: Matched rule must yield target URL(s) or resolver, got ${JSON.stringify(hit)}`);
+    assert(/proxy/i.test(String(sieve.Misskey?.link || '')), 'N30 Misskey (F114): the Misskey rule must be the media-proxy unwrapper.');
+    // F114 (#878): Misskey/Sharkey/Firefish media-proxy unwrapper.
+    const expected = 'https://media.misskeyusercontent.jp/io/12345678-1234-1234-1234-123456789abc.png';
+    for (const proxyUrl of [
+      'https://misskey.io/proxy/image.webp?url=https%3A%2F%2Fmedia.misskeyusercontent.jp%2Fio%2F12345678-1234-1234-1234-123456789abc.png&preview=1',
+      'https://proxy.misskeyusercontent.jp/avatar.webp?url=https%3A%2F%2Fmedia.misskeyusercontent.jp%2Fio%2F12345678-1234-1234-1234-123456789abc.png',
+      'https://misskey.io/proxy/static.webp?static=1&url=https%3A%2F%2Fmedia.misskeyusercontent.jp%2Fio%2F12345678-1234-1234-1234-123456789abc.png',
+    ]) {
+      const hit = findHit(sieveTest, proxyUrl, 'Misskey');
+      assert(hit, `N30 Misskey (F114): Expected match for ${proxyUrl}`);
+      assert.deepEqual(hit.results, [expected],
+        `N30 Misskey (F114): Expected unwrapped media URL, got ${JSON.stringify(hit)}`);
     }
+    assert.equal(
+      findHit(sieveTest, 'https://misskey.io/files/thumbnail-12345678-1234-1234-1234-123456789abc.webp', 'Misskey'),
+      null,
+      'N30 Misskey (F114): Must not rewrite unrelated thumbnail-<uuid> URLs.',
+    );
 
     assert.equal(findHit(sieveTest, 'https://misskey.example/notes/9abcd1234', 'Misskey'), null,
       'N30 Misskey: Must reject non-file note URLs.');

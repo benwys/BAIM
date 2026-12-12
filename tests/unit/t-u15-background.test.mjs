@@ -944,8 +944,8 @@ describe('T-U15: background/sieve-remote.mjs consent, HTTPS-only, 304, 8 MiB cap
   });
 });
 
-describe('T-U15: background/downloads.mjs Referer, cookieStoreId, USER_CANCELED, alterDownload & 512 MiB cap (SPEC §4, Q2)', () => {
-  test('passes Referer/cookieStoreId/incognito, emits download_state, skips retry on USER_CANCELED, retries on error/HTML, enforces 512 MiB blob cap', async t => {
+describe('T-U15: background/downloads.mjs Referer, cookieStoreId, USER_CANCELED, alterDownload Blob fallback (SPEC §4, Q2)', () => {
+  test('passes Referer/cookieStoreId/incognito, emits download_state, skips retry on USER_CANCELED, retries on error/HTML, downloads an alterDownload Blob', async t => {
     const bg = await bootBackground(t, {
       initialStorage: defaultSeedStorage(),
       tabs: [
@@ -1006,17 +1006,20 @@ describe('T-U15: background/downloads.mjs Referer, cookieStoreId, USER_CANCELED,
       `Non-USER error must send B->C alterDownload:true, saw ${JSON.stringify(bg.calls.tabMessages)}`,
     );
 
-    // 4. Oversized blob (> 512 MiB) in alterDownload fallback is rejected without calling downloads.download.
+    // 4. alterDownload with a real Blob (the content-script fallback) starts a blob: download; no size check lives in the background.
     const dlCountBefore = bg.calls.downloads.length;
-    const oversizedBlob = { size: 513 * 1024 * 1024, type: 'image/png' };
-    const overRes = await bg.sendMessage({
+    const fallbackBlob = new Blob([Uint8Array.of(0x89, 0x50, 0x4e, 0x47)], { type: 'image/png' });
+    const blobRes = await bg.sendMessage({
       cmd: 'download',
-      url: 'https://cdn.site.test/huge.bin',
-      blob: oversizedBlob,
+      url: 'https://cdn.site.test/protected.png',
+      blob: fallbackBlob,
       alterDownload: true,
+      filenameCtx: { name: 'protected', ext: 'png' },
     }, bg.contentSender(1, 3));
-    assert(overRes?.error, `Blob > 512 MiB must be rejected, got ${JSON.stringify(overRes)}`);
-    assert.equal(bg.calls.downloads.length, dlCountBefore, 'Oversized blob must not start a download.');
+    assert.equal(blobRes?.ok, true, `alterDownload with a Blob must succeed, got ${JSON.stringify(blobRes)}`);
+    assert.equal(bg.calls.downloads.length, dlCountBefore + 1, 'alterDownload with a Blob must start exactly one download.');
+    assert(String(bg.calls.downloads.at(-1).url).startsWith('blob:'),
+      `alterDownload download must use a blob: URL, got ${JSON.stringify(bg.calls.downloads.at(-1).url)}`);
   });
 });
 

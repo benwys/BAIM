@@ -1192,7 +1192,7 @@ export async function registerPopupSuite(t, ctx) {
     }
   });
 
-  await t.test('Q6: alterDownload retries HTML-returning download via content blob and enforces 512 MiB cap with DOWNLOAD_FAILED toast', baimFeatureOptions, async () => {
+  await t.test('Q6: alterDownload retries HTML-returning download via content blob and enforces the 100 MiB fallback limit with DOWNLOAD_FAILED toast', baimFeatureOptions, async () => {
     const enMessages = JSON.parse(await readFile(join(directory, '_locales', 'en', 'messages.json'), 'utf8'));
     const dlFailText = enMessages.DOWNLOAD_FAILED?.message || '';
     assert(dlFailText.length > 0, 'Q6: en locale must define DOWNLOAD_FAILED.');
@@ -1242,7 +1242,7 @@ export async function registerPopupSuite(t, ctx) {
       await page.hover('#outside');
       await waitForPopup(page, 'Q6: Popup should hide after HTML fallback check', s => !s.visible);
 
-      // 2. Over-cap (> 512 MiB Content-Length): background 403 -> alterDownload retry -> aborts pre-body, shows DOWNLOAD_FAILED toast, 0 blob downloads.
+      // 2. Over-limit (Content-Length 100 MiB + 1): background 403 -> alterDownload retry -> aborts pre-body, shows DOWNLOAD_FAILED toast, 0 blob downloads.
       await page.hover('#alter-overcap-thumb');
       await waitForImage(page, fixtures.origin, { ...largeImage, path: '/q6-alter-overcap.png' },
         'Q6: Hovering #alter-overcap-thumb should display /q6-alter-overcap.png preview');
@@ -1254,7 +1254,7 @@ export async function registerPopupSuite(t, ctx) {
       await page.keyboard.up('Control');
 
       const toastState = await waitForPopup(page,
-        `Q6: Over-cap (> 512 MiB) alterDownload must show localized DOWNLOAD_FAILED toast (${dlFailText})`,
+        `Q6: Over-limit (100 MiB + 1) alterDownload must show localized DOWNLOAD_FAILED toast (${dlFailText})`,
         s => Boolean(s.toast && s.toast.includes(dlFailText)),
         10_000);
       assert(toastState.toast.includes(dlFailText),
@@ -1263,7 +1263,7 @@ export async function registerPopupSuite(t, ctx) {
       assert(capStats.overcapGets >= 3,
         `Q6: Expected >= 3 GETs to /q6-alter-overcap.png (preview + 403 + alterDownload probe), got ${JSON.stringify(capStats)}`);
       assert(capStats.overcapBytesSent < 4 * 1024 * 1024,
-        `Q6: Over-cap alterDownload must abort without buffering 513 MiB, sent ${capStats.overcapBytesSent} bytes`);
+        `Q6: Over-cap alterDownload must abort without buffering 100 MiB + 1, sent ${capStats.overcapBytesSent} bytes`);
       const afterCapBlobs = (await opt.evaluate(async () =>
         (await window.browser.downloads.search({})).map(d => ({ id: d.id, url: d.url }))))
         .filter(d => !beforeCapIds.has(d.id) && d.url.startsWith('blob:'));
