@@ -37,7 +37,7 @@
 		"clipboardWrite",
 		"cookies"
 	],
-	"optional_permissions": ["history"],
+	"optional_permissions": ["history", "webRequest", "webRequestBlocking"],
 	"incognito": "spanning",
 	"content_security_policy": "script-src 'self'; object-src 'self'; worker-src 'self' blob:",
 	"web_accessible_resources": ["player/player.html"],

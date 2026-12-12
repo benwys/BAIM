@@ -11,6 +11,9 @@ import {
 } from "./menus.mjs";
 import { loadTransform } from "./transform.mjs";
 import { onPlayerConnect, openPlayer } from "./player.mjs";
+import {
+    disableHeaderAdapter, enableHeaderAdapter, isHeaderPermissionChange, reportHeaderMarker, sieveHeaderSettings,
+} from "./headers.mjs";
 
 const { grants, msg, schema, url } = BAIM.lib;
 const defaults = schema.defaults();
@@ -282,6 +285,7 @@ function hello(sender) {
         isTop: frameId === 0,
         frameId,
         incognito: !!sender.tab.incognito,
+        headers: sieveHeaderSettings(),
         sieveRev,
         prefs: {
             hz: prefs.hz, keys: prefs.keys, tls: prefs.tls, grantUrls: prefs.grantUrls,
@@ -404,6 +408,7 @@ const REQUEST = new Map([
 const NOTIFY = new Map([
     [msg.OPEN, openUrl],
     ["options", () => browser.runtime.openOptionsPage()],
+    [msg.SIEVE_HEADERS, (message, sender) => sender.tab && reportHeaderMarker(message.marker)],
     [msg.FROM_FRAME, (message, sender) => sender.tab && sender.frameId > 0 && sendTabMessage(
         sender.tab.id, { ...message, frameId: sender.frameId }, { frameId: 0 }
     )],
@@ -449,6 +454,15 @@ async function refreshHistoryPermission() {
     historyAllowed = await browser.permissions.contains({ permissions: ["history"] });
 }
 
+function broadcastSieveHeaderSettings() {
+    return broadcast({ cmd: msg.SIEVE_HEADERS, headers: sieveHeaderSettings() });
+}
+
+async function onPermissionAdded(change) {
+    await refreshHistoryPermission();
+    if (isHeaderPermissionChange(change) && await enableHeaderAdapter()) await broadcastSieveHeaderSettings();
+}
+
 async function initialize() {
     [bundledSieve, bundledMeta, transformAsync] = await Promise.all([
         asset("data/sieve.json"), loadBundledMeta(), loadTransform(),
@@ -477,6 +491,7 @@ async function initialize() {
         updateMenus(prefs.hz.grantUrlsEnabled),
         updateMassDownloadMenu(prefs.md.enabled),
         refreshHistoryPermission(),
+        enableHeaderAdapter(),
     ]);
     if (alarms) {
         const existingSieveAlarm = await alarms.get(sieveAlarm);
@@ -528,5 +543,8 @@ browser.runtime.onInstalled.addListener(whenReady(async ({ reason }) => {
         await browser.tabs.create({ url: browser.runtime.getURL("options/onboarding.html") });
     }
 }));
-browser.permissions.onAdded.addListener(whenReady(refreshHistoryPermission));
-browser.permissions.onRemoved.addListener(whenReady(refreshHistoryPermission));
+browser.permissions.onAdded.addListener(whenReady(onPermissionAdded));
+browser.permissions.onRemoved.addListener(change => {
+    if (isHeaderPermissionChange(change) && disableHeaderAdapter()) reportFailure(broadcastSieveHeaderSettings());
+    whenReady(refreshHistoryPermission)();
+});

@@ -78,6 +78,8 @@
             if (!d) return;
             if (d.cmd === "resolved") {
                 return runtime.runtime.applyResolved(d);
+            } else if (d.cmd === BAIM.lib.msg.SIEVE_HEADERS) {
+                runtime.setSieveHeaderSettings(d.headers);
             } else if (d.cmd === "ignore_element") {
                 const event = PVI.contextEvent;
                 const target = PVI.TRG || event?.target;

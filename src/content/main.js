@@ -131,6 +131,7 @@
 
     function init(settings) {
         if (!settings) return;
+        runtime.setSieveHeaderSettings(settings.headers);
         const cfg = runtime.cfg.current = {
             ...settings.prefs,
             app: settings.app,

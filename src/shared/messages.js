@@ -40,6 +40,7 @@
         "enable",
         "disable",
         "ignore_element",
+        "sieve_headers",
         "from_frame",
         "to_frame",
     ]));
@@ -67,6 +68,7 @@
         ENABLE: "enable",
         DISABLE: "disable",
         IGNORE_ELEMENT: "ignore_element",
+        SIEVE_HEADERS: "sieve_headers",
         FROM_FRAME: "from_frame",
         TO_FRAME: "to_frame",
         SIEVE_CHECK: "sieve_check",

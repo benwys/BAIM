@@ -75,7 +75,7 @@ describe('T-U11: manifest invariants and content layout (SPEC §1.5, §2.3, §9)
     assert.equal(manifest.permissions?.length, expectedPerms.length,
       `R3 (§11.1): Manifest permissions must have no duplicates, got ${JSON.stringify(manifest.permissions)}`);
     assert.deepEqual(perms, new Set(expectedPerms));
-    assert.deepEqual(manifest.optional_permissions, ['history']);
+    assert.deepEqual(manifest.optional_permissions, ['history', 'webRequest', 'webRequestBlocking']);
 
     // R3 (SPEC §1.5 v2 changes): release metadata and self-contained SVG toolbar icon.
     assert.equal(manifest.homepage_url, 'https://github.com/benwys/BAIM',

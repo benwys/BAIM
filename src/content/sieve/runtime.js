@@ -25,7 +25,10 @@
                 if (error) throw new Error(error);
                 const AsyncFunction = (async function () {}).constructor;
                 const debug = runtime.cfg.current?.hz.debugRules ? "debugger;\n" : "";
-                const run = AsyncFunction("$", debug + await transformToAsync(code));
+                // Keep the resolver's single argument and allow rules to declare a local fetch.
+                const compile = AsyncFunction("fetch", "return async function ($) {\n" +
+                    debug + await transformToAsync(code) + "\n}");
+                const run = await compile(runtime.sieveFetch);
                 return { run, accumulates: /\b(?:this|that)\s*(?:\.\s*res\b|\[\s*["']res["']\s*\])/.test(code) };
             })();
             compiledResolvers.set(rule, compiled);
