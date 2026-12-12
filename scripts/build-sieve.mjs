@@ -64,7 +64,7 @@ function loadValidatorAndTransform() {
     const ctx = vm.createContext({
         Object, Array, String, Number, Boolean, RegExp, Set, Map, JSON, Math, Error, TypeError,
     });
-    const acornPath = path.join(REPO_ROOT, "src/lib/acorn.min.js");
+    const acornPath = path.join(REPO_ROOT, "src/lib/acorn.js");
     const nsPath = path.join(REPO_ROOT, "src/shared/ns.js");
     const valPath = path.join(REPO_ROOT, "src/shared/sieve-validate.js");
     const txPath = path.join(REPO_ROOT, "src/background/async_transform.js");

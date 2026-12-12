@@ -1,6 +1,6 @@
 # Vendored libraries
 
-Each file is an exact copy of the listed release artifact. Paths are relative to this directory. The Ace files come from `package/src-min-noconflict/` in the npm archive. The Video.js files come from `package/dist/`.
+Each file is an exact copy of the listed release artifact. Paths are relative to this directory. The Ace files come from `package/src-min-noconflict/` in the npm archive. The Acorn and Video.js files come from `package/dist/`. JS Beautifier comes from `package/js/lib/beautify.js`.
 
 | Path | Version | Upstream release | SHA-256 |
 | --- | --- | --- | --- |
@@ -13,12 +13,7 @@ Each file is an exact copy of the listed release artifact. Paths are relative to
 | `ace/keybinding-vscode.js` | 1.43.3 | [Ace Builds](https://registry.npmjs.org/ace-builds/-/ace-builds-1.43.3.tgz) | `186d413819d63c7d03af122f7de75aeb6f8651405fa0031fe3e63586ef3c37d7` |
 | `ace/mode-javascript.js` | 1.43.3 | [Ace Builds](https://registry.npmjs.org/ace-builds/-/ace-builds-1.43.3.tgz) | `11fa1afc31653a6f48f742bbb7cb52cf2c16f9a0b557cbf9e2fa0e6c197f7f14` |
 | `ace/theme-chrome.js` | 1.43.3 | [Ace Builds](https://registry.npmjs.org/ace-builds/-/ace-builds-1.43.3.tgz) | `2131ded9bfd8835cab931b89f67f0d1cea4f7abf4b67515a9b069f74231354ce` |
-| `acorn.min.js` | 8.19.0 | [Acorn](https://cdnjs.cloudflare.com/ajax/libs/acorn/8.19.0/acorn.min.js) | `b848ebea676e60b2fd03b35ea6d971130383e50dc524450e3732b139e028f4d2` |
-| `beautify.min.js` | 2.0.3 | [js-beautify](https://cdnjs.cloudflare.com/ajax/libs/js-beautify/2.0.3/beautify.min.js) | `54b80cfbe739da9aaf7f26e12d929e5ff80f02604eefb9ebc5f7c085861c1be5` |
+| `acorn.js` | 8.19.0 | [Acorn](https://registry.npmjs.org/acorn/-/acorn-8.19.0.tgz) | `b95392d79457d0357555c5ed3e56302d074b92dff119bcf3b44179500b10e9df` |
+| `beautify.js` | 2.0.3 | [js-beautify](https://registry.npmjs.org/js-beautify/-/js-beautify-2.0.3.tgz) | `e6faadb6576a35467538daee02f028152808b5b4d82f80aca57e6bfeb4ba11c7` |
 | `video-js.css` | 8.23.9 | [Video.js](https://registry.npmjs.org/video.js/-/video.js-8.23.9.tgz) | `fa362aecd5c3248ab96dfb98a97644f1d0fcf851a97cc6f52f3fe0295778a1c6` |
 | `video.js` | 8.23.9 | [Video.js](https://registry.npmjs.org/video.js/-/video.js-8.23.9.tgz) | `39b2fe4c70e61f8661a69f1d32aef3f7d4c4d1ad63e439a794d9dd114ca424db` |
-
-The cdnjs release artifacts also publish these SHA-512 Subresource Integrity values.
-
-- `acorn.min.js` — `sha512-Pw4UNvLzP2n+OezxAjQBYCSZ3B+z3FUj9Da+d2fXMI/pSuMHZFD1u5XhROU7cNJG7x3eN9lgWX4Kq1epNuOZYg==`
-- `beautify.min.js` — `sha512-0z6M0XDDoh0XdejqSmvhT4mDvkdKajmr1JffJi+a7+HtFtmqUdNzpoQIELo49fPkKnfn9oBAWhujTTVXyR+hIw==`

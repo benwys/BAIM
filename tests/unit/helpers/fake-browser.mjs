@@ -136,9 +136,9 @@ function getManifestJson() {
 
 export function installSharedGlobals() {
   // Load acorn and all SPEC §2.2 shared classic scripts into globalThis (matching background.html).
-  const acornCode = readFileSync(join(SRC_DIR, 'lib/acorn.min.js'), 'utf8');
+  const acornCode = readFileSync(join(SRC_DIR, 'lib/acorn.js'), 'utf8');
   if (!globalThis.acorn) {
-    vm.runInThisContext(acornCode, { filename: join(SRC_DIR, 'lib/acorn.min.js') });
+    vm.runInThisContext(acornCode, { filename: join(SRC_DIR, 'lib/acorn.js') });
   }
   delete globalThis.BAIM;
   const sharedOrder = [

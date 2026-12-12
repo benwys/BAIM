@@ -6,10 +6,10 @@ import vm from 'node:vm';
 import { SRC_DIR } from './helpers/load-shared.mjs';
 
 function loadAcorn() {
-  const acornPath = join(SRC_DIR, 'lib/acorn.min.js');
+  const acornPath = join(SRC_DIR, 'lib/acorn.js');
   const ctx = vm.createContext({});
   vm.runInContext(readFileSync(acornPath, 'utf8'), ctx, { filename: acornPath });
-  assert(ctx.acorn?.parse, 'Vendored src/lib/acorn.min.js must expose acorn.parse.');
+  assert(ctx.acorn?.parse, 'Vendored src/lib/acorn.js must expose acorn.parse.');
   return ctx.acorn;
 }
 

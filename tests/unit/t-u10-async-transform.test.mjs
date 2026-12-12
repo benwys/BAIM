@@ -9,9 +9,9 @@ let cachedAcorn;
 function getAcorn() {
   if (!cachedAcorn) {
     const ctx = vm.createContext({});
-    const acornPath = join(SRC_DIR, 'lib/acorn.min.js');
+    const acornPath = join(SRC_DIR, 'lib/acorn.js');
     vm.runInContext(readFileSync(acornPath, 'utf8'), ctx, { filename: acornPath });
-    assert(ctx.acorn?.parse, 'Vendored acorn.min.js must expose acorn.parse.');
+    assert(ctx.acorn?.parse, 'Vendored acorn.js must expose acorn.parse.');
     cachedAcorn = ctx.acorn;
   }
   return cachedAcorn;

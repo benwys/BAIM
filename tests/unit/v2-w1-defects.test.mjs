@@ -8,7 +8,7 @@ import { REPO_ROOT, requireShared, SRC_DIR, toHost } from './helpers/load-shared
 const CANONICAL_TOOLBAR_LETTERS = 'X+-FHVLR?UKSOCTIG#BPZ';
 
 function loadAcorn() {
-  const acornPath = join(SRC_DIR, 'lib/acorn.min.js');
+  const acornPath = join(SRC_DIR, 'lib/acorn.js');
   const ctx = vm.createContext({});
   vm.runInContext(readFileSync(acornPath, 'utf8'), ctx, { filename: acornPath });
   return ctx.acorn;

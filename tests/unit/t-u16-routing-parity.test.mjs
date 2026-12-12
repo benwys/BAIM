@@ -7,7 +7,7 @@ import { bootBackground } from './helpers/fake-browser.mjs';
 import { requireShared, SRC_DIR } from './helpers/load-shared.mjs';
 
 function loadAcorn() {
-  const acornPath = join(SRC_DIR, 'lib/acorn.min.js');
+  const acornPath = join(SRC_DIR, 'lib/acorn.js');
   const ctx = vm.createContext({});
   vm.runInContext(readFileSync(acornPath, 'utf8'), ctx, { filename: acornPath });
   return ctx.acorn;
