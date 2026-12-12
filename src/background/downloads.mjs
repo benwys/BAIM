@@ -49,6 +49,8 @@ function selectDirectoryTemplate(prefs, pageHost) {
 }
 
 function filenameFromUrl(value) {
+    // A data: URL "path" is its payload and a blob: path is a UUID: neither is a name.
+    if (!url.isHttpUrl(value)) return "";
     const pathname = url.parse(value)?.pathname;
     const name = pathname?.slice(pathname.lastIndexOf("/") + 1);
     if (!name) return "";
@@ -153,6 +155,9 @@ export async function download(message, sender, prefs) {
         const probed = await probeHeaders(message.url);
         headerFilename ||= probed.filename;
         mime ||= probed.mime;
+    } else if ((needsName || needsExt) && !message.blob && !message.probed && url.isHttpUrl(message.url)) {
+        // P8: a private or container tab; the content script probes in its own cookie jar.
+        return { needProbe: true };
     }
 
     const finalCandidate = splitNameAndExt(explicitRaw || headerFilename || urlName);

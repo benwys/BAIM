@@ -212,7 +212,7 @@
 
             runtime.lifecycle.listen(PVI.DIV, "mousedown", function (e) {
                 if (PVI.INFO?.contains(e.target)) return;
-                if (e.button === 0 && PVI.fullZm && PVI.TBAR?.contains(e.target)) return;
+                if (e.button === 0 && PVI.fullZm && (PVI.TBAR?.contains(e.target) || PVI.STRIP?.contains(e.target))) return;
                 return runtime.mouse.onMouseDown(e);
             }, true);
             runtime.lifecycle.listen(PVI.DIV, "click", function (e) {
@@ -378,6 +378,15 @@
             runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             runtime.lifecycle.listen(PVI.TBAR, "click", PVI.tbarClick);
             runtime.lifecycle.listen(PVI.TBAR, "mousedown", PVI.tbarClick);
+
+            // N22: album filmstrip (filled by gallery.js when hz.albumFilmstrip is on)
+            PVI.STRIP = doc.createElement("nav");
+            PVI.STRIP.id = "imagus-filmstrip";
+            PVI.STRIP.setAttribute("aria-label", runtime.i18n._("GALLERY"));
+            PVI.STRIP.hidden = true;
+            PVI.DIV.appendChild(PVI.STRIP);
+            runtime.lifecycle.listen(PVI.STRIP, "mousedown", PVI.filmstripMouseDown);
+            runtime.lifecycle.listen(PVI.STRIP, "click", PVI.filmstripClick);
 
             // create media info panel
             const infoLabel = runtime.i18n._("TOOLBAR_INFO");

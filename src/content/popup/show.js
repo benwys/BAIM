@@ -160,6 +160,7 @@
                     runtime.lifecycle.animationFrame(() => PVI.fzEnable());
                 }
                 PVI.DIV.classList.toggle("album", !!PVI.TRG.IMGS_album);
+                runtime.gallery?.syncFilmstrip?.();
             }
             var x = PVI.x;
             var y = PVI.y;
@@ -639,6 +640,7 @@
             PVI.DIV.classList.remove("show");
             runtime.create.updateBackdrop(false);
             PVI.DIV.classList.remove("video1", "video2", "audio", "album");
+            runtime.gallery?.clearFilmstrip?.();
             if (PVI.CNT === PVI.IMG) PVI.CNT.removeAttribute("src");
             runtime.toolbar?.bindToolbar?.(PVI.TBAR);
             PVI.TBAR.style.display = "";

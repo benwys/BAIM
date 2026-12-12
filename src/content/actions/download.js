@@ -52,8 +52,13 @@
     const MAX_CONVERT_PIXELS = 40_000_000;
     const HEAD_TIMEOUT_MS = 5000;
 
+    // Index access only: in a content script the bytes come from the page
+    // compartment, where subarray() or wrapping them in a new typed array
+    // fails with "Permission denied to access property constructor".
     function bytesText(bytes, start, end) {
-        return String.fromCharCode(...bytes.subarray(start, end));
+        let text = "";
+        for (let i = start; i < end; i++) text += String.fromCharCode(bytes[i]);
+        return text;
     }
 
     function sniffImageType(bytes) {
@@ -83,7 +88,7 @@
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         const contentType = baseMime(response.headers.get("Content-Type"));
         const blob = await readCappedBlob(response, contentType);
-        const head = new Uint8Array(await blob.slice(0, 16).arrayBuffer());
+        const head = await blob.slice(0, 16).bytes();
         const type = sniffImageType(head) || contentType;
         // Not WebP or AVIF after all: the caller saves the original.
         if (!CONVERTIBLE_RE.test(type)) return null;
@@ -105,9 +110,14 @@
     }
 
     // P8: private and container tabs cannot use the background HEAD probe, so
-    // the content script reads the MIME type of an extensionless URL itself.
+    // the background asks (needProbe) and the content script reads the MIME
+    // type of an extensionless URL itself. Conversion (N21) also needs it.
+    function needsMimeProbe(src) {
+        return /^https?:/i.test(src) && !url.extension(src);
+    }
+
     async function probeMime(src) {
-        if (!/^https?:/i.test(src) || url.extension(src)) return null;
+        if (!needsMimeProbe(src)) return null;
         const controller = new AbortController();
         const timer = runtime.lifecycle.timeout(() => controller.abort(), HEAD_TIMEOUT_MS);
         try {
@@ -122,6 +132,22 @@
             return null;
         } finally {
             runtime.lifecycle.cancelTimer(timer);
+        }
+    }
+
+    // data: and page blob: URLs are read here: the background cannot fetch a
+    // page's blob: URL, and a data: URL yields no usable file name.
+    async function inlineBlob(src) {
+        if (!/^(?:data|blob):/i.test(src)) return null;
+        try {
+            const response = await fetch(src);
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            const contentType = baseMime(response.headers.get("Content-Type"));
+            const blob = await readCappedBlob(response, contentType);
+            return { blob, mime: contentType || blob.type || "" };
+        } catch (error) {
+            console.warn("[BAIM download] Could not read the inline media; the background tries the URL", error);
+            return null;
         }
     }
 
@@ -182,24 +208,35 @@
                     file_host: url.host(src),
                 },
             };
-            const probed = await probeMime(src);
-            if (probed) Object.assign(request, probed);
-
-            const convertTo = CONVERT_TARGETS[runtime.cfg.current.hz.saveConvert];
-            if (type === "img" && convertTo && mayConvert(src, request.mime)) {
+            const convertTo = type === "img" ? CONVERT_TARGETS[runtime.cfg.current.hz.saveConvert] : undefined;
+            if (convertTo && needsMimeProbe(src)) {
+                const probed = await probeMime(src);
+                if (probed) Object.assign(request, probed, { probed: true });
+            }
+            let converted = false;
+            if (convertTo && mayConvert(src, request.mime)) {
                 try {
-                    const converted = await convertForSave(src, convertTo);
-                    if (converted) {
-                        Object.assign(request, { blob: converted, mime: convertTo.mime, priorityExt: convertTo.ext });
+                    const blob = await convertForSave(src, convertTo);
+                    if (blob) {
+                        Object.assign(request, { blob, mime: convertTo.mime, priorityExt: convertTo.ext });
                         request.filenameCtx.ext = convertTo.ext;
+                        converted = true;
                     }
                 } catch (error) {
                     console.warn("[BAIM download] Conversion failed; saving the original file", error);
                     PVI.showMsg(runtime.i18n._("SAVE_CONVERT_SKIPPED"));
                 }
             }
-            const result = await runtime.messaging.send(request);
-            if (!result.ok) throw new Error(result.message || result.error);
+            if (!converted) {
+                const inline = await inlineBlob(src);
+                if (inline) Object.assign(request, inline);
+            }
+            let result = await runtime.messaging.send(request);
+            if (result?.needProbe && !request.probed) {
+                Object.assign(request, await probeMime(src), { probed: true });
+                result = await runtime.messaging.send(request);
+            }
+            if (!result?.ok) throw new Error(result?.message || result?.error);
         } catch (error) {
             console.warn("[BAIM download] Download failed", error);
             PVI.showMsg(runtime.i18n._("DOWNLOAD_FAILED"));

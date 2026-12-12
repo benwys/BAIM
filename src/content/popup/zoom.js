@@ -271,8 +271,8 @@
                 return;
             }
 
-            if (PVI.GLR.contains(e.target) || PVI.TBAR?.contains(e.target)) {
-                // clicking inside the gallery or toolbar - ignore
+            if (PVI.GLR.contains(e.target) || PVI.TBAR?.contains(e.target) || PVI.STRIP?.contains(e.target)) {
+                // clicking inside the gallery, toolbar or filmstrip - ignore
                 return;
             }
 

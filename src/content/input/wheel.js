@@ -72,6 +72,16 @@
             // const target = getElementsFromPoint(e.clientX, e.clientY)?.[0];
             if (!target) return;
             if (PVI.CAP?.contains(target) && PVI.CAP.scrollHeight > PVI.CAP.clientHeight) return;
+            // N22: the wheel scrolls an overflowing filmstrip instead of zooming or paging.
+            if (PVI.STRIP?.contains(target)) {
+                const strip = PVI.STRIP;
+                if (strip.scrollWidth > strip.clientWidth && !e.deltaX) {
+                    const unit = e.deltaMode === 1 ? 20 : e.deltaMode === 2 ? strip.clientWidth : 1;
+                    strip.scrollLeft += e.deltaY * unit;
+                }
+                runtime.dom.pdsp(e);
+                return;
+            }
 
             const classes = frameControl?.split(/\s+/) ?? [];
             const progress = classes.includes("vjs-progress-control") || target.closest(".vjs-progress-control");

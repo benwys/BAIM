@@ -141,7 +141,7 @@
         }
 
         // Preserve native keyboard activation and Tab traversal on focused popup controls.
-        if (target && (PVI.TBAR?.contains?.(target) || PVI.GLR?.contains?.(target))) {
+        if (target && (PVI.TBAR?.contains?.(target) || PVI.GLR?.contains?.(target) || PVI.STRIP?.contains?.(target))) {
             const tag = target.localName;
             if (tag === "button" || tag === "input") {
                 if (!hasMod && (key === "Enter" || key === " " || key === "Spacebar" || key === "Tab")) {
@@ -212,7 +212,83 @@
         return true;
     }
 
+    function itemThumb(item) {
+        let src = item?.[0];
+        const preview = item?.[2];
+        if (Array.isArray(src)) src = src[0];
+        if (!src || typeof src !== "string") return null;
+        if (src[0] === "#") src = PVI.httpPrepend(src.slice(1));
+        const video = runtime.video.isVideoUrl(src) || Boolean(item[1]?.includes?.(` type="videojs"`));
+        return { src: preview || src, video, tag: video && !preview ? "video" : "img" };
+    }
+
+    // N22: album filmstrip (hz.albumFilmstrip, off by default). A row of album
+    // thumbnails along the bottom of the full-zoom popup; a click shows that
+    // item and the strip stays open. Hidden while the gallery grid is open.
+    let stripAlbum = null;
+
+    function clearFilmstrip() {
+        stripAlbum = null;
+        if (!PVI.STRIP) return;
+        PVI.STRIP.hidden = true;
+        PVI.STRIP.textContent = "";
+    }
+
+    function buildFilmstrip(album) {
+        const total = album.length - 1;
+        const nodes = [];
+        for (let i = 1; i < album.length; i++) {
+            const thumb = itemThumb(album[i]);
+            if (!thumb) continue;
+            const label = tileLabel(album[i], i, total);
+            const media = { loading: "lazy", preload: "metadata", draggable: "false", src: thumb.src };
+            if (thumb.tag === "img") media.alt = "";
+            else media.muted = "";
+            nodes.push({
+                tag: "button",
+                attrs: { type: "button", "data-idx": i, title: label, "aria-label": label, class: thumb.video ? "vid" : "" },
+                nodes: [{ tag: thumb.tag, attrs: media }],
+            });
+        }
+        PVI.STRIP.textContent = "";
+        runtime.dom.buildNodes(PVI.STRIP, nodes);
+    }
+
+    function syncFilmstrip() {
+        const strip = PVI.STRIP;
+        if (!strip) return;
+        const album = PVI.TRG?.IMGS_album ? PVI.stack[PVI.TRG.IMGS_album] : null;
+        if (!runtime.cfg.current?.hz?.albumFilmstrip || !Array.isArray(album) || album.length < 3) {
+            clearFilmstrip();
+            return;
+        }
+        if (stripAlbum !== album) {
+            stripAlbum = album;
+            buildFilmstrip(album);
+        }
+        strip.hidden = PVI.galleryState === 2;
+        let current = null;
+        for (const btn of strip.querySelectorAll("[data-idx]")) {
+            const on = Number(btn.dataset.idx) === album[0];
+            if (on) {
+                btn.setAttribute("aria-current", "true");
+                current = btn;
+            } else {
+                btn.removeAttribute("aria-current");
+            }
+        }
+        // Keep the current item in view without scrolling the page.
+        if (current && !strip.hidden && strip.clientWidth) {
+            const left = current.offsetLeft - strip.clientLeft;
+            if (left < strip.scrollLeft || left + current.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+                strip.scrollLeft = Math.max(0, left - (strip.clientWidth - current.offsetWidth) / 2);
+            }
+        }
+    }
+
     runtime.gallery = {
+        syncFilmstrip,
+        clearFilmstrip,
         stopSlideshow,
         captureReturnFocus,
         shouldRestoreFocus,
@@ -279,6 +355,7 @@
             PVI.CAP.firstChild.textContent = idx + " / " + (album.length - 1);
             PVI.prepareCaption(PVI.TRG, album[idx][1]);
             PVI.set(album[idx][0]);
+            syncFilmstrip();
             runtime.preload.albumNeighbours(album, idx);
         },
 
@@ -388,6 +465,7 @@
                 PVI.set(`data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="${PVI.GLR._width}" height="${PVI.GLR._height}"></svg>`);
                 focusGalleryTile(album[0]);
             }
+            syncFilmstrip();
             runtime.bridge.galleryChanged();
         },
 
@@ -396,6 +474,18 @@
             if (ev.target.localName !== "img" && ev.target.localName !== "video") return;
             ev.preventDefault();
             PVI.album(String(ev.target.dataset.idx), true);
+        },
+
+        filmstripMouseDown: function (ev) {
+            if (ev?.button === 0) ev.stopPropagation();
+        },
+
+        filmstripClick: function (ev) {
+            if (!ev?.isTrusted || ev.button !== 0) return;
+            const btn = ev.target?.closest?.("[data-idx]");
+            runtime.dom.pdsp(ev);
+            if (!btn || !PVI.STRIP?.contains(btn)) return;
+            PVI.album(String(btn.dataset.idx), true);
         },
 
         galleryKeydown: function (ev) {
