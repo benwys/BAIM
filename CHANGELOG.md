@@ -3,6 +3,27 @@
 All notable changes to **BAIM: Born Again Imagus** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.3.0] — 2026-12-12
+
+### Features (V2-W3)
+
+- **Video Comfort & Frame Parity (`N15`, `N16`):** Added a playback-speed HUD, remembered speed (`hz.videoRate` with an Options control) and an audio poster that follows the theme (`N15`); brought the strict-CSP player frame to parity with in-page playback: quality selector, original audio track, `hideControlsDelay`, `mediaVolOrient`, `audioPosterMode` and the `controls` op (`N16`).
+- **Toolbar & Zoom (`N17`–`N19`):** Added a visual toolbar configurator with button and corner picker writing `hz.toolbarButtons` (`N17`), a full-zoom placement option (centered or near the cursor) with `1`–`5` fit keys staying in hover mode when `zoomInHover` is on (`N18`), and a localized on/off toast for the `Shift+Tab` Hi-Res toggle, which now lasts until page reload without writing `hz.hiRes` (`N19`).
+- **Captions, Saving, Filmstrip & Input (`N20`–`N23`):** Made captions selectable in full zoom, added an optional size/type badge in hover mode and a bounded, scrolling caption box that never covers the image (`N20`); added optional WebP/AVIF → PNG/JPEG conversion on save with a memory cap, `{caption}` and `{total}` filename tokens, and MIME sniffing in private and container tabs (`N21`); added an optional album filmstrip (`N22`); added options to turn off the right-button long-press for full zoom, opt-in drag-to-save and a configurable video frame step (`N23`).
+- **Sieve Editor (`N27`):** Added filter chips (disabled, custom `_`, modified vs `sieveBase`, JS), inline `sieveValidate` messages and keyboard reordering of rules.
+- **Optional Header Adapter (`N29`, spike `S4`):** Bundled rules marked as needing request headers can send them on their XHR and `fetch()` requests. The feature is off by default and asks for the optional `webRequest` and `webRequestBlocking` permissions only when turned on (`U6`); it touches only marker rules. Ships header entries for Reddit, dcinside, Facebook and DuckDuckGo from the Kenko2 2026-12-01 sieve package (`src/data/sieve-headers.json`).
+- **Mass Download (`MD5`–`MD8`):** Added the `md.filename` template with `{index:03}`-style padding, `saveRules` and a conflict mode (`uniquify`/`overwrite`/`prompt`) (`MD5`); non-destructive pause/resume and an opt-in cross-session duplicate skip (`MD6`); lazy album items resolved through a second hop, the `albumMode` filter applied before resolving, `sameGallery` robust to rewritten URLs, at most 4 concurrent scans per host, CSS background images and a pre-download picker (`MD7`); retries of 403/WAF failures through a capped (10 MiB) page-context Blob fetch (`MD8`).
+- **Vendored-Library Provenance (`R2`, spike `S3`):** Every file in `src/lib/` is now an unmodified release from its official npm tarball (Ace 1.43.3, Acorn 8.19.0, JS Beautifier 2.0.3, Video.js 8.23.9), listed with URL and SHA-256 in `src/lib/PROVENANCE.md` and checked by a unit test. BAIM's Video.js changes moved into BAIM-owned adapter files, the Ace regex mode moved into Options, and Video.js loads lazily.
+
+### Robustness, Performance, Accessibility & Tests (V2-W2)
+
+- **Performance (`PF1`, `PF2`, `N31`):** Improved sieve index host extraction for alternations, wildcard subdomains and rules where only one of `link`/`img` has a host (`PF1`); made content start-up and preference rebuilds cheaper (`PF2`); stopped storing `sieveBase` and its backup as full copies when they equal the bundled snapshot, keeping a `sha256` reference instead (`N31`).
+- **Accessibility & Layout (`N24`, `N25`):** WCAG AA pass on Options (headings, tablist, modal focus trap and focus return, 4.5:1 contrast), popup toasts with `role="status"`, keyboard-reachable gallery tiles and `aria-expanded` on sieve editor rows (`N24`); responsive Options breakpoints, `prefers-reduced-motion` and `forced-colors` support (`N25`).
+- **Onboarding & i18n (`N26`, `N28`):** Onboarding offers the `hz.deactivate` choice and "Import settings from Imagus/Reborn/mod", and can be reopened from Options → Info (`N26`); removed dead locale keys, set `lang`/`dir` from the UI locale, generated `locales.json` completeness and added a translator export of missing keys (`N28`).
+- **Sieve Update (`N30`):** Added `npm run sieve:bump` with a diff tool, filled site gaps (LinkedIn `media.licdn.com/dms/image/`, Mastodon, Misskey, Substack, Telegram, Catbox) and anchored `ShutterStock`.
+- **Release Hygiene (`R3`):** The release manifest requests exactly the permissions of the permission review (`alarms` removed), adds `homepage_url` and `developer`, and uses a scalable toolbar icon.
+- **Tests & CI (`Q1`, `Q6`–`Q11`):** Split E2E into suites (`core`, `popup`, `sieve`, `video`, `md`, `fresh`) with predicate waits (`Q1`); added Mass Download E2E for `current`/`all`, the `keys.downloadAll` hotkey and the HTML fallback (`Q6`), an automated Firefox 140 ESR gate (`Q7`), offline golden fixtures for top bundled rules (`Q8`), static checks for all 14 locales and ESLint `no-undef`/`no-unused-vars` (`Q9`), a CI workflow and a browser-restart E2E (`Q10`), and a DOM-leak and latency guard (`Q11`).
+
 ## [0.2.0] — 2026-12-08
 
 ### Security & Core Correctness (V2-W1)
