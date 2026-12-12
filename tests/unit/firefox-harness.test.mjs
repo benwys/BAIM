@@ -3,7 +3,8 @@ import { access, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promise
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { readExtension, seedProfile } from '../e2e/firefox.mjs';
+import { runInNewContext } from 'node:vm';
+import { getScriptErrors, readExtension, seedProfile } from '../e2e/firefox.mjs';
 
 async function exists(path) {
   try {
@@ -134,4 +135,48 @@ test('readExtension rejects invalid manifest_version, path-traversal gecko id, a
     options_ui: { page: 'options.html' },
   }, { seedData: false });
   await assert.rejects(() => readExtension(mv3NoId), /needs a Gecko ID to pre-grant userScripts/);
+});
+
+test('T47: console failures retain stackless frame errors and stacks pointing into the add-on', async () => {
+  const origin = 'moz-extension://fixture';
+  class ScriptError {
+    static warningFlag = 1;
+    constructor(fields) {
+      Object.assign(this, {
+        category: 'content javascript', flags: 0, errorMessage: 'Permission denied',
+        sourceName: origin + '/player/player.html#frame', lineNumber: 9, columnNumber: 15,
+        innerWindowID: 31, outerWindowID: 29, isFromPrivateWindow: true, timeStamp: 12345,
+        stack: null,
+      }, fields);
+    }
+  }
+  const stack = 'widget@resource://widget.js:1:2\nopen@' + origin + '/popup.js:42:7';
+  const messages = [
+    new ScriptError(),
+    new ScriptError({ category: 'chrome javascript', sourceName: 'resource://widget.js',
+      errorMessage: 'Widget error', stack: { toString: () => stack } }),
+    new ScriptError({ flags: ScriptError.warningFlag }),
+    new ScriptError({ sourceName: 'https://page.test/script.js' }),
+  ];
+  // Run the same serialized function that Firefox receives via BiDi.
+  const browser = { connection: {
+    async send(method, params) {
+      if (method === 'browsingContext.getTree') return { result: { contexts: [{ context: 'chrome' }] } };
+      assert.equal(method, 'script.callFunction');
+      const fn = runInNewContext('(' + params.functionDeclaration + ')', {
+        WebExtensionPolicy: {}, Ci: { nsIScriptError: ScriptError },
+        Services: { console: { getMessageArray: () => messages } },
+      });
+      const value = fn(...params.arguments.map(arg => arg.value));
+      return { result: { type: 'success', result: { value } } };
+    },
+  } };
+  const errors = await getScriptErrors(browser, origin);
+  assert.equal(errors.length, 2);
+  assert.match(errors[0], /Permission denied .*player\.html#frame:9:15/);
+  assert.match(errors[0], /innerWindowID=31 outerWindowID=29/);
+  assert.match(errors[0], /isFromPrivateWindow=true timeStamp=12345/);
+  assert.match(errors[0], /stack: <unavailable>/);
+  assert.match(errors[1], /Widget error .*widget\.js:9:15/);
+  assert.ok(errors[1].includes(stack));
 });

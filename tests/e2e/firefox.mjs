@@ -967,7 +967,16 @@ export async function getScriptErrors(browser, origin) {
       !(message.flags & Ci.nsIScriptError.warningFlag) &&
       (message.sourceName?.startsWith(`${extensionOrigin}/`) ||
        String(message.stack).includes(`${extensionOrigin}/`)))
-    .map(message => `${message.errorMessage} (${message.sourceName}:${message.lineNumber})`)),
+    .map(message => {
+      // Serialize SavedFrame in Firefox before crossing BiDi or Marionette.
+      const stack = message.stack ? String(message.stack) : '<unavailable>';
+      return [
+        `${message.errorMessage} (${message.sourceName}:${message.lineNumber}:${message.columnNumber})`,
+        `  ${message.category} innerWindowID=${message.innerWindowID} outerWindowID=${message.outerWindowID}`,
+        `  isFromPrivateWindow=${message.isFromPrivateWindow} timeStamp=${message.timeStamp}`,
+        `  stack: ${stack}`,
+      ].join('\n');
+    })),
   [origin], 'Firefox could not read the browser console for smoke checks.');
   return JSON.parse(raw);
 }
