@@ -1531,16 +1531,16 @@
     "message": "Użyj {index:03}_{name}.{ext}, aby numerować pliki od 001. Reguły wyboru folderu dla witryn są takie same jak przy zapisie pojedynczych plików."
   },
   "MD_CONFLICT_ACTION": {
-    "message": "Jeśli plik już istnieje"
+    "message": "Sposób zapisu plików"
   },
   "MD_CONFLICT_UNIQUIFY": {
-    "message": "Dodaj numer do nazwy"
+    "message": "Numeruj powtarzające się nazwy"
   },
   "MD_CONFLICT_OVERWRITE": {
-    "message": "Nadpisz plik"
+    "message": "Nadpisuj istniejące pliki"
   },
   "MD_CONFLICT_PROMPT": {
-    "message": "Zapytaj, gdzie zapisać"
+    "message": "Pokaż „Zapisz jako” dla każdego pliku"
   },
   "MD_CROSS_SESSION_DEDUP": {
     "message": "Pomijaj pliki pobrane w poprzednich sesjach"
@@ -2097,5 +2097,23 @@
   },
   "SIV_VAL_GENERIC": {
     "message": "Nieprawidłowa definicja reguły"
+  },
+  "SIV_HEADERS": {
+    "message": "Zezwól regułom na zmianę nagłówków żądań"
+  },
+  "SIV_HEADERS_HELP": {
+    "message": "Niektóre witryny wymagają określonych nagłówków, aby wczytać multimedia. Firefox poprosi o uprawnienia webRequest i webRequestBlocking. BAIM zmienia nagłówki tylko we własnych żądaniach oznaczonych przez reguły dla obsługiwanych witryn. Wyłączenie tej opcji natychmiast cofa oba uprawnienia."
+  },
+  "SIV_HEADERS_DENIED": {
+    "message": "Firefox nie przyznał obu uprawnień. Zmiana nagłówków jest wyłączona."
+  },
+  "SIV_HEADERS_CHANGE_FAILED": {
+    "message": "Nie udało się zmienić uprawnień do modyfikacji nagłówków. Sprawdź uprawnienia BAIM w Firefoksie."
+  },
+  "SIV_HEADERS_CHECK_FAILED": {
+    "message": "Nie udało się sprawdzić uprawnień do modyfikacji nagłówków. Odśwież stronę opcji, aby spróbować ponownie."
+  },
+  "SAVE_CONVERT_SKIPPED": {
+    "message": "Nie udało się przekonwertować obrazu. Zapisano go w oryginalnym formacie."
   }
 }

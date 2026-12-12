@@ -1488,6 +1488,21 @@ details.advanced_no_ui > pre {
     margin: 4px 0 0 18px;
     padding: 0;
 }
+/* Let the setting determine the section width, then wrap its explanation. */
+#sieve_headers_help,
+#sieve_headers_status {
+    contain: inline-size;
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+}
+#sieve_headers_help {
+    font-size: 13px;
+    line-height: 1.45;
+    color: var(--text-muted);
+}
+#sieve_headers_status:empty {
+    display: none;
+}
 .perm_note {
     margin: 2px 6px 8px 30px;
     padding: 6px 10px;

@@ -696,6 +696,7 @@ function validateGrantsField(fld) {
 function isTrackedFormField(el) {
     if (!el) return false;
     if (
+        el.id === "sieve_headers" ||
         el.id === "sieve_search" ||
         el.id === "options_search" ||
         el.id === "sieve_test_url" ||
@@ -839,6 +840,58 @@ async function requestHistoryPermission() {
         console.warn("[BAIM options] History permission request declined or unavailable:", err);
     }
     await refreshHistoryPermissionNote();
+}
+
+function initHeaderPermissions() {
+    const toggle = $("sieve_headers");
+    const status = $("sieve_headers_status");
+    const grants = { permissions: ["webRequest", "webRequestBlocking"] };
+    let revision = 0;
+    let pending = false;
+
+    async function refresh(message = "") {
+        const current = ++revision;
+        try {
+            const granted = await browser.permissions.contains(grants);
+            if (current !== revision) return;
+            toggle.checked = granted;
+            toggle.disabled = false;
+            status.textContent = message;
+        } catch (err) {
+            if (current !== revision) return;
+            console.error("[BAIM options] Cannot read header permissions:", err);
+            toggle.disabled = true;
+            status.textContent = _("SIV_HEADERS_CHECK_FAILED");
+        }
+    }
+
+    toggle.addEventListener("click", async event => {
+        // Keep the previous state until Firefox confirms both grants.
+        event.preventDefault();
+        if (!event.isTrusted || pending) return;
+        const enable = toggle.checked;
+        pending = true;
+        ++revision;
+        let message = "";
+        try {
+            const changed = enable
+                ? await browser.permissions.request(grants)
+                : await browser.permissions.remove(grants);
+            if (!changed) message = enable ? _("SIV_HEADERS_DENIED") : _("SIV_HEADERS_CHANGE_FAILED");
+        } catch (err) {
+            console.error("[BAIM options] Cannot change header permissions:", err);
+            message = _("SIV_HEADERS_CHANGE_FAILED");
+        }
+        pending = false;
+        await refresh(message);
+    });
+
+    function onPermissionsChanged(change) {
+        if (!pending && change.permissions?.some(p => grants.permissions.includes(p))) refresh();
+    }
+    browser.permissions.onAdded.addListener(onPermissionsChanged);
+    browser.permissions.onRemoved.addListener(onPermissionsChanged);
+    refresh();
 }
 
 function renderAdvancedNoUi() {
@@ -1484,6 +1537,7 @@ window.addEventListener(
             markDirty("saveRules");
         });
 
+        initHeaderPermissions();
         $("hz_history")?.addEventListener("change", function () {
             if (this.checked) {
                 requestHistoryPermission();

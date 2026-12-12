@@ -1531,16 +1531,16 @@
     "message": "Use {index:03}_{name}.{ext} to number files from 001. The same site folder rules apply as for individual saves."
   },
   "MD_CONFLICT_ACTION": {
-    "message": "If a file already exists"
+    "message": "How to save files"
   },
   "MD_CONFLICT_UNIQUIFY": {
-    "message": "Add a number to the name"
+    "message": "Number duplicate names"
   },
   "MD_CONFLICT_OVERWRITE": {
-    "message": "Overwrite the file"
+    "message": "Overwrite existing files"
   },
   "MD_CONFLICT_PROMPT": {
-    "message": "Ask where to save"
+    "message": "Show “Save As” for each file"
   },
   "MD_CROSS_SESSION_DEDUP": {
     "message": "Skip previous downloads across sessions"
@@ -2097,5 +2097,23 @@
   },
   "SIV_VAL_GENERIC": {
     "message": "Invalid rule definition"
+  },
+  "SIV_HEADERS": {
+    "message": "Allow request header changes for sieve rules"
+  },
+  "SIV_HEADERS_HELP": {
+    "message": "Some sites require specific headers to load media. Firefox will ask for webRequest and webRequestBlocking. BAIM changes headers only for its own marked rule requests to supported sites. Turning this off immediately removes both permissions."
+  },
+  "SIV_HEADERS_DENIED": {
+    "message": "Firefox did not grant both permissions. Header changes are off."
+  },
+  "SIV_HEADERS_CHANGE_FAILED": {
+    "message": "Could not change the header permissions. Check BAIM’s permissions in Firefox."
+  },
+  "SIV_HEADERS_CHECK_FAILED": {
+    "message": "Could not check the header permissions. Reload Options to try again."
+  },
+  "SAVE_CONVERT_SKIPPED": {
+    "message": "Saved in the original format because the image could not be converted."
   }
 }
