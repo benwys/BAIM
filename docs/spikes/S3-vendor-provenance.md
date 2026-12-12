@@ -1,6 +1,6 @@
 # Spike S3: provenance of the vendored libraries (R2)
 
-Status: decision document, 2026-12-08 (V2-W2). Probe: Feat, running the Player package V2-W2-P (board #747, #748), with
+Status: decision document, 2026-12-08 (V2-W2); implemented in V2-W3 (§6). §1–§5 record the state before R2. Probe: Feat, running the Player package V2-W2-P (board #747, #748), with
 prototypes on Firefox 161. Decision owner: the architect. Implementation: R2 in V2-W3-P (Player), with the
 cross-group steps in §4.
 
@@ -101,3 +101,19 @@ step 2.
 
 The npm hashes of `acorn.js` and `beautify.js` were computed by the architect from the official tarballs
 (`registry.npmjs.org`), so step 4 no longer depends on cdnjs, which returned HTTP 403 here.
+
+## 6. As landed (V2-W3)
+
+R2 is in: ce5c5a3 (Ace regex mode), ca8ef9b (Video.js), 3e56fa7 (Acorn and JS Beautifier, step 4). `src/lib/` now
+holds only files from official npm tarballs, and `src/lib/PROVENANCE.md` is the authoritative list:
+
+| File | Source (npm tarball → path) | SHA-256 |
+|---|---|---|
+| `ace/*` (9 files) | `ace-builds-1.43.3.tgz` → `package/src-min-noconflict/` | per file in `PROVENANCE.md` |
+| `acorn.js` | `acorn-8.19.0.tgz` → `package/dist/acorn.js` | `b95392d79457d0357555c5ed3e56302d074b92dff119bcf3b44179500b10e9df` |
+| `beautify.js` | `js-beautify-2.0.3.tgz` → `package/js/lib/beautify.js` | `e6faadb6576a35467538daee02f028152808b5b4d82f80aca57e6bfeb4ba11c7` |
+| `video.js` | `video.js-8.23.9.tgz` → `package/dist/video.js` | `39b2fe4c70e61f8661a69f1d32aef3f7d4c4d1ad63e439a794d9dd114ca424db` |
+| `video-js.css` | `video.js-8.23.9.tgz` → `package/dist/video-js.css` | `fa362aecd5c3248ab96dfb98a97644f1d0fcf851a97cc6f52f3fe0295778a1c6` |
+
+`acorn.min.js`, `beautify.min.js`, `videojs_mod.{js,css}` and `ace/mode-regex.js` are gone, and nothing is taken
+from cdnjs.

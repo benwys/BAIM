@@ -102,9 +102,9 @@ the existing `common/img/icon.png` and `icon-18.png`, a literal `"name": "BAIM"`
 
 | Context | Files | Owns |
 |---|---|---|
-| Background page (persistent) | `src/background/**`, `src/shared/**`, `lib/acorn.min.js` (`lib/acorn.js` after R2) | Settings store and migrations, sieve store, compile, update and merge, grants evaluation, `resolve` fetches, downloads, history, menus, toolbar toggle and badge, async transform, frame relay, Mass Download engine (optional) |
+| Background page (persistent) | `src/background/**`, `src/shared/**`, `lib/acorn.js` (npm `acorn@8.19.0`) | Settings store and migrations, sieve store, compile, update and merge, grants evaluation, `resolve` fetches, downloads, history, menus, toolbar toggle and badge, async transform, frame relay, Mass Download engine (optional) |
 | Content script (every frame) | `src/shared/**`, `src/content/**` | Hover engine, sieve matching and JS execution, popup UI in shadow DOM, input, media, gallery, client side of actions |
-| Options page | `src/shared/**`, `src/options/**`, `lib/ace`, `lib/beautify.min.js` (`lib/beautify.js` after R2) | Settings UI, sieve editor and update preview, grants, import/export, onboarding, themes |
+| Options page | `src/shared/**`, `src/options/**`, `lib/ace`, `lib/acorn.js`, `lib/beautify.js` (npm `js-beautify@2.0.3`) | Settings UI, sieve editor and update preview, grants, import/export, onboarding, themes |
 | Mass Download (optional) | `src/mass-download/**` | Section 7.3. Injected only when `md.enabled` |
 
 ### 2.2 File layout
@@ -748,7 +748,7 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 | ID | Item | Acceptance |
 |---|---|---|
 | R1 | Unlisted release procedure | `docs/RELEASE.md` (architect) lists the steps: gates, `test:release` (Q3), version bump (U11), `CHANGELOG.md`, `web-ext sign --channel=unlisted`, publishing the signed XPI and `updates.json` on the update site (U8), an update test from the previous version, and the optional `full` sieve pack (U10). `src/.amo-upload-uuid` is in `.gitignore`. The procedure is followed for 0.2.0 |
-| R2 | Vendored-library provenance for **every** file in `src/lib/` (`ace/*`, `acorn.min.js`, `beautify.min.js`, `videojs_mod.{js,css}`): unmodified releases with recorded URL and SHA-256; BAIM behaviour moved into BAIM-owned files. Plan in [spikes/S3-vendor-provenance.md](spikes/S3-vendor-provenance.md), summarized below the table | S3 is done (2026-12-08). The batches in S3 §4 apply. Then `src/lib/PROVENANCE.md` lists each file with its upstream URL, version and SHA-256. A unit test checks that every file under `src/lib/` (except `PROVENANCE.md`) is listed and matches its hash. K2, S1 §4, N6, N16 and the options Ace editor pass on Firefox 161 and 140 ESR |
+| R2 | Vendored-library provenance for **every** file in `src/lib/` (`ace/*`, `acorn.js`, `beautify.js`, `video.js`, `video-js.css`, all from official npm tarballs; they replaced `acorn.min.js`, `beautify.min.js` and `videojs_mod.{js,css}`): unmodified releases with recorded URL and SHA-256; BAIM behaviour moved into BAIM-owned files. Plan in [spikes/S3-vendor-provenance.md](spikes/S3-vendor-provenance.md), summarized below the table | S3 is done (2026-12-08). The batches in S3 §4 landed in V2-W3 (ce5c5a3, ca8ef9b, 3e56fa7). `src/lib/PROVENANCE.md` lists each file with its upstream URL, version and SHA-256. A unit test checks that every file under `src/lib/` (except `PROVENANCE.md`) is listed and matches its hash. K2, S1 §4, N6, N16 and the options Ace editor pass on Firefox 161 and 140 ESR |
 | R3 | Manifest release hygiene: permissions exactly as in §11.1 (U6; `alarms` leaves the release manifest), `homepage_url`, `developer`, scalable toolbar icon (values in §1.5 "v2 changes") | `test:release` asserts the release manifest, including the §11.1 permission sets. Lint stays within §9 |
 | R4 | Listed AMO package (U3 and U5 settled on 2026-12-08; `LICENSE` lands earlier, in V2-W1-D): reviewer notes (`docs/release/AMO-REVIEWER-NOTES.md`: CSP, `DANGEROUS_EVAL`, minified libraries and their provenance, the sieve model), store texts with the U1 name, scripted screenshots; the listed package without `update_url` (U11) | Lint without `--self-hosted` on the listed package: 0 errors. A scripted screenshot run produces the 8 README screenshots from fixtures. The manual checklist passes on 161 and 140 ESR |
 
@@ -757,7 +757,7 @@ infrastructure, **R** release. Features continue **N** and **MD**, and unit test
 - Every other vendored file comes from the official npm tarball of its release:
   - `videojs_mod.{js,css}` → unmodified `lib/video.js` and `lib/video-js.css` (8.23.9);
   - `acorn.min.js` → `lib/acorn.js` (`acorn@8.19.0` `dist/acorn.js`), and `beautify.min.js` → `lib/beautify.js`
-    (`js-beautify@2.0.3` `js/lib/beautify.js`). The minified files matched only a CDN build (F102);
+    (`js-beautify@2.0.3` `js/lib/beautify.js`). The minified files matched only a cdnjs build, not an npm file (F102);
   - `ace/keybinding-vscode.js` → its upstream `src-min-noconflict` build.
 - `ace/mode-regex.js` is BAIM code and moves to `options/ace-mode-regex.js`.
 - BAIM behaviour lives in `player/videojs-baim-adapter.js` and the content-only `content/media/videojs-worker-bridge.js`,
