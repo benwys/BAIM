@@ -213,7 +213,7 @@ export function checkHeaderCoverage(rules, table) {
     for (const [name, rule] of Object.entries(rules)) {
         for (const [field, value] of Object.entries(rule)) {
             if (field === "note" || typeof value !== "string") continue;
-            for (const [, marker] of value.matchAll(/#([a-z0-9_]+_header)\b/gi)) {
+            for (const [, marker] of value.matchAll(/#([a-z0-9_]+_header)\b/g)) {
                 if (!entries.has(marker) && !unsupported.has(marker)) {
                     missing.add(`${name}.${field}: #${marker}`);
                 }

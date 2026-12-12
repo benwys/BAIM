@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "marker": "dcinside_header",
+      "hosts": ["*.dcinside.com"],
+      "headers": {
+        "Referer": "https://gall.dcinside.com/",
+        "Origin": "https://gall.dcinside.com"
+      },
+      "source": "https://www.reddit.com/r/imagus/comments/1ya18mc/sieve_update_for_imagus_20261201/",
+      "sourceRules": ["DCINSIDE_1", "DCINSIDE_2"]
+    },
+    {
       "marker": "ddg_header",
       "hosts": ["https://duckduckgo.com/*"],
       "headers": {
@@ -12,9 +22,11 @@
       "marker": "fb_header",
       "hosts": ["www.facebook.com", "facebook.com", "fb.watch"],
       "headers": {
-        "Origin": "https://www.facebook.com"
+        "Origin": "https://www.facebook.com",
+        "Sec-Fetch-Mode": "navigate"
       },
-      "source": "https://www.reddit.com/r/imagus/comments/1qtwswg/help_facebook_images_on_google_images_not/"
+      "source": "https://www.reddit.com/r/imagus/comments/1ya18mc/sieve_update_for_imagus_20261201/",
+      "sourceRules": ["FB_10", "FB_11"]
     },
     {
       "marker": "instagram_header",
@@ -27,6 +39,16 @@
       "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L382-L395"
     },
     {
+      "marker": "reddit_post_header",
+      "hosts": ["reddit.com", "www.reddit.com", "old.reddit.com"],
+      "headers": {
+        "Origin": "https://www.reddit.com",
+        "Referer": "https://www.reddit.com/"
+      },
+      "source": "https://www.reddit.com/r/imagus/comments/1ya18mc/sieve_update_for_imagus_20261201/",
+      "sourceRules": ["REDDIT_4", "REDDIT_5"]
+    },
+    {
       "marker": "turboimagehost_header",
       "hosts": ["turboimagehost.com", "www.turboimagehost.com"],
       "headers": {
@@ -37,30 +59,26 @@
   ],
   "unsupported": [
     "bunkr_header",
-    "dcinside_header",
     "imagebam_header",
     "instagram_stories_header",
     "kemono_header",
     "mp4upload_header",
-    "reddit_post_header",
     "sankaku_header"
   ],
   "unsupportedSources": {
-    "dcinside_header": {
-      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml",
-      "reason": "No verified request header for this marker in the published snapshot."
-    },
     "imagebam_header": {
-      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L291-L304",
-      "reason": "The published rules modify Cookie and a response header. Both are outside the adapter allow-list."
+      "source": "https://www.reddit.com/r/imagus/comments/1ya18mc/sieve_update_for_imagus_20261201/",
+      "reason": "The published rules modify Cookie and a response header. Both are outside the adapter allow-list.",
+      "sourceRules": ["IMAGEBAM_1", "IMAGEBAM_2"]
     },
     "instagram_stories_header": {
-      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L368-L395",
+      "source": "https://www.reddit.com/r/imagus/comments/1ya18mc/sieve_update_for_imagus_20261201/",
       "reason": "The published Instagram request headers cover a different marker. No verified Stories rule is available."
-    },
-    "reddit_post_header": {
-      "source": "https://github.com/Jaidlab/imagus-sieves/blob/e312f344c6deccf0787b9927f2d7eab153056443/src/2025.12.01/headers.yml#L571-L577",
-      "reason": "The published Reddit rule modifies a response header by host. No verified request header for this marker is available."
     }
+  },
+  "publication": {
+    "source": "https://www.reddit.com/r/imagus/comments/1ya18mc/sieve_update_for_imagus_20261201/",
+    "file": "SMH_RULES_2026.11.04_154.conf",
+    "sha256": "15b9ad8032040c83a64c8e0fe02c21420bcb0ed81bd8cc92fdc66374447aa094"
   }
 }
