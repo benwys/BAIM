@@ -16,7 +16,6 @@ import { serveFixtures } from '../tests/e2e/fixtures.mjs';
 
 const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const SRC_DIR = join(ROOT, 'src');
-const EXPECTED_UPDATE_URL = 'https://benwys.github.io/BAIM/updates.json';
 const EXPECTED_HOMEPAGE_URL = 'https://github.com/benwys/BAIM';
 const EXPECTED_DEVELOPER = { name: 'BAIM contributors', url: EXPECTED_HOMEPAGE_URL };
 const EXPECTED_REQUIRED_PERMS = ['<all_urls>', 'storage', 'downloads', 'menus', 'clipboardWrite', 'cookies'];
@@ -532,7 +531,7 @@ async function main() {
     const leakedDots = dotZip.entries.map(e => e.name).filter(n => n.split('/').some(seg => seg.startsWith('.')));
     assert.deepEqual(leakedDots, [], `Q3: XPI must never pack .amo-upload-uuid or dotfiles, found: ${leakedDots.join(', ')}`);
 
-    // 2. Inspect built XPI contents: 0 sieve-remote.mjs, 0 .amo-upload-uuid, 0 dotfiles, LICENSE parity, U8 update_url.
+    // 2. Inspect built XPI contents: 0 sieve-remote.mjs, 0 .amo-upload-uuid, 0 dotfiles, LICENSE parity, U11 listed channel.
     const { entries, readEntryData } = readZipEntries(xpiPath);
     const names = entries.map(e => e.name.replaceAll('\\', '/'));
     assert(names.length > 50, `Expected >50 entries in release XPI, got ${names.length}`);
@@ -584,17 +583,9 @@ async function main() {
     assert.equal(Buffer.compare(xpiLicenseBytes, repoLicenseBytes), 0,
       'U5: Release XPI common/LICENSE.txt must be byte-identical to repo LICENSE.');
 
-    // U8: check update_url (required on unlisted 0.x releases >= 0.2.0; validated whenever present; absent on listed 1.0.0+).
-    const updateUrl = xpiManifest.browser_specific_settings?.gecko?.update_url;
-    const major = Number(String(xpiManifest.version || '0').split('.')[0]) || 0;
-    if (updateUrl !== undefined) {
-      assert.equal(updateUrl, EXPECTED_UPDATE_URL,
-        `U8: manifest update_url must be ${EXPECTED_UPDATE_URL}, got ${JSON.stringify(updateUrl)}`);
-    } else if (xpiManifest.version !== '0.1.0' && major < 1) {
-      assert.fail(`U8: Unlisted release ${xpiManifest.version} must declare gecko.update_url = ${EXPECTED_UPDATE_URL}.`);
-    } else if (xpiManifest.version === '0.1.0') {
-      console.log(`test:release: note — manifest version is 0.1.0 (U8 update_url enforced from 0.2.0 / once added)`);
-    }
+    assert.equal(xpiManifest.version, srcManifest.version, 'Release XPI version must match the source manifest.');
+    assert.equal(Object.hasOwn(xpiManifest.browser_specific_settings.gecko, 'update_url'), false,
+      'U11: Listed AMO releases must omit gecko.update_url.');
     console.log(`test:release: XPI archive OK (${names.length} entries, 0 remote/dotfiles, R3 manifest/icon OK, LICENSE parity OK)`);
 
     // 3. Unpack XPI and lint the exact unpacked XPI contents against SPEC §9 allow-list.
@@ -603,7 +594,6 @@ async function main() {
     const lintRun = spawnSync(webExtBin, [
       'lint',
       '--source-dir', unpackedDir,
-      '--self-hosted',
       '--output', 'json',
     ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     let lintReport;
