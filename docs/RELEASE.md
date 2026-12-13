@@ -1,8 +1,9 @@
 # BAIM release procedure (R1)
 
-Status: 2026-12-08, for the unlisted releases 0.2.0 and 0.3.0 (SPEC §11 U8, U11; §12.6 R1). The switch to the listed
-channel for 1.0.0 is in §7. The user signs and publishes, because both steps need the user's AMO API credentials and
-push access. The swarm prepares everything before that.
+Status: 2026-12-08 (updated 2026-12-14 for listed 1.0.0 in §7). Sections §1–§6 cover the unlisted releases 0.2.0 and
+0.3.0 (SPEC §11 U8, U11; §12.6 R1). The listed 1.0.0 release and the `updates.json` hand-over are in §7. The user signs
+and publishes, because both steps need the user's AMO API credentials and push access. The swarm prepares everything
+before that.
 
 ## 1. Fixed facts
 
@@ -173,23 +174,130 @@ on the new version, and the fix ships as the next patch version.
 | File | Owner (ROADMAP-v2 groups) |
 |---|---|
 | `src/manifest.json` (`version`, `update_url`, permissions) | Core |
-| `package.json` `version`, `test:release`, `docs/MANUAL-TEST.md` | Test |
-| `CHANGELOG.md`, `README.md`, `LICENSE`, `src/common/LICENSE.txt` | UI |
-| `docs/RELEASE.md` | Architect |
+| `package.json`, `package-lock.json` (`version`), `test:release`, `docs/MANUAL-TEST.md` | Test |
+| `CHANGELOG.md`, `README.md`, `LICENSE`, `src/common/LICENSE.txt`, `docs/release/store/**` | UI |
+| `docs/RELEASE.md`, `docs/release/AMO-REVIEWER-NOTES.md` | Architect |
 | AMO signing, `gh-pages`, tags, pushes | the user |
 
-## 7. Listed 1.0.0 (U11)
+## 7. Listed 1.0.0 (U11, R4)
 
-U3 and U5 are settled, so 1.0.0 goes to the **listed** channel once R2, R3 and R4 are green.
+U3 and U5 are settled, so 1.0.0 moves to the **listed** AMO channel once R2, R3 and R4 are green.
 
-- The listed package has **no** `update_url` (V2-W4-B). addons-linter reports `MANIFEST_UPDATE_URL` as an error for
-  listed uploads; `npm run -s lint` runs with `--self-hosted` and does not show it, so R4 adds a lint run without that
-  flag on the listed package.
-- Sign with `--channel=listed`. This needs the AMO listing (name per U1, store texts, screenshots, licence MIT) and
-  goes through human review. `docs/release/AMO-REVIEWER-NOTES.md` (V2-W4-R) answers the expected questions.
-- After approval, add a final `updates.json` entry for 1.0.0 whose `update_link` is the AMO download URL of the listed
-  file and whose `update_hash` is that file's SHA-256. Self-distributed installs then update to the listed 1.0.0. That
-  version has no `update_url`, so from then on Firefox asks AMO for updates.
-- Installs of 0.1.0 have no `update_url` either, so they too ask AMO, and should receive the listed version once it
-  exists. Check this with a 0.1.0 profile after approval and record the result here.
-- Keep `updates.json` online after the switch, for installs that have not updated yet.
+### 7.1 Manifest and package differences from §1
+
+- **No `update_url` (U11).** `src/manifest.json` sets `"version": "1.0.0"` and omits
+  `browser_specific_settings.gecko.update_url`. addons-linter reports `MANIFEST_UPDATE_URL` as an error on listed
+  uploads. Because `npm run -s lint` passes `--self-hosted` and hides that error, the listed release also runs
+  `web-ext lint` **without** `--self-hosted` (and `test:release` asserts both the absent `update_url` and the listed
+  lint pass).
+- **Permissions and licence (R3, U5).** `permissions` and `optional_permissions` match SPEC §11.1 (`alarms` absent), and
+  `common/LICENSE.txt` in the XPI matches the repository root `LICENSE` (MIT + upstream credits).
+- **Exclusions (U2, R1).** `background/sieve-remote.mjs` and all dotfiles (including `src/.amo-upload-uuid`) stay out
+  of the XPI.
+
+### 7.2 Steps for the listed 1.0.0 release
+
+| # | Step | Who |
+|---|---|---|
+| 1 | V2-W4 exit is reached on `main`: every V2-W4 task is accepted and no P0/P1 finding is open | Coordinator, verifier |
+| 2 | `src/manifest.json` set to `1.0.0` with `gecko.update_url` removed; final R3 check | Core (T49) |
+| 3 | `package.json` and `package-lock.json` bumped to `1.0.0`; `test:release` adapted for the listed 1.0.0 package | Test (T53) |
+| 4 | Store texts (`docs/release/store/en.md`, `pl.md`), `README.md`, `CHANGELOG.md` `[1.0.0]`, `LICENSE` credits re-checked | UI (T50) |
+| 5 | `docs/release/AMO-REVIEWER-NOTES.md` and this §7 ready; `docs/STATUS.md` updated at wave close | Architect (T51) |
+| 6 | Automated gates on the release head: `npm run -s check && npm run -s lint && npm run -s test:unit && npm run -s test:e2e`, `npm run -s test:e2e:esr`, and listed lint without `--self-hosted` (`npx web-ext lint --source-dir src`: 0 errors, warnings within SPEC §9) | Test |
+| 7 | `npm run -s build` → `dist/baim-1.0.0.xpi`, then `npm run -s test:release` on it (no `sieve-remote.mjs`, no dotfiles, no `update_url`, R3 permissions, `LICENSE` parity, listed lint 0 errors, unpacked smoke, C1 upgrade from 0.1.0) | Test |
+| 8 | Human rows of `docs/MANUAL-TEST.md` on Firefox stable and Firefox 140 ESR (including the native permission prompts for `history` and `webRequest`+`webRequestBlocking`) | Test, with the user |
+| 9 | Submit to AMO on the listed channel (§7.3) and wait for human review approval | User |
+| 10 | Verify the approved, signed listed XPI downloaded from AMO (§7.3) | User |
+| 11 | Publish the 1.0.0 hand-over entry in `updates.json` on `gh-pages` (§7.4) | User |
+| 12 | Run the post-approval hand-over and 0.1.0 upgrade checks (§7.5) | User, Test |
+| 13 | Tag the release commit `v1.0.0`. Push only when the user asks | User |
+
+### 7.3 Submit to AMO (listed channel)
+
+Submit with `web-ext sign --channel=listed` or upload `dist/baim-1.0.0.xpi` in AMO Developer Hub:
+
+```sh
+export WEB_EXT_API_KEY=…  WEB_EXT_API_SECRET=…   # AMO API credentials; never in the repo, a commit or the board
+npx web-ext sign --channel=listed --source-dir src --artifacts-dir dist \
+  --ignore-files background/sieve-remote.mjs
+```
+
+- **Listing metadata:** use the U1 name ("BAIM: Born Again Imagus"), store texts from `docs/release/store/en.md` and
+  `docs/release/store/pl.md`, the 8 scripted screenshots from V2-W4-C, and licence MIT (`LICENSE`).
+- **Reviewer notes:** attach or paste `docs/release/AMO-REVIEWER-NOTES.md` into the AMO "Notes to Reviewer" field. It
+  documents the CSP, `DANGEROUS_EVAL` and the sieve model, the exclusion of `background/sieve-remote.mjs`, the
+  unmodified vendored libraries (`src/lib/PROVENANCE.md`), and the optional permissions.
+- **Source code:** all first-party files in the XPI are unminified and every file under `lib/` is an unmodified npm
+  release (`src/lib/PROVENANCE.md`). No transpiled build archive is required unless AMO explicitly asks for a source
+  snapshot (if asked, supply a clean `git archive` without `node_modules/`).
+- **Never reuse a version number (§1):** if AMO requests changes before approving 1.0.0, land the fixes and resubmit as
+  `1.0.1`.
+- **Verify the approved XPI:** after approval, download the signed listed XPI from AMO and check that:
+  1. `unzip -l` shows `META-INF/mozilla.rsa`, `META-INF/cose.sig` and the other signature files.
+  2. Apart from `META-INF/`, its file list matches `dist/baim-1.0.0.xpi` (no `background/sieve-remote.mjs`, no
+     `.amo-upload-uuid`, no dotfiles).
+  3. Its `manifest.json` has `"version": "1.0.0"` and **no** `browser_specific_settings.gecko.update_url`.
+
+### 7.4 `updates.json` hand-over for self-distributed installs
+
+Self-distributed 0.2.0 and 0.3.0 installs keep polling `https://benwys.github.io/BAIM/updates.json` until they install
+a version whose manifest has no `update_url`. After AMO approves listed 1.0.0, append one final entry to `updates.json`
+on `gh-pages` pointing directly to the AMO download URL of the approved listed file:
+
+```json
+{
+  "version": "1.0.0",
+  "update_link": "https://addons.mozilla.org/firefox/downloads/file/<amo-file-id>/<listed-filename>.xpi",
+  "update_hash": "sha256:<sha256 of the AMO-signed listed 1.0.0 XPI, lower-case hex>",
+  "applications": { "gecko": { "strict_min_version": "140.0" } }
+}
+```
+
+Hand-over rules:
+
+- `update_link` is the exact HTTPS download URL of the approved listed 1.0.0 file on `addons.mozilla.org`.
+- `update_hash` is the SHA-256 of that downloaded **AMO-signed** listed XPI (never the unsigned `dist/baim-1.0.0.xpi`).
+- Keep the earlier 0.2.0 and 0.3.0 entries and their `xpi/` files on `gh-pages` intact for manual rollback.
+- **Keep `https://benwys.github.io/BAIM/updates.json` online after the switch**, so self-distributed installs that have
+  not checked for updates yet can still migrate to listed 1.0.0 later. Once an install upgrades to listed 1.0.0 (which
+  has no `update_url`), Firefox queries AMO directly for all future releases (`1.0.1`, `1.1.0`, …).
+
+Check the hand-over `updates.json` before pushing `gh-pages` (any Node >= 20):
+
+```sh
+node -e '
+const fs = require("fs"), crypto = require("crypto");
+const [json, signedXpi, amoUrl, version] = process.argv.slice(1);
+const u = JSON.parse(fs.readFileSync(json, "utf8")).addons["baim@born-again-imagus"].updates.at(-1);
+const hash = "sha256:" + crypto.createHash("sha256").update(fs.readFileSync(signedXpi)).digest("hex");
+const ok = u.version === version && u.update_hash === hash
+  && u.update_link === amoUrl && amoUrl.startsWith("https://addons.mozilla.org/firefox/downloads/file/")
+  && u.applications?.gecko?.strict_min_version === "140.0";
+console.log(ok ? "updates.json hand-over OK" : "updates.json hand-over MISMATCH", u, hash);
+process.exit(ok ? 0 : 1);
+' site/updates.json /path/to/amo-signed-1.0.0.xpi https://addons.mozilla.org/firefox/downloads/file/<amo-file-id>/<listed-filename>.xpi 1.0.0
+```
+
+After pushing `gh-pages` and waiting for Pages deployment (and up to ~10 minutes of CDN caching), verify:
+- `curl -sSfI https://benwys.github.io/BAIM/updates.json` returns 200.
+- `curl -sSfL <amoUrl> | sha256sum` matches `update_hash`.
+
+If publishing the optional `full` sieve pack (`sieve/baim-sieve-full-1.0.0.json`) alongside 1.0.0, follow §4.4.
+
+### 7.5 Post-approval update verification
+
+Run sequentially on Firefox stable and Firefox 140 ESR in fresh profiles, with `extensions.logging.enabled` set to
+`true` in `about:config`:
+
+1. **Self-distributed hand-over (0.2.0 / 0.3.0 → listed 1.0.0).** Start from a profile with signed 0.3.0 (or 0.2.0) and
+   a changed shortcut, `hz` option and custom sieve rule. Click `about:addons` → gear → "Check for Updates". Confirm
+   Firefox fetches `https://benwys.github.io/BAIM/updates.json`, installs listed 1.0.0 from AMO, keeps the settings and
+   custom rule, merges the bundled sieve (C1), and logs no `[BAIM` error. Run "Check for Updates" a second time and
+   confirm the Browser Console now queries AMO instead of `updates.json`.
+2. **0.1.0 upgrade check.** Installs of signed 0.1.0 carry no `update_url`, so Firefox queries AMO by Gecko ID
+   (`baim@born-again-imagus`) and should receive the listed 1.0.0 once it is published. Test this in a 0.1.0 profile
+   after approval and record the result here.
+
+If step 1 fails, revert the 1.0.0 entry in `updates.json` on `gh-pages` immediately and fix before re-enabling the
+hand-over.
