@@ -3,6 +3,14 @@
 All notable changes to **BAIM: Born Again Imagus** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.0]
+
+### Distribution
+
+- Prepared the first listed Firefox release for Mozilla Add-ons (AMO). The listed package uses Firefox’s AMO update channel and omits the self-hosted `update_url`. The add-on ID stays `baim@born-again-imagus` for existing installations.
+- Added [English](docs/release/store/en.md) and [Polish](docs/release/store/pl.md) store descriptions, a [quick start](README.md#quick-start) and explanations of the optional history and request header permissions.
+- Credited Kenko2 and Jaidlab for the request header rules in the [license](LICENSE) and packaged notices.
+
 ## [0.3.0] — 2026-12-12
 
 ### Features (V2-W3)

@@ -45,6 +45,11 @@ projects and community contributors:
   authors — reproducible SFW + allow-listed rule bundle (original rule note
   attributions preserved in src/data/sieve.json).
   URL: https://github.com/kuzn123/Imagus-Sieve-RuBoard
+- Request header rules — Kenko2's Imagus sieve update (SMH rules) and
+  Jaidlab's imagus-sieves (headers.yml). Exact sources and rule mappings
+  are recorded in src/data/sieve-headers.json.
+  URL: https://github.com/kuzn123/Imagus-Sieve-RuBoard
+  URL: https://github.com/Jaidlab/imagus-sieves
 - Bundled third-party libraries under src/lib/ (Video.js, Ace Editor, Acorn,
   js-beautify) retain their respective upstream open-source licenses.
 
