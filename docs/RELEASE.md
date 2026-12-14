@@ -194,6 +194,9 @@ U3 and U5 are settled, so 1.0.0 moves to the **listed** AMO channel once R2, R3 
   `common/LICENSE.txt` in the XPI matches the repository root `LICENSE` (MIT + upstream credits).
 - **Exclusions (U2, R1).** `background/sieve-remote.mjs` and all dotfiles (including `src/.amo-upload-uuid`) stay out
   of the XPI.
+- **Bundled sieve and 1.0.1 follow-up.** 1.0.0 ships on 2026-12-14 with the current `2026-12-01` bundled sieve
+  (`src/data/sieve.json`, 687 rules, `src/data/sieve-meta.json`). The upstream sieve refresh (T52, after the 2026-12-15
+  Kenko2 package) moves to the follow-up **1.0.1** listed release after 1.0.0.
 
 ### 7.2 Steps for the listed 1.0.0 release
 
@@ -224,7 +227,8 @@ npx web-ext sign --channel=listed --source-dir src --artifacts-dir dist \
 ```
 
 - **Listing metadata:** use the U1 name ("BAIM: Born Again Imagus"), store texts from `docs/release/store/en.md` and
-  `docs/release/store/pl.md`, the 8 scripted screenshots from V2-W4-C, and licence MIT (`LICENSE`).
+  `docs/release/store/pl.md`, the 8 scripted screenshots in `tests/screenshots/` (`npm run screenshots`), and licence
+  MIT (`LICENSE`).
 - **Reviewer notes:** attach or paste `docs/release/AMO-REVIEWER-NOTES.md` into the AMO "Notes to Reviewer" field. It
   documents the CSP, `DANGEROUS_EVAL` and the sieve model, the exclusion of `background/sieve-remote.mjs`, the
   unmodified vendored libraries (`src/lib/PROVENANCE.md`), and the optional permissions.
