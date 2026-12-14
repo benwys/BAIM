@@ -195,20 +195,20 @@ U3 and U5 are settled, so 1.0.0 moves to the **listed** AMO channel once R2, R3 
 - **Exclusions (U2, R1).** `background/sieve-remote.mjs` and all dotfiles (including `src/.amo-upload-uuid`) stay out
   of the XPI.
 - **Bundled sieve.** 1.0.0 ships on 2026-12-14 with the `2026-12-01` bundled sieve (`src/data/sieve.json`, 687 rules,
-  `src/data/sieve-meta.json`). A sieve refresh (T52, `npm run sieve:bump` with the newer Kenko2 package) is not
-  scheduled; the user decides on it later.
+  `src/data/sieve-meta.json`). A sieve refresh (T52, `npm run sieve:bump` with the newer Kenko2 package) is outside the
+  1.0.0 release scope and not scheduled; the user decides on it later.
 
 ### 7.2 Steps for the listed 1.0.0 release
 
 | # | Step | Who |
 |---|---|---|
-| 1 | V2-W4 exit is reached on `main`: every V2-W4 task is accepted and no P0/P1 finding is open | Coordinator, verifier |
+| 1 | V2-W4 exit is reached on `main`: every scheduled 1.0.0 task (T49, T50, T51, T53; T52 is outside 1.0.0 per §7.1) is accepted and no P0/P1 finding is open | Coordinator, verifier |
 | 2 | `src/manifest.json` set to `1.0.0` with `gecko.update_url` removed; final R3 check | Core (T49) |
 | 3 | `package.json` and `package-lock.json` bumped to `1.0.0`; `test:release` adapted for the listed 1.0.0 package | Test (T53) |
 | 4 | Store texts (`docs/release/store/en.md`, `pl.md`), `README.md`, `CHANGELOG.md` `[1.0.0]`, `LICENSE` credits re-checked | UI (T50) |
 | 5 | `docs/release/AMO-REVIEWER-NOTES.md` and this §7 ready; `docs/STATUS.md` updated at wave close | Architect (T51) |
 | 6 | Automated gates on the release head: `npm run -s check && npm run -s lint && npm run -s test:unit && npm run -s test:e2e`, `npm run -s test:e2e:esr`, and listed lint without `--self-hosted` (`npx web-ext lint --source-dir src`: 0 errors, warnings within SPEC §9) | Test |
-| 7 | `npm run -s build` → `dist/baim-1.0.0.xpi`, then `npm run -s test:release` on it (no `sieve-remote.mjs`, no dotfiles, no `update_url`, R3 permissions, `LICENSE` parity, listed lint 0 errors, unpacked smoke, C1 upgrade from 0.1.0) | Test |
+| 7 | `npm run -s build` → `dist/baim-1.0.0.xpi`, then `npm run -s test:release -- --xpi dist/baim-1.0.0.xpi` (rebuilds cleanly and verifies exact file-by-file parity with `dist/baim-1.0.0.xpi`, plus no `sieve-remote.mjs`, no dotfiles, no `update_url`, R3 permissions, `LICENSE` parity, listed lint 0 errors, unpacked smoke, C1 upgrade from 0.1.0) | Test |
 | 8 | Human rows of `docs/MANUAL-TEST.md` on Firefox stable and Firefox 140 ESR (including the native permission prompts for `history` and `webRequest`+`webRequestBlocking`) | Test, with the user |
 | 9 | Submit to AMO on the listed channel (§7.3) and wait for human review approval | User |
 | 10 | Verify the approved, signed listed XPI downloaded from AMO (§7.3) | User |
@@ -232,9 +232,10 @@ npx web-ext sign --channel=listed --source-dir src --artifacts-dir dist \
 - **Reviewer notes:** attach or paste `docs/release/AMO-REVIEWER-NOTES.md` into the AMO "Notes to Reviewer" field. It
   documents the CSP, `DANGEROUS_EVAL` and the sieve model, the exclusion of `background/sieve-remote.mjs`, the
   unmodified vendored libraries (`src/lib/PROVENANCE.md`), and the optional permissions.
-- **Source code:** all first-party files in the XPI are unminified and every file under `lib/` is an unmodified npm
-  release (`src/lib/PROVENANCE.md`). No transpiled build archive is required unless AMO explicitly asks for a source
-  snapshot (if asked, supply a clean `git archive` without `node_modules/`).
+- **Source code:** all first-party files in the XPI are unminified, and all 13 vendored JS/CSS files under `lib/` are
+  unmodified npm release artifacts (documented in first-party `lib/PROVENANCE.md`). No transpiled build archive is
+  required unless AMO explicitly asks for a source snapshot (if asked, supply a clean `git archive` without
+  `node_modules/`).
 - **Never reuse a version number (§1):** if AMO requests changes before approving 1.0.0, land the fixes and resubmit
   under the next patch version (for example `1.0.1`).
 - **Verify the approved XPI:** after approval, download the signed listed XPI from AMO and check that:

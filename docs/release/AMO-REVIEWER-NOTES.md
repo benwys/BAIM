@@ -64,7 +64,9 @@ Content-script `Function`/`AsyncFunction` is used because synchronous `url`/`to`
   - `prefs_patch` from a content script is restricted to an explicit 9-key runtime allow-list under `hz` (`writeRuntimeKeys`, lines 143–155, 209–212: `lockedZoom`, `galleryGridSize`, `resizeMode`, `scaleUp`, `fullspace`, `capWrapByDef`, `mediaVolume`, `videoLoop`, `videoRate`); `replace: true` and all other keys return `{ error: "forbidden" }`.
   - Side-effecting user actions check `event.isTrusted` so web pages cannot dispatch synthetic clicks or keystrokes to trigger downloads, tab opening, clipboard writes, or history entries.
   - The compatibility `Port.send` in `content/sieve/compat.js` forwards only `{ cmd: "open", ... }` and rejects all other commands.
-- **Interactive preview and Undo:** Bundled updates on add-on upgrade go through a 3-way merge (`shared/sieve-merge.js`) that preserves user edits and custom `_` rules and saves a rollback backup. Local file imports always open a diff preview (flagging rules with new or changed JS) and require explicit user confirmation before applying.
+- **Sieve import paths, preview, and Undo:** Bundled updates on add-on upgrade go through a 3-way merge (`shared/sieve-merge.js`) that preserves user edits and custom `_` rules and saves a rollback backup. User-initiated imports take two paths (both accept only local `.json` files or pasted JSON text; URLs are never fetched):
+  - **Sieve importer (Options → Sieve → Import `↓`, file or pasted JSON):** Routes through `sieve_preview` (`options/SieveUI.js:241-248`, `options/sieve-update-ui.js`), which always opens an interactive diff preview (flagging rules with new or changed JS), requires clicking "Apply changes", and saves a rollback backup for Undo (`↩`).
+  - **Settings backup importer (Options menu → "Import settings" in `options/settings-io.js:76-87`, or Onboarding in `options/onboarding.js:237-258`, file or pasted JSON):** If a settings export contains a `sieve` block, it validates the payload against the settings schema and `validateSieve()` in `background/main.mjs:161-168`, then writes directly via `prefs_patch` without the interactive diff preview.
 
 ## 4. No Remote Code Execution (`background/sieve-remote.mjs` Excluded)
 
@@ -79,7 +81,7 @@ Content-script `Function`/`AsyncFunction` is used because synchronous `url`/`to`
 
 ## 5. Vendored Libraries and Provenance (`lib/PROVENANCE.md`)
 
-Every file under `lib/` is an **unmodified** copy extracted from its official npm release tarball (no CDN builds and no local edits). The unit test `tests/unit/vendor-provenance.test.mjs` verifies that every file under `lib/` (except `PROVENANCE.md`) is listed and matches its recorded SHA-256 digest.
+Every one of the 13 vendored JS/CSS files under `lib/` is an **unmodified** copy extracted from its official npm release tarball (no CDN builds and no local edits); the only other file in `lib/` is the first-party manifest `lib/PROVENANCE.md`. The unit test `tests/unit/vendor-provenance.test.mjs` verifies that all 13 vendored JS/CSS files under `lib/` (every file except `lib/PROVENANCE.md`) are listed and match their recorded SHA-256 digests.
 
 BAIM's own adaptations live in unminified first-party files outside `lib/`:
 
@@ -138,4 +140,4 @@ Where each library loads:
 1. **Install & hover:** Install the XPI in a fresh profile; `options/onboarding.html` opens once with no remote-update controls. Hover any thumbnail linking to a larger image to confirm the popup enlarges it without requesting any optional permission.
 2. **No remote sieve code:** Open Options → Sieve and click Details (`≡`) to confirm there is no remote repository URL input, auto-update toggle, remote consent checkbox, or "Check & preview remote rules" button (only "Preview bundled rules" remains). Clicking Import (`↓`) to import a local `.json` sieve file opens the diff preview and requires clicking "Apply changes" (with Undo `↩` available afterwards).
 3. **Optional permissions:** In Options → Preferences → General, test "Add hovered links to the browser history" (`#hz_history`) and "Allow request header changes for sieve rules" (`#sieve_headers`): verify each prompts for its optional permission only when clicked, and that turning the header adapter switch off revokes `webRequest` and `webRequestBlocking` immediately.
-4. **Provenance check:** Compare the SHA-256 of any file in `lib/` against §5 (or `lib/PROVENANCE.md`) and the corresponding file in the official npm tarball.
+4. **Provenance check:** Compare the SHA-256 of any of the 13 vendored JS/CSS files in `lib/` (all files under `lib/` except first-party `lib/PROVENANCE.md`) against §5 (or `lib/PROVENANCE.md`) and the corresponding file in the official npm tarball.
