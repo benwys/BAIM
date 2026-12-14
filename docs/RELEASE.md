@@ -194,9 +194,9 @@ U3 and U5 are settled, so 1.0.0 moves to the **listed** AMO channel once R2, R3 
   `common/LICENSE.txt` in the XPI matches the repository root `LICENSE` (MIT + upstream credits).
 - **Exclusions (U2, R1).** `background/sieve-remote.mjs` and all dotfiles (including `src/.amo-upload-uuid`) stay out
   of the XPI.
-- **Bundled sieve and 1.0.1 follow-up.** 1.0.0 ships on 2026-12-14 with the current `2026-12-01` bundled sieve
-  (`src/data/sieve.json`, 687 rules, `src/data/sieve-meta.json`). The upstream sieve refresh (T52, after the 2026-12-15
-  Kenko2 package) moves to the follow-up **1.0.1** listed release after 1.0.0.
+- **Bundled sieve.** 1.0.0 ships on 2026-12-14 with the `2026-12-01` bundled sieve (`src/data/sieve.json`, 687 rules,
+  `src/data/sieve-meta.json`). A sieve refresh (T52, `npm run sieve:bump` with the newer Kenko2 package) is not
+  scheduled; the user decides on it later.
 
 ### 7.2 Steps for the listed 1.0.0 release
 
@@ -235,8 +235,8 @@ npx web-ext sign --channel=listed --source-dir src --artifacts-dir dist \
 - **Source code:** all first-party files in the XPI are unminified and every file under `lib/` is an unmodified npm
   release (`src/lib/PROVENANCE.md`). No transpiled build archive is required unless AMO explicitly asks for a source
   snapshot (if asked, supply a clean `git archive` without `node_modules/`).
-- **Never reuse a version number (§1):** if AMO requests changes before approving 1.0.0, land the fixes and resubmit as
-  `1.0.1`.
+- **Never reuse a version number (§1):** if AMO requests changes before approving 1.0.0, land the fixes and resubmit
+  under the next patch version (for example `1.0.1`).
 - **Verify the approved XPI:** after approval, download the signed listed XPI from AMO and check that:
   1. `unzip -l` shows `META-INF/mozilla.rsa`, `META-INF/cose.sig` and the other signature files.
   2. Apart from `META-INF/`, its file list matches `dist/baim-1.0.0.xpi` (no `background/sieve-remote.mjs`, no
@@ -265,7 +265,7 @@ Hand-over rules:
 - Keep the earlier 0.2.0 and 0.3.0 entries and their `xpi/` files on `gh-pages` intact for manual rollback.
 - **Keep `https://benwys.github.io/BAIM/updates.json` online after the switch**, so self-distributed installs that have
   not checked for updates yet can still migrate to listed 1.0.0 later. Once an install upgrades to listed 1.0.0 (which
-  has no `update_url`), Firefox queries AMO directly for all future releases (`1.0.1`, `1.1.0`, …).
+  has no `update_url`), Firefox queries AMO directly for any future releases.
 
 Check the hand-over `updates.json` before pushing `gh-pages` (any Node >= 20):
 
