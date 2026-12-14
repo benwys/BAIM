@@ -5,6 +5,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [1.0.0] — 2026-12-14
 
+### Changed
+
+- Bundled sieve rules no longer download or run site code. Hover previews use direct stream URLs from YouTube and fall back to a thumbnail, HLS or the embedded player for protected videos.
+- Removed YouTube dislike counts from `returnyoutubedislikeapi.com` and disabled the vxtwitter and fxtwitter API fallbacks for X. Hovering over YouTube videos or X posts no longer sends their IDs to those third parties. Direct vxtwitter and fxtwitter links still work.
+
 ### Fixed
 
 - Fixed a bug that ran an asynchronous sieve rule twice for a single hover when the rule took longer than the hover delay. The preview now reuses the result of the running rule, preventing duplicate requests, including POSTs.
