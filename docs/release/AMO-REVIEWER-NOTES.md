@@ -57,7 +57,7 @@ Content-script `Function`/`AsyncFunction` is used because synchronous `url`/`to`
 
 ### Security boundaries around sieve execution
 
-- **No remote code:** Sieve rules come only from the reviewed `data/sieve.json` shipped inside this signed XPI, or from rules the user explicitly writes in Options → Sieve or imports from a local file (see §4).
+- **Bundled and user-supplied rules only (no remote code):** Sieve rules come only from the reviewed `data/sieve.json` shipped inside this signed XPI, or from rules the user explicitly writes in Options → Sieve or imports from a local file or pasted JSON. The remote sieve updater is excluded from the packaged XPI, and no shipped resolver rule downloads or evaluates remote code (see §4).
 - **Multi-stage validation (`shared/sieve-validate.js`):** Every bundled, imported, and edited sieve is validated before entering storage: JSON schema and field allow-list, prototype-pollution key rejection (`__proto__`, `constructor`, `prototype`), regex compilation, static ReDoS analysis, and Acorn JS syntax parsing. The reproducible build script (`scripts/build-sieve.mjs`) enforces the same gate and builds the `sfw` profile plus mainstream allow-list from a pinned upstream snapshot (`sieve/upstream/update.txt`), applying documented hygiene patches (`data/sieve-meta.json`).
 - **Sender privilege separation (`background/main.mjs`):**
   - Sieve management commands (`sieve_check`, `sieve_preview`, `sieve_apply`, `sieve_undo`) require `sender.url` on BAIM's own `moz-extension:` origin (`optionsRequest`, lines 203–207).
@@ -68,16 +68,37 @@ Content-script `Function`/`AsyncFunction` is used because synchronous `url`/`to`
   - **Sieve importer (Options → Sieve → Import `↓`, file or pasted JSON):** Routes through `sieve_preview` (`options/SieveUI.js:241-248`, `options/sieve-update-ui.js`), which always opens an interactive diff preview (flagging rules with new or changed JS), requires clicking "Apply changes", and saves a rollback backup for Undo (`↩`).
   - **Settings backup importer (Options menu → "Import settings" in `options/settings-io.js:76-87`, or Onboarding in `options/onboarding.js:237-258`, file or pasted JSON):** If a settings export contains a `sieve` block, it validates the payload against the settings schema and `validateSieve()` in `background/main.mjs:161-168`, then writes directly via `prefs_patch` without the interactive diff preview.
 
-## 4. No Remote Code Execution (`background/sieve-remote.mjs` Excluded)
+## 4. No Remote Code Execution and Network Behavior
+
+### 4.1 Excluded remote sieve updater (`background/sieve-remote.mjs`)
 
 - The source repository includes a development-only module `src/background/sieve-remote.mjs` used only for local development/testing of an opt-in remote sieve feed.
-- **It is omitted from the packaged XPI** via `--ignore-files background/sieve-remote.mjs` (verified by `npm run test:release`, which asserts `background/sieve-remote.mjs` and all dotfiles are absent from the archive).
+- **It is omitted from the packaged XPI** via `--ignore-files background/sieve-remote.mjs` (verified by `npm run test:release -- --xpi dist/baim-1.0.0.xpi`, which asserts `background/sieve-remote.mjs` and all dotfiles are absent from the archive).
 - In the packaged add-on, `background/sieve.mjs` (`loadRemoteModule`, lines 329–338) catches the missing dynamic import and returns `null`:
   - `sieve_check` and remote `sieve_preview` return `{ error: "remote_disabled" }`.
   - Options (`options/sieve-update-ui.js`) hides all `[data-remote-control="true"]` elements under Options → Sieve → Details (`≡`), and Onboarding (`options/onboarding.js`) hides `#consent-section`.
   - The `alarms` permission is omitted from `manifest.json`, so no periodic background update check is scheduled.
+
+### 4.2 Shipped resolver rules never evaluate fetched code
+
+Distinct from the excluded remote updater above, the only dynamic compilation in the packaged add-on is `content/sieve/runtime.js` compiling rules already in storage (the reviewed `data/sieve.json` or user-supplied rules). **No shipped rule in `data/sieve.json` downloads or evaluates remote JavaScript or calls `eval`/`Function` on fetched responses:**
+
+- **`YOUTUBE.res`:** Removed the upstream `base.js` fetch, `parseunthrottle` (`new Function`), and `parseDecsig` (`eval`/`new Function`). The rule reads `STS` directly from watch HTML, keeps direct `format.url` / HLS (via local bundled Video.js) / thumbnail / embed fallbacks, and skips obfuscated `signatureCipher` formats.
+- **`[EXT].res`:** Removed the jsdelivr CDN Video.js download and `Function()` fallback (local bundled `lib/video.js` handles `videojs` items).
+- **`DeviantArt.res` and `Olx.pl|Olx.ua.res`:** Replaced `eval(...)` string-literal decoding with a pure-JS string-escape decoder.
+- **Build-time and test enforcement:** `scripts/build-sieve.mjs` enforces an Acorn AST guard (`findDynamicEvalFindings` / `checkNoDynamicEval`, rejecting `eval`, `Function`/`AsyncFunction`, `.constructor`, `import()`, `importScripts`, string `setTimeout`/`setInterval`, and `document.write`/`writeln`) on every sieve build, and `tests/unit/sieve-no-remote-code.test.mjs` asserts 0 findings across all 687 shipped rules in `data/sieve.json`.
 - **Unreachable CDN URL string in unmodified `lib/video.js`:** Line 11103 of the unmodified upstream `lib/video.js` contains `'https://vjs.zencdn.net/vttjs/0.14.1/vtt.min.js'` inside `Tech.prototype.addWebVttScript_()` (a fallback intended for Video.js's `novtt` build). BAIM ships the full `dist/video.js` build (which already bundles WebVTT), and `player/videojs-baim-adapter.js` (lines 6–8) immediately overrides `videojs.getTech("Tech").prototype.addWebVttScript_` right after `lib/video.js` loads (both in `player/player.html` and in `content/media/video.js`). That URL is never requested and no external script is ever inserted.
-- **No telemetry:** `browser_specific_settings.gecko.data_collection_permissions.required` is `["none"]`. Network requests occur only to fetch or resolve media the user hovers, opens, or downloads.
+
+### 4.3 Network behavior and no telemetry
+
+- **No telemetry:** `browser_specific_settings.gecko.data_collection_permissions.required` is `["none"]`. BAIM collects no analytics, crash reports, or usage telemetry.
+- **Media resolution and optional preloading:** By default, network requests occur only to resolve, display, open, or save media the user hovers or triggers (including optional Mass Download scans), contacting only the hovered site and its own media or CDN hosts. Two preload features can request media before a specific item is hovered:
+  - **Album neighbour preloading (`hz.preloadAlbum`, default `1`):** While an album popup is open, `content/preload.js` (`albumNeighbours`, lines 83–96) preloads `±N` neighbouring items from the already-resolved album URLs (set to `0` in Options → Preferences → General to disable).
+  - **Page-level preloading (`hz.preload`, default `0` = off; manual shortcut `Alt+Shift+L`):** Only when the user selects "on page-load" or triggers the manual preload shortcut, `content/preload.js` (`processPreload`, lines 54–81) resolves and preloads unhovered media items on the current page.
+- **Removed third-party metadata lookups:** Upstream third-party lookups that would transmit hovered video or post IDs to unrelated services have been removed or disabled in `data/sieve.json` (and are blocked by `tests/unit/sieve-no-remote-code.test.mjs`), keeping BAIM consistent with `data_collection_permissions.required: ["none"]`:
+  - `returnyoutubedislikeapi.com` (removed from `YOUTUBE.res`, along with `returnDislikes`).
+  - `api.vxtwitter.com` and `api.fxtwitter.com` fallbacks (`use_vxtwitter_api_fallback: false` and `use_fxtwitter_api_fallback: false` in `X.COM.res`, so `x.com`/`twitter.com` hovers never forward tweet IDs to third-party APIs; hovering explicit `vxtwitter.com` or `fxtwitter.com` links still works because those are the hovered site).
+  - Unreachable `cdn-icons-png.flaticon.com` fallback string (removed from `Softpedia.res`).
 
 ## 5. Vendored Libraries and Provenance (`lib/PROVENANCE.md`)
 
