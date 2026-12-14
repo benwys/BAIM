@@ -110,7 +110,7 @@ const virtualOrigins = new Set([
 const strictCsp =
   "default-src 'none'; script-src 'none'; connect-src 'none'; worker-src 'none'; img-src 'self' data: blob:";
 
-export async function serveFixtures() {
+export async function serveFixtures(extraFiles = new Map()) {
   const files = new Map(await Promise.all(Object.entries(routes).map(
     async ([path, [filename, type]]) => [
       path, { type, body: await readFile(new URL(`fixtures/${filename}`, import.meta.url)) },
@@ -385,7 +385,7 @@ export async function serveFixtures() {
       return;
     }
 
-    const file = files.get(url.pathname);
+    const file = extraFiles.get(url.pathname) ?? files.get(url.pathname);
     if (!file) {
       response.writeHead(404).end();
       return;

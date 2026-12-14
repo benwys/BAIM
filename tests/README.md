@@ -33,3 +33,18 @@ The gallery test holds any repeat album request until the second image has rende
 1. Add a fixture in [e2e/fixtures](e2e/fixtures) and register its URL and MIME type in [fixtures.mjs](e2e/fixtures.mjs). The existing PNG and WebM files are generated test media.
 2. Add a named subtest in [run.mjs](e2e/run.mjs). Start with `openFixture` to navigate to the local page and wait for the add-on to initialize.
 3. Use Puppeteer mouse and keyboard input to drive the feature. For popup assertions, use `waitForPopup` or `waitForImage` with the expected behavior in the message. On timeout the runner prints the last observed media and popup state.
+
+## Release screenshots
+
+Run `npm run screenshots` from the repository root with Firefox and FFmpeg
+(with the libvpx encoder) on the machine. The command replaces the eight
+1280×800 PNGs in `tests/screenshots/`. Run it again after changing the manifest
+version because the Options sidebar displays the installed version.
+Set `BAIM_TEST_EXT` to capture a specific unpacked BAIM build instead of `src/`.
+
+The run uses one disposable Firefox profile and the loopback fixture server.
+The gallery illustrations are drawn locally, and FFmpeg encodes a short zoom
+into one of the prints. The script enables Mass Download in that profile only.
+The sieve and download PNGs each stack two unscaled Firefox captures to show
+both stages of the workflow. Review the crops before publication. The local
+port, video frame and font rendering can differ between runs.
