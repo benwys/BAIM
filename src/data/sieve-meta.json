@@ -1,7 +1,7 @@
 {
   "upstreamCommit": "aa7abe32099fe6e6475cefd76fd54153501e0b18",
   "date": "2026-12-01",
-  "sha256": "e2dd9c7fa3d85aa6e71177a794ec5e8e209e78c23f42215982e0b31fd3acee9e",
+  "sha256": "79c961fd820366eab43607641037910b3ed67f1b1df77d823c8f1e91a3855685",
   "ruleCount": 687,
   "profile": "sfw",
   "patchesApplied": [
@@ -21,7 +21,11 @@
     "no-remote-code-youtube-sigtime",
     "no-remote-code-youtube-decsig",
     "no-eval-deviantart-state",
-    "no-eval-olx-state"
+    "no-eval-olx-state",
+    "no-third-party-youtube-return-dislikes-config",
+    "no-third-party-youtube-return-dislikes",
+    "no-third-party-x-api-fallback",
+    "no-third-party-softpedia-flaticon"
   ],
   "customRules": [
     "LinkedIn",
@@ -211,6 +215,38 @@
       "find": "eval('videovars = '+videovars[1]);",
       "replace": "videovars = Object.fromEntries([...videovars[1].matchAll(/([A-Za-z0-9_$]+)\\s*:\\s*(['\"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2/g)].map(([,k,,v])=>[k,v]));",
       "optional": true
+    },
+    {
+      "id": "no-third-party-youtube-return-dislikes-config",
+      "kind": "replace",
+      "rule": "YOUTUBE",
+      "field": "res",
+      "find": "  returnDislikes: true, // get dislikes and rating from ReturnYouTubeDislike.com\n",
+      "replace": ""
+    },
+    {
+      "id": "no-third-party-youtube-return-dislikes",
+      "kind": "replace",
+      "rule": "YOUTUBE",
+      "field": "res",
+      "find": "function getDislikes(id) {\n  if (!config.returnDislikes) return \"\";\n\n  function apply(html, repeat = 1) {\n    let sp = that.DIV.querySelector(`#ds_${id}`);\n    if (sp) {\n      sp.innerHTML = html;\n      that.TRG.IMGS_ext_data[1][1] = that.TRG.IMGS_ext_data[1][1].replace(`<span id=\"ds_${id}\">`, '$&' + html);\n    } else if (repeat < 10) {\n      setTimeout(apply, 1000, html, repeat + 1);\n    }\n  }\n\n  fetch(`https://returnyoutubedislikeapi.com/Votes?videoId=${id}`)\n    .then(resp => resp.json()).then(dl => {\n      if (dl?.rating) {\n        var colorShift = Math.round(120 * Math.max(0, dl.rating - 3) / 2) // rates from 0 to 3 will be red; from 3 to 5: scale from red to green\n        var rateStyle = `background-color: hsl(${colorShift} 100% 31%); padding: 0 3px 0 1px; border-radius: 2px; color: white; line-height: 18px; display: inline-block`;\n        dl.rating = `<span style=\"${rateStyle}\">&#11088;${Math.round(dl.rating * 20 * 10) / 10}%</span>`;\n        apply(`Rating:\\t${dl.rating}  | &#128077;&#127995;${dl.likes?.toLocaleString()}  | &#128078;&#127995;${dl.dislikes?.toLocaleString()} <br>(by returnyoutubedislike.com)`);\n      }\n    });\n\n  return `<span id=\"ds_${id}\"></span>`;\n}",
+      "replace": "function getDislikes() {\n  return \"\";\n}"
+    },
+    {
+      "id": "no-third-party-x-api-fallback",
+      "kind": "replace",
+      "rule": "X.COM",
+      "field": "res",
+      "find": "  use_vxtwitter_api_fallback: true, // Use third party API VXTwitter as backup\n\n  use_fxtwitter_api_fallback: true, // Use third party API FXTwitter as backup",
+      "replace": "  use_vxtwitter_api_fallback: false, // Disabled by default (third-party API)\n\n  use_fxtwitter_api_fallback: false, // Disabled by default (third-party API)"
+    },
+    {
+      "id": "no-third-party-softpedia-flaticon",
+      "kind": "replace",
+      "rule": "Softpedia",
+      "field": "res",
+      "find": "return res || 'https://cdn-icons-png.flaticon.com/512/1179/1179237.png';",
+      "replace": "return res;"
     }
   ]
 }

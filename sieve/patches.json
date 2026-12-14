@@ -195,5 +195,41 @@
     "replace": "videovars = Object.fromEntries([...videovars[1].matchAll(/([A-Za-z0-9_$]+)\\s*:\\s*(['\"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2/g)].map(([,k,,v])=>[k,v]));",
     "optional": true,
     "reason": "Parse Sick-r flashvars without eval() (full profile, F145)"
+  },
+  {
+    "id": "no-third-party-youtube-return-dislikes-config",
+    "kind": "replace",
+    "rule": "YOUTUBE",
+    "field": "res",
+    "find": "  returnDislikes: true, // get dislikes and rating from ReturnYouTubeDislike.com\n",
+    "replace": "",
+    "reason": "Remove third-party ReturnYouTubeDislike config flag from YOUTUBE (F145/F148)"
+  },
+  {
+    "id": "no-third-party-youtube-return-dislikes",
+    "kind": "replace",
+    "rule": "YOUTUBE",
+    "field": "res",
+    "find": "function getDislikes(id) {\n  if (!config.returnDislikes) return \"\";\n\n  function apply(html, repeat = 1) {\n    let sp = that.DIV.querySelector(`#ds_${id}`);\n    if (sp) {\n      sp.innerHTML = html;\n      that.TRG.IMGS_ext_data[1][1] = that.TRG.IMGS_ext_data[1][1].replace(`<span id=\"ds_${id}\">`, '$&' + html);\n    } else if (repeat < 10) {\n      setTimeout(apply, 1000, html, repeat + 1);\n    }\n  }\n\n  fetch(`https://returnyoutubedislikeapi.com/Votes?videoId=${id}`)\n    .then(resp => resp.json()).then(dl => {\n      if (dl?.rating) {\n        var colorShift = Math.round(120 * Math.max(0, dl.rating - 3) / 2) // rates from 0 to 3 will be red; from 3 to 5: scale from red to green\n        var rateStyle = `background-color: hsl(${colorShift} 100% 31%); padding: 0 3px 0 1px; border-radius: 2px; color: white; line-height: 18px; display: inline-block`;\n        dl.rating = `<span style=\"${rateStyle}\">&#11088;${Math.round(dl.rating * 20 * 10) / 10}%</span>`;\n        apply(`Rating:\\t${dl.rating}  | &#128077;&#127995;${dl.likes?.toLocaleString()}  | &#128078;&#127995;${dl.dislikes?.toLocaleString()} <br>(by returnyoutubedislike.com)`);\n      }\n    });\n\n  return `<span id=\"ds_${id}\"></span>`;\n}",
+    "replace": "function getDislikes() {\n  return \"\";\n}",
+    "reason": "Remove returnyoutubedislikeapi.com third-party fetch from YOUTUBE (F145/F148)"
+  },
+  {
+    "id": "no-third-party-x-api-fallback",
+    "kind": "replace",
+    "rule": "X.COM",
+    "field": "res",
+    "find": "  use_vxtwitter_api_fallback: true, // Use third party API VXTwitter as backup\n\n  use_fxtwitter_api_fallback: true, // Use third party API FXTwitter as backup",
+    "replace": "  use_vxtwitter_api_fallback: false, // Disabled by default (third-party API)\n\n  use_fxtwitter_api_fallback: false, // Disabled by default (third-party API)",
+    "reason": "Disable third-party vxtwitter/fxtwitter API fallback defaults in X.COM while keeping explicit vxtwitter/fxtwitter links working (F145/F148)"
+  },
+  {
+    "id": "no-third-party-softpedia-flaticon",
+    "kind": "replace",
+    "rule": "Softpedia",
+    "field": "res",
+    "find": "return res || 'https://cdn-icons-png.flaticon.com/512/1179/1179237.png';",
+    "replace": "return res;",
+    "reason": "Remove unreachable dead third-party flaticon URL in Softpedia (F145/F148)"
   }
 ]
