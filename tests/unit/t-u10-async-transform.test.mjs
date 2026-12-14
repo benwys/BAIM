@@ -175,6 +175,45 @@ return r;
     assert.match(outPrec, /\(await\s+x\.send\(/);
   });
 
+  // F152: a transformed rule can parse but call the preceding expression or
+  // accidentally make send conditional. Exercise both branches through the shim.
+  for (const [label, statements, expected] of [
+    ['open then send', "x.send('direct')", ['direct', 'direct', 'direct']],
+    ['conditional assignment then send', `
+      if (param) data.params = param
+      x.send(JSON.stringify(data))`, ['{}', '{"params":"hd"}', '{}']],
+    ['unbraced if/else', `
+      if (param) x.send(param)
+      else x.send('default')`, ['default', 'hd', 'default']],
+  ]) {
+    test(`F152: preserve semicolon-free XHR statements for ${label}`, async () => {
+      const { transformToAsync } = await getTransformModule();
+      const sent = [];
+      const { runRule } = createAsyncRequestHarness(xhr => {
+        sent.push(xhr._sentBody);
+        xhr.readyState = 4;
+        xhr.status = 200;
+        xhr.responseText = 'response-' + sent.length;
+        xhr._emit('load');
+        xhr._emit('loadend');
+      });
+      const transformed = transformToAsync(`
+        const responses = []
+        for (const param of ['', 'hd', '']) {
+          const data = {}
+          const x = new XMLHttpRequest()
+          x.open('POST', 'https://player.test/', false)
+          ${statements}
+          responses.push(x.responseText)
+        }
+        return responses
+      `);
+      const responses = await runRule(transformed);
+      assert.deepEqual(sent, expected);
+      assert.deepEqual([...responses], ['response-1', 'response-2', 'response-3']);
+    });
+  }
+
   test('D31: sync-XHR trigger detects parenthesized .open() URLs and 0/!1 flags (APNews, Discogs_2, FACEBOOK_vid, ImageBam)', async t => {
     const { transformToAsync, needsAsyncTransform } = await getTransformModule();
     const sieve = JSON.parse(readFileSync(join(SRC_DIR, 'data/sieve.json'), 'utf8'));
