@@ -4,7 +4,27 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
-import { getScriptErrors, readExtension, seedProfile } from '../e2e/firefox.mjs';
+import { getScriptErrors, isEsrAriaPreload, readExtension, seedProfile } from '../e2e/firefox.mjs';
+
+test('F125: exclude only Puppeteer main-realm ARIA preloads on Firefox 140', () => {
+  const version = '140.17.0';
+  const preload = name => ({
+    method: 'script.addPreloadScript',
+    params: {
+      arguments: [{ type: 'channel', value: { channel: '__puppeteer__abc_page_exposeFunction_' + name } }],
+    },
+  });
+  for (const name of ['__ariaQuerySelector', '__ariaQuerySelectorAll']) {
+    const msg = preload(name);
+    assert.equal(isEsrAriaPreload(version, msg), true);
+    assert.equal(isEsrAriaPreload('162.0', msg), false);
+    assert.equal(isEsrAriaPreload(version, { ...msg, method: 'script.callFunction' }), false);
+    msg.params.sandbox = 'puppeteer';
+    assert.equal(isEsrAriaPreload(version, msg), false);
+  }
+  assert.equal(isEsrAriaPreload(version, preload('__ariaQuerySelectorOther')), false);
+  assert.equal(isEsrAriaPreload(version, { method: 'script.addPreloadScript', params: {} }), false);
+});
 
 async function exists(path) {
   try {

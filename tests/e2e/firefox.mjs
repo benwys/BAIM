@@ -475,6 +475,16 @@ class MarionetteClient {
   }
 }
 
+// F125: Firefox 140 can throw in Remote Agent's preload .apply() when a
+// cross-origin child is torn down. Puppeteer installs these two helpers even
+// for CSS-only suites. Keep live realm calls and sandbox bindings intact.
+export function isEsrAriaPreload(version, { method, params }) {
+  if (!/^140(?:\.|$)/.test(version) || method !== 'script.addPreloadScript' || params?.sandbox) return false;
+  const [arg] = params?.arguments ?? [];
+  return arg?.type === 'channel' &&
+    /^__puppeteer__.+_page_exposeFunction___ariaQuerySelector(?:All)?$/.test(arg.value?.channel);
+}
+
 async function createAttachedBiDiTransport(wsUrl, session) {
   const ws = new WebSocket(wsUrl);
   await new Promise((resolveOpen, rejectOpen) => {
@@ -486,6 +496,15 @@ async function createAttachedBiDiTransport(wsUrl, session) {
     onclose: undefined,
     send(raw) {
       const msg = JSON.parse(raw);
+      if (isEsrAriaPreload(session.capabilities.browserVersion, msg)) {
+        // Puppeteer handles unsupported exposed-function preloads. No script
+        // ID is issued, so no synthetic removal or console filtering is needed.
+        queueMicrotask(() => transport.onmessage?.(JSON.stringify({
+          id: msg.id, type: 'error', error: 'unsupported operation',
+          message: 'BAIM Firefox 140 harness disables main-realm Puppeteer ARIA preloads (F125)',
+        })));
+        return;
+      }
       if (msg.method === 'session.new') {
         queueMicrotask(() => {
           transport.onmessage?.(JSON.stringify({
