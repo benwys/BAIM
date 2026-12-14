@@ -235,16 +235,22 @@
                 trg.IMGS_album = URL;
                 return cached[cached[0]][0];
             }
+            // The idle preview can replay the cached params after the resolver timer
+            // has fired. Only join an active request, since movement can cancel a timer.
+            if (rule === trg.IMGS_c_resolved?.params &&
+                PVI.resolving.some(request => request.target === trg && request.params === rule && current(request))) {
+                return null;
+            }
             const active = chains.get(trg);
             const chain = continuation?.target === trg ? continuation
                 : active?.key === URL ? active
                 : { target: trg, key: URL, ruleId: undefined, accumulator: undefined, retried: retryingHover === trg };
             chains.set(trg, chain);
+            const params = resolveParams(rule);
             const request = {
-                target: trg, chain, gallerySelection: selection(trg), list: PVI.resolving,
+                target: trg, chain, params, gallerySelection: selection(trg), list: PVI.resolving,
                 sieveRev: runtime.cfg.current.sieveRev,
             };
-            const params = resolveParams(rule);
             if (!runtime.cfg.current.hz.waitHide && ((PVI.fireHide && PVI.state > 2) || PVI.state === 2 || (PVI.hideTime && Date.now() - PVI.hideTime < 200))) nowait = true;
             if (!PVI.resolve_delay) runtime.lifecycle.cancelTimer(PVI.timers.resolver);
             trg.IMGS_c_resolved = { URL: URL, params: params };
