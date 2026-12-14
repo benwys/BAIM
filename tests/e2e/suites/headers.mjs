@@ -4,12 +4,13 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { getExtensionOrigin, getScriptErrors, launchFirefox, readExtension } from '../firefox.mjs';
 import { serveFixtures } from '../fixtures.mjs';
 import { closeOnboardingTabs, largeImage, openFixture, openOptions, waitFor, waitForImage } from '../helpers.mjs';
 
 export function registerHeaderTests(directory) {
-  test('N29: only marked rule requests receive headers while both permissions are granted', { timeout: 60000 }, async t => {
+  test('N29: a slow rule runs once per hover and only marked requests receive headers while granted', { timeout: 60000 }, async t => {
     const root = await mkdtemp(join(tmpdir(), 'baim-n29-'));
     const fixtures = await serveFixtures();
     let browser;
@@ -47,9 +48,12 @@ export function registerHeaderTests(directory) {
       ['POST', 'instagram_header'], ['POST', 'reddit_post_header'], ['GET', ''],
     ];
     const endpoint = origin + '/n29';
+    // Keep the resolver active across the default 300 ms idle preview timer.
+    // Re-entering the rule here used to repeat all six requests, including both POSTs.
+    const ruleWaitMs = 450;
     const calls = probes.map(([method, marker], i) => {
       const url = endpoint + (marker ? '#' + marker : '');
-      if (i === 0) return "await fetch('" + url + "');";
+      if (i === 0) return `await fetch('${url}'); await new Promise(r => setTimeout(r, ${ruleWaitMs}));`;
       return `{const x = new XMLHttpRequest(); x.open('${method}', '${url}', false); x.send(${method === 'POST' ? "'body'" : 'null'});}`;
     });
     await writeFile(sievePath, JSON.stringify({ _N29: {
@@ -63,13 +67,8 @@ export function registerHeaderTests(directory) {
     const base = await getExtensionOrigin(browser, ext.id, ext.uuid);
     await closeOnboardingTabs(browser, base);
     const opt = await openOptions(browser, new URL(ext.options, base).href);
-    // A slow rule can still be running when the activation timer fires and
-    // starts the same probes again. Isolate header handling from that timer.
-    const configured = await opt.evaluate(async () => {
-      const { hz } = await browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] });
-      return browser.runtime.sendMessage({ cmd: 'prefs_patch', patch: { hz: { ...hz, delay: 0 } } });
-    });
-    assert.equal(configured?.ok, true, 'N29: disable hover delay in the disposable profile');
+    const { hz } = await opt.evaluate(() => browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] }));
+    assert.equal(hz.delay, 300, 'N29: exercise the default hover delay');
     const page = await browser.newPage();
     let baseline;
     const observed = () => fixtures.requests.filter(r => r.pathname === '/n29').map(({ method, headers, body }) => ({
@@ -110,7 +109,11 @@ export function registerHeaderTests(directory) {
           });
         }
       });
+      // Allow a second invocation to finish even if its POSTs trail the page probes.
+      await delay(ruleWaitMs + 100);
       const requests = observed();
+      const rulePosts = requests.filter(r => r.method === 'POST' && r.body === 'body');
+      assert.equal(rulePosts.length, 2, `N29 phase ${phase}: a single hover must issue exactly two rule POSTs`);
       assert.deepEqual(requests.map(r => r.method), [...probes.map(([method]) => method), 'GET', 'GET', 'POST', 'POST']);
       assert.equal(requests[3].body, 'body');
       if (phase === 0) {
