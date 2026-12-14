@@ -4,6 +4,26 @@ Checks that headless automated tests cannot reliably cover: real-site compatibil
 
 Run before milestone releases (especially W4-D) on both **Firefox 161+** and **Firefox 140 ESR**.
 
+## 1.0.0 human sign-off
+
+Run the following checks separately on Firefox 161 and Firefox 140 ESR.
+Record the exact browser build, OS, signed XPI version and pass, fail or blocked
+for each row. The historical results in §7 apply only to 0.1.0.
+
+| Rows below | What needs a person | 161 | 140 ESR |
+|---|---|---|---|
+| §1, all five | Inspect install prompts, toolbar Options and onboarding after a normal restart. Upgrade a signed installation with edited preferences and rules. For C1 use builds with different bundled hashes and check the conflict banner and Undo. | Pending | Pending |
+| §2, first four | Compare signed-in and signed-out requests in private windows and containers, check history and inspect fresh-install traffic in Browser Toolbox. | Pending | Pending |
+| §2, both N29 rows | Deny, grant and revoke the native permission prompt. Compare Reddit headers and preview with the switch on and off. | Pending | Pending |
+| §3, all six | Exercise old and new Reddit, X, Pixiv, YouTube, Imgur, Wikipedia and a Steam trailer, including audio and site-specific actions. | Pending | Pending |
+| §4, all eight | Check paste into another application, downloaded files, AZERTY and Cyrillic layouts, trackpad, scaled displays, OS theme changes, PiP and Polish wording. | Pending | Pending |
+| §5, all three | Inspect the listed build’s visible controls, file import and Undo. Check the default menu and gallery, then save an album subset and run a real page scan with Cancel and Retry. | Pending | Pending |
+| §6 | Review the Browser Console for errors and unhandled rejections from the interactive session. | Pending | Pending |
+
+The 1.0.0 candidate uses the 2026-12-01 sieve. For the C1 row, choose an
+older signed build with a different snapshot if the immediate predecessor
+has the same hash. Record a blocked row if no suitable signed pair is available.
+
 ## 1. Install, Upgrade & Browser Restart
 
 - [ ] **Fresh install (no extra permission prompt):** Load BAIM into a clean Firefox profile (`about:debugging` or signed XPI). Confirm Firefox requests only install-time permissions (no `userScripts` prompt), `onboarding.html` opens exactly once, and hovering an image works immediately before touching onboarding.

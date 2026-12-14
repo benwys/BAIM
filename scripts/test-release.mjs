@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { inflateRawSync } from 'node:zlib';
 import {
   getExtensionOrigin, getScriptErrors, hasChromeScope, launchFirefox, navigateOptions, readExtension,
@@ -479,7 +480,9 @@ async function runC1UpgradeFrom010(unpackedDir) {
 }
 
 async function main() {
+  const { values } = parseArgs({ options: { xpi: { type: 'string' } } });
   const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  const lock = JSON.parse(readFileSync(join(ROOT, 'package-lock.json'), 'utf8'));
   const buildScript = pkg.scripts?.build || '';
   assert.match(buildScript, /\bweb-ext\s+build\b/, 'package.json scripts.build must invoke web-ext build.');
   assert.match(buildScript, /--ignore-files\s+[^\n]*background\/sieve-remote\.mjs/,
@@ -499,8 +502,12 @@ async function main() {
   try {
     // 1. Build release XPI from real src/ using exact scripts.build flags.
     const srcManifest = JSON.parse(readFileSync(join(SRC_DIR, 'manifest.json'), 'utf8'));
+    assert.equal(pkg.version, srcManifest.version, 'package.json must match the release manifest');
+    assert.equal(lock.version, pkg.version, 'package-lock.json must match package.json');
+    assert.equal(lock.packages[''].version, pkg.version, 'Locked root package version must match package.json');
     const xpiName = `baim-${srcManifest.version}.xpi`;
-    const xpiPath = join(distDir, xpiName);
+    const rebuilt = join(distDir, xpiName);
+    const xpiPath = values.xpi === undefined ? rebuilt : resolve(values.xpi);
 
     const buildRun = spawnSync(webExtBin, [
       'build',
@@ -512,7 +519,7 @@ async function main() {
     ], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
     assert.equal(buildRun.status, 0,
       `web-ext build failed (status ${buildRun.status}):\n${buildRun.stderr || buildRun.stdout}`);
-    assert.equal(existsSync(xpiPath), true, `Expected built XPI at ${xpiPath}`);
+    assert.equal(existsSync(rebuilt), true, `Expected built XPI at ${rebuilt}`);
 
     // Also prove web-ext build excludes .amo-upload-uuid and dotfiles even when present in source-dir.
     await cp(SRC_DIR, dotProbeSrc, { recursive: true });
@@ -533,6 +540,17 @@ async function main() {
 
     // 2. Inspect built XPI contents: 0 sieve-remote.mjs, 0 .amo-upload-uuid, 0 dotfiles, LICENSE parity, U11 listed channel.
     const { entries, readEntryData } = readZipEntries(xpiPath);
+    if (values.xpi !== undefined) {
+      // ZIP timestamps and compression can differ. Require identical unpacked files.
+      const clean = readZipEntries(rebuilt);
+      const files = new Map(clean.entries.map(entry => [entry.name, entry]));
+      assert.deepEqual(entries.map(e => e.name).sort(), [...files.keys()].sort(), 'Release file list differs from rebuild');
+      for (const entry of entries) {
+        assert(readEntryData(entry).equals(clean.readEntryData(files.get(entry.name))),
+          `Release file differs from rebuild: ${entry.name}`);
+      }
+      console.log(`test:release: ${xpiPath} matches clean rebuild`);
+    }
     const names = entries.map(e => e.name.replaceAll('\\', '/'));
     assert(names.length > 50, `Expected >50 entries in release XPI, got ${names.length}`);
     assert.equal(names.some(n => n === 'background/sieve-remote.mjs' || n.endsWith('/sieve-remote.mjs')), false,

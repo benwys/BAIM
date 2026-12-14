@@ -63,6 +63,13 @@ export function registerHeaderTests(directory) {
     const base = await getExtensionOrigin(browser, ext.id, ext.uuid);
     await closeOnboardingTabs(browser, base);
     const opt = await openOptions(browser, new URL(ext.options, base).href);
+    // A slow rule can still be running when the activation timer fires and
+    // starts the same probes again. Isolate header handling from that timer.
+    const configured = await opt.evaluate(async () => {
+      const { hz } = await browser.runtime.sendMessage({ cmd: 'prefs_get', keys: ['hz'] });
+      return browser.runtime.sendMessage({ cmd: 'prefs_patch', patch: { hz: { ...hz, delay: 0 } } });
+    });
+    assert.equal(configured?.ok, true, 'N29: disable hover delay in the disposable profile');
     const page = await browser.newPage();
     let baseline;
     const observed = () => fixtures.requests.filter(r => r.pathname === '/n29').map(({ method, headers, body }) => ({

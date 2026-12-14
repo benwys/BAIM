@@ -84,7 +84,10 @@ const hasOnboardingPage = existsSync(join(directory, 'options/onboarding.html'))
 const mainSuites = ['core', 'popup', 'sieve', 'video', 'interactions', 'md'].filter(s => selectedSuites.has(s));
 
 if (mainSuites.length > 0) {
-  test(`Firefox add-on at ${directory}`, { timeout: 300_000 }, async t => {
+  // Six sequential suites can exceed five minutes on ESR before the final
+  // console check. Keep all per-action and individual test deadlines intact.
+  const groupTimeout = mainSuites.length === Object.keys(MAIN_SUITE_REGISTRARS).length ? 450_000 : 300_000;
+  test(`Firefox add-on at ${directory}`, { timeout: groupTimeout }, async t => {
     const extension = await readExtension(directory);
     if (!explicitExt) {
       assert(extension.id, 'src/manifest.json must declare browser_specific_settings.gecko.id.');

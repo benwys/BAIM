@@ -48,3 +48,12 @@ into one of the prints. The script enables Mass Download in that profile only.
 The sieve and download PNGs each stack two unscaled Firefox captures to show
 both stages of the workflow. Review the crops before publication. The local
 port, video frame and font rendering can differ between runs.
+
+## Listed release candidate
+
+After `npm run build`, run
+`npm run -s test:release -- --xpi dist/baim-1.0.0.xpi` with the unsigned
+candidate’s actual filename. The command compares every unpacked file with a
+fresh build, then runs the archive checks, listed lint, smoke and upgrade
+tests against that candidate. Omitting `--xpi` runs the same checks against
+the fresh build alone, as in CI.
