@@ -768,7 +768,8 @@ export async function runSieveBump(opts = {}) {
 
     const staticValidationOk = Boolean(buildResult.validation.ok) &&
         buildResult.validation.errors.length === 0 &&
-        buildResult.unbaselinedHigh.length === 0;
+        buildResult.unbaselinedHigh.length === 0 &&
+        buildResult.dynamicEvalFindings.length === 0;
 
     // Never evaluate candidate regexes against fixtures when static validation or high-ReDoS
     // checks already rejected the input (F116).
@@ -802,6 +803,8 @@ export async function runSieveBump(opts = {}) {
         quarantined: buildResult.validation.quarantined,
         highRedosCount: buildResult.highRedos.length,
         unbaselinedHighRedos: buildResult.unbaselinedHigh,
+        dynamicEvalCount: buildResult.dynamicEvalFindings.length,
+        dynamicEvalFindings: buildResult.dynamicEvalFindings,
     };
 
     let applied = false;
@@ -822,7 +825,8 @@ export async function runSieveBump(opts = {}) {
         if (!staticValidationOk) {
             throw new Error(
                 `Refusing to --apply: candidate failed static validation (${validationSummary.errors.length} error(s), ` +
-                `${validationSummary.unbaselinedHighRedos.length} unbaselined high ReDoS finding(s))`
+                `${validationSummary.unbaselinedHighRedos.length} unbaselined high ReDoS finding(s), ` +
+                `${validationSummary.dynamicEvalCount} dynamic-eval finding(s))`
             );
         }
         if (!indexStats.withinBudget) {

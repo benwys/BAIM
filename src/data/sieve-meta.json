@@ -1,7 +1,7 @@
 {
   "upstreamCommit": "aa7abe32099fe6e6475cefd76fd54153501e0b18",
   "date": "2026-12-01",
-  "sha256": "d8418bf2e1670c9dabc412082270d7cddc6d032836160865c58dd50512b2ea0a",
+  "sha256": "e2dd9c7fa3d85aa6e71177a794ec5e8e209e78c23f42215982e0b31fd3acee9e",
   "ruleCount": 687,
   "profile": "sfw",
   "patchesApplied": [
@@ -15,7 +15,13 @@
     "redos-cloudinary-video",
     "bug-photo-sibnet-this-imgnum",
     "anchor-shutterstock-link",
-    "anchor-shutterstock-img"
+    "anchor-shutterstock-img",
+    "no-remote-code-ext-videojs-cdn",
+    "no-remote-code-youtube-unthrottle",
+    "no-remote-code-youtube-sigtime",
+    "no-remote-code-youtube-decsig",
+    "no-eval-deviantart-state",
+    "no-eval-olx-state"
   ],
   "customRules": [
     "LinkedIn",
@@ -121,6 +127,90 @@
       "field": "img",
       "find": "shutterstock.com/.*",
       "replace": "^(?:www\\.)?shutterstock\\.com/(?:[a-z]{2}(?:-[a-z]{2})?/)?(?:g/|editorial/image-editorial/|image-photo/|video/search/|search/).+"
+    },
+    {
+      "id": "no-remote-code-ext-videojs-cdn",
+      "kind": "replace",
+      "rule": "[EXT]",
+      "field": "res",
+      "find": "\n            const urlsCSS = [\n              'https://cdn.jsdelivr.net/npm/video.js@7.20.3/dist/video-js.min.css',\n              'https://cdn.jsdelivr.net/npm/videojs-max-quality-selector@0.9.1/dist/videojs-max-quality-selector.css'\n              // 'https://unpkg.com/video.js@7.20.3/dist/video-js.min.css',\n              // 'https://unpkg.com/videojs-max-quality-selector@0.9.1/dist/videojs-max-quality-selector.css'\n            ]\n\n            const urlsJS = [\n              'https://cdn.jsdelivr.net/npm/video.js@7.20.3/dist/video.min.js',\n              'https://cdn.jsdelivr.net/npm/videojs-hotkeys@0.2.28/videojs.hotkeys.min.js',\n              'https://cdn.jsdelivr.net/npm/videojs-contrib-quality-levels@2.2.0/dist/videojs-contrib-quality-levels.min.js',\n              'https://cdn.jsdelivr.net/npm/videojs-max-quality-selector@0.9.1/dist/videojs-max-quality-selector.min.js',\n              // 'https://unpkg.com/video.js@7.20.3/dist/video.min.js',\n              // 'https://unpkg.com/videojs-contrib-quality-levels@2.2.0/dist/videojs-contrib-quality-levels.min.js',\n              // 'https://unpkg.com/videojs-max-quality-selector@0.9.1/dist/videojs-max-quality-selector.min.js'\n            ]\n\n            const urlGet = (url) => new Promise((resolve, reject) => {\n              const xhr = new XMLHttpRequest()\n\n              xhr.onload = () => {\n                if (xhr.status === 200) {\n                  console.log(xhr.statusText, '|', url)\n                  resolve(xhr.responseText.replace(/\\n?\\/\\*.+?\\*\\/\\n?/gs, '').trim())\n                } else {\n                  console.error(xhr.statusText, '|', url)\n                  reject(xhr.statusText)\n                }\n              }\n\n              xhr.onerror = () => {\n                console.error(xhr.statusText, '|', url)\n                reject(xhr.statusText)\n              }\n\n              xhr.open('GET', url)\n              xhr.send()\n            })\n\n            const pCSS = Promise.all(urlsCSS.map(urlGet)).then((result) => {\n              that.DIV.insertAdjacentHTML('beforeend', `<style>${result.map(i => i.replace(/^@charset.+?;/, '')).join('')}</style>`)\n            })\n\n            const pJS = Promise.all(urlsJS.map(urlGet)).then((result) => {\n              Function(result[0]\n                .replace(\n                  'new Uint8Array(t.data.data,i.byteOffset||0,i.byteLength||t.data.data.byteLength)',\n                  '/firefox/i.test(window.navigator.userAgent)?cloneInto(new Uint8Array(t.data.data,i.byteOffset||0,i.byteLength||t.data.data.byteLength),window):new Uint8Array(t.data.data,i.byteOffset||0,i.byteLength||t.data.data.byteLength)'\n                )\n                .replace(\n                  'n[t].forEach', // _this6[idName].forEach\n                  'structuredClone(n[t]).forEach' // https://caniuse.com/mdn-api_structuredclone\n                ) +\n                ';window.videojs = videojs;' + result[1] +\n                result.slice(2).join(''))()\n            })\n\n            Promise.all([pCSS, pJS]).then(() => {\n              that.EXTENSION.VIDEOJS_status = 'loaded'\n              console.timeEnd('Load Video.js')\n              createPlayer()\n            })\n          }\n",
+      "replace": "\n            that.EXTENSION.VIDEOJS_status = 'unavailable'\n            console.timeEnd('Load Video.js')\n            break\n          }\n"
+    },
+    {
+      "id": "no-remote-code-youtube-unthrottle",
+      "kind": "replace",
+      "rule": "YOUTUBE",
+      "field": "res",
+      "find": "var baseJsUrl = 'https://www.youtube.com' + JSON.parse($._.match(/\\\"[^\\\"]+player_[^\\\"]+\\/base.js[^\"]*\\\"/)[0])\nif (window.imagusCache[baseJsUrl]) {\n  basejs = window.imagusCache[baseJsUrl]\n} else {\n  try {\n    x.open('GET', baseJsUrl, false)\n    x.send()\n    basejs = x.responseText\n    window.imagusCache[baseJsUrl] = basejs\n  } catch (e) {\n    return fallback(this)\n  }\n}\n\nconst escapeRegExp = s => s.replace(/[.*+?^${}()|[\\]\\\\]/g, '\\\\$&')\nconst parseunthrottle = data => {\n  const helper = [/'use strict';(var [A-Za-z0-9_$]+=[\"'][^\\n]+?[\"']\\.split\\([\"'][^\\n]+?[\"']\\)),/.exec(data)?.[1] || /'use strict';(var [A-Za-z0-9_$]+=\\[.+?\\]),[A-Za-z0-9_$]{1,3}[;,]/s.exec(data)?.[1], /[\\n;,]((?:var [A-Za-z0-9_$]{1,3}=function.+?;\\n\\n?){5,})[A-Za-z0-9_$]{1,3}=function/s.exec(data)?.[1]].filter(Boolean).join('\\n')\n  const fnnameresult = /[A-Za-z0-9_$]=[A-Za-z0-9_$]\\[[A-Za-z0-9_$]\\[\\d+\\]\\]\\[[A-Za-z0-9_$]\\[\\d+\\]\\]\\|\\|null\\)&&\\([A-Za-z]=([^(]+?)(?:\\[(\\d+)\\])?\\([a-zA-Z0-9]\\)/.exec(data)\n  var fnname = fnnameresult[1]\n  if (fnnameresult[2]) fnname = new RegExp('var ' + escapeRegExp(fnname) + '\\\\s*=\\\\s*\\\\[(.+?)\\\\][,;]').exec(data)[1].split(',')[parseInt(fnnameresult[2])]\n  const _argnamefnbodyresult = new RegExp(escapeRegExp(fnname) + '=function\\\\(([^\\\\)]+)\\\\){(.+?return \\\\w(?:\\\\.join\\\\([^\\\\)]+|\\\\[[A-Za-z0-9_$]\\\\[\\\\d+\\\\]\\\\]\\\\([A-Za-z0-9_$]\\\\[\\\\d+\\\\])\\\\))};', 's').exec(data)\n  const [_, argname, fnbody] = _argnamefnbodyresult\n  return new Function([argname], helper + '\\n' + fnbody.replace(/if\\(typeof [a-zA-Z0-9\\$_]+===[^\\),;]+\\)return \\w;/, ''))\n}\ntry {\n  var unthrottle = window.imagusCache[baseJsUrl + '_unthrottle'] || parseunthrottle(basejs)\n  window.imagusCache[baseJsUrl + '_unthrottle'] = unthrottle\n} catch (e) {\n  console.error('Imagus: cannot parse unthrottle function. Error:', e)\n}\n\nfunction nt(s) {\n  var u = new URL(s)\n  var p = u.searchParams\n  var n = p.get('n')\n  if (!n) return s\n  p.set('n', unthrottle ? unthrottle(n) : '')\n  u.search = p.toString()\n  return u.toString()\n}",
+      "replace": "const nt = s => s"
+    },
+    {
+      "id": "no-remote-code-youtube-sigtime",
+      "kind": "replace",
+      "rule": "YOUTUBE",
+      "field": "res",
+      "find": "const sigtime = Number(basejs.match(/signatureTimestamp\\s*:\\s*(\\d+)/)[1])",
+      "replace": "const sigtime = Number($._.match(/\"STS\":(\\d+)/)?.[1] || 0)"
+    },
+    {
+      "id": "no-remote-code-youtube-decsig",
+      "kind": "replace",
+      "rule": "YOUTUBE",
+      "field": "res",
+      "find": "if (g) {\n  try {\n    descr = '*' + descr\n    const parseDecsig = data => {\n      if (data.startsWith('var script')) {\n        // they inject the script via script tag\n        const obj = {}\n        const document = {\n          createElement: () => obj,\n          head: { appendChild: () => {} }\n        }\n        eval(data)\n        data = obj.innerHTML\n      }\n      const fnnameresult = /=([a-zA-Z0-9\\$_]+?)\\(decodeURIComponent/.exec(data)\n      const fnname = fnnameresult[1]\n      const _argnamefnbodyresult = new RegExp(escapeRegExp(fnname) + '=function\\\\((.+?)\\\\){(.+?)}').exec(data)\n      const [_, argname, fnbody] = _argnamefnbodyresult\n      const helpernameresult = /;(.+?)\\..+?\\(/.exec(fnbody) || /;([A-Za-z0-9_$]+)/.exec(fnbody)\n      const helpername = helpernameresult[1]\n      const helperresult = new RegExp('var ' + escapeRegExp(helpername) + '={[\\\\s\\\\S]+?};').exec(data)\n      const helper = helperresult[0]\n      const helper2 = /'use strict';(var [A-Za-z0-9_$]+=[\"'][^\\n]+?[\"']\\.split\\([\"'][^\\n]+?[\"']\\)),/.exec(data)?.[1] || /'use strict';(var [A-Za-z0-9_$]+=\\[.+?\\]),[A-Za-z0-9_$]{1,3}[;,]/s.exec(data)?.[1] || ''\n      return new Function([argname], helper + '\\n' + helper2 + '\\n' + fnbody)\n    }\n    decsig = parseDecsig(basejs)\n  } catch (ex) {\n    decsig = () => { return }\n    console.error(ex)\n  }\n  fs.forEach(function(format) {\n    if (f[format.itag]) return\n    cipher = new URLSearchParams(format.signatureCipher)\n    f[format.itag] = nt(`${cipher.get('url')}&${cipher.get('sp') || 'signature'}=${decsig(cipher.get('s'))}`)\n  })\n}",
+      "replace": "// Signature-cipher formats require remote JS execution and are skipped."
+    },
+    {
+      "id": "no-eval-deviantart-state",
+      "kind": "replace",
+      "rule": "DeviantArt",
+      "field": "res",
+      "find": "let entities=stateJSON?.[1]&&JSON.parse(eval(stateJSON[1]))['@@entities'];",
+      "replace": "let entities=stateJSON?.[1]&&JSON.parse(stateJSON[1].slice(1,-1).replace(/\\\\(?:u\\{([0-9a-fA-F]+)\\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|\\r\\n|([\\s\\S]))/g,(_,cp,u,x,c)=>cp?String.fromCodePoint(parseInt(cp,16)):u?String.fromCharCode(parseInt(u,16)):x?String.fromCharCode(parseInt(x,16)):!c||c==='\\n'||c==='\\r'||c==='\\u2028'||c==='\\u2029'?'':({b:'\\b',f:'\\f',n:'\\n',r:'\\r',t:'\\t',v:'\\v','0':'\\0'}[c]??c)))['@@entities'];"
+    },
+    {
+      "id": "no-eval-olx-state",
+      "kind": "replace",
+      "rule": "Olx.pl|Olx.ua",
+      "field": "res",
+      "find": "let json=JSON.parse(eval(jsonEnc));",
+      "replace": "let json=JSON.parse(jsonEnc.slice(1,-1).replace(/\\\\(?:u\\{([0-9a-fA-F]+)\\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|\\r\\n|([\\s\\S]))/g,(_,cp,u,x,c)=>cp?String.fromCodePoint(parseInt(cp,16)):u?String.fromCharCode(parseInt(u,16)):x?String.fromCharCode(parseInt(x,16)):!c||c==='\\n'||c==='\\r'||c==='\\u2028'||c==='\\u2029'?'':({b:'\\b',f:'\\f',n:'\\n',r:'\\r',t:'\\t',v:'\\v','0':'\\0'}[c]??c)));"
+    },
+    {
+      "id": "no-eval-deviantart-alt-state",
+      "kind": "replace",
+      "rule": "DeviantArt_ALT",
+      "field": "res",
+      "find": "body = body.match(/window\\.__INITIAL_STATE__ = (JSON.parse\\(.+\\))/)[1];\nlet json = Function('return ' + body)();",
+      "replace": "body = body.match(/window\\.__INITIAL_STATE__\\s*=\\s*JSON\\.parse\\((\"(?:[^\"\\\\]|\\\\.)*\")/)[1];\nlet json = JSON.parse(body.slice(1,-1).replace(/\\\\(?:u\\{([0-9a-fA-F]+)\\}|u([0-9a-fA-F]{4})|x([0-9a-fA-F]{2})|\\r\\n|([\\s\\S]))/g,(_,cp,u,x,c)=>cp?String.fromCodePoint(parseInt(cp,16)):u?String.fromCharCode(parseInt(u,16)):x?String.fromCharCode(parseInt(x,16)):!c||c==='\\n'||c==='\\r'||c==='\\u2028'||c==='\\u2029'?'':({b:'\\b',f:'\\f',n:'\\n',r:'\\r',t:'\\t',v:'\\v','0':'\\0'}[c]??c)));",
+      "optional": true
+    },
+    {
+      "id": "no-eval-hentai-moon-flashvars",
+      "kind": "replace",
+      "rule": "Hentai-Moon",
+      "field": "res",
+      "find": "eval(\"videovars = \"+videovars[1]);",
+      "replace": "videovars = Object.fromEntries([...videovars[1].matchAll(/([A-Za-z0-9_$]+)\\s*:\\s*(['\"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2/g)].map(([,k,,v])=>[k,v]));",
+      "optional": true
+    },
+    {
+      "id": "no-eval-rule34gen-flashvars",
+      "kind": "replace",
+      "rule": "Rule34gen|Rule34Video|Rule34-videos",
+      "field": "res",
+      "find": "eval(\"videovars = \"+videovars[1]);",
+      "replace": "videovars = Object.fromEntries([...videovars[1].matchAll(/([A-Za-z0-9_$]+)\\s*:\\s*(['\"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2/g)].map(([,k,,v])=>[k,v]));",
+      "optional": true
+    },
+    {
+      "id": "no-eval-sick-r-flashvars",
+      "kind": "replace",
+      "rule": "Sick-r",
+      "field": "res",
+      "find": "eval('videovars = '+videovars[1]);",
+      "replace": "videovars = Object.fromEntries([...videovars[1].matchAll(/([A-Za-z0-9_$]+)\\s*:\\s*(['\"])((?:\\\\.|(?!\\2)[^\\\\])*)\\2/g)].map(([,k,,v])=>[k,v]));",
+      "optional": true
     }
   ]
 }

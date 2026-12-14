@@ -204,6 +204,192 @@ function orderEntries(entries, dateSentinel) {
     return ordered;
 }
 
+const FORBIDDEN_EVAL_IDENTIFIERS = new Set([
+    "eval",
+    "Function",
+    "AsyncFunction",
+    "GeneratorFunction",
+    "AsyncGeneratorFunction",
+    "execScript",
+    "importScripts",
+]);
+const FORBIDDEN_MEMBER_PROPS = new Set([
+    ...FORBIDDEN_EVAL_IDENTIFIERS,
+    "constructor",
+]);
+
+function staticMemberPropertyName(memberNode) {
+    if (!memberNode || memberNode.type !== "MemberExpression") return null;
+    const prop = memberNode.property;
+    if (!prop) return null;
+    if (!memberNode.computed && prop.type === "Identifier") {
+        return prop.name;
+    }
+    if (memberNode.computed && prop.type === "Literal" && typeof prop.value === "string") {
+        return prop.value;
+    }
+    if (
+        memberNode.computed &&
+        prop.type === "TemplateLiteral" &&
+        Array.isArray(prop.expressions) &&
+        prop.expressions.length === 0
+    ) {
+        return prop.quasis?.[0]?.value?.cooked ?? null;
+    }
+    return null;
+}
+
+function isDocumentObject(node) {
+    if (!node) return false;
+    if (node.type === "Identifier" && node.name === "document") return true;
+    if (node.type === "MemberExpression") {
+        return staticMemberPropertyName(node) === "document";
+    }
+    return false;
+}
+
+function walkAst(node, visit, parent = null, key = null) {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) {
+        for (const child of node) {
+            walkAst(child, visit, parent, key);
+        }
+        return;
+    }
+    if (typeof node.type !== "string") return;
+    visit(node, parent, key);
+    for (const k of Object.keys(node)) {
+        if (k === "start" || k === "end" || k === "loc" || k === "range" || k === "parent") continue;
+        const child = node[k];
+        if (child && typeof child === "object") {
+            walkAst(child, visit, node, k);
+        }
+    }
+}
+
+function parseRuleJsField(parse, field, raw) {
+    if (typeof raw !== "string") return null;
+    if (field === "res" && /^:\n/.test(raw)) {
+        return parse(raw.slice(2), {
+            ecmaVersion: "latest",
+            sourceType: "script",
+            allowAwaitOutsideFunction: true,
+            allowReturnOutsideFunction: true,
+            locations: true,
+        });
+    }
+    if (field === "to" && /^:\n/.test(raw)) {
+        return parse(raw.slice(2), {
+            ecmaVersion: "latest",
+            sourceType: "script",
+            allowAwaitOutsideFunction: false,
+            allowReturnOutsideFunction: true,
+            locations: true,
+        });
+    }
+    if (field === "url" && /^:\s*\S/.test(raw)) {
+        return parse("var $ = arguments; return " + raw.slice(1), {
+            ecmaVersion: "latest",
+            sourceType: "script",
+            allowAwaitOutsideFunction: false,
+            allowReturnOutsideFunction: true,
+            locations: true,
+        });
+    }
+    return null;
+}
+
+// F145: Reject any dynamic code evaluation / remote-code execution constructs in bundled JS rules.
+export function findDynamicEvalFindings(rules, parse) {
+    const parseFn = typeof parse === "function" ? parse : loadValidatorAndTransform().parse;
+    const findings = [];
+
+    for (const [name, rule] of Object.entries(rules || {})) {
+        if (!rule || typeof rule !== "object" || Array.isArray(rule) || isDateSentinel(name, rule)) {
+            continue;
+        }
+        for (const field of ["url", "res", "to"]) {
+            let ast;
+            try {
+                ast = parseRuleJsField(parseFn, field, rule[field]);
+            } catch {
+                // Stage 6 validation reports syntax errors separately.
+                continue;
+            }
+            if (!ast) continue;
+
+            const seen = new Set();
+            const record = (node, reason) => {
+                const line = node?.loc?.start?.line ?? null;
+                const dedupKey = `${line}:${reason}`;
+                if (seen.has(dedupKey)) return;
+                seen.add(dedupKey);
+                findings.push({ rule: name, field, line, reason });
+            };
+
+            walkAst(ast, (node, parent, key) => {
+                if (node.type === "ImportExpression") {
+                    record(node, "dynamic import()");
+                    return;
+                }
+                if (node.type === "Identifier") {
+                    const isNonRef =
+                        (parent?.type === "MemberExpression" && key === "property" && !parent.computed) ||
+                        (parent?.type === "Property" && key === "key" && !parent.computed && !parent.shorthand) ||
+                        (parent?.type === "MethodDefinition" && key === "key" && !parent.computed) ||
+                        (parent?.type === "LabeledStatement" && key === "label") ||
+                        ((parent?.type === "BreakStatement" || parent?.type === "ContinueStatement") && key === "label");
+                    if (!isNonRef && FORBIDDEN_EVAL_IDENTIFIERS.has(node.name)) {
+                        record(node, `forbidden identifier "${node.name}"`);
+                    }
+                    return;
+                }
+                if (node.type === "MemberExpression") {
+                    const prop = staticMemberPropertyName(node);
+                    if (prop && FORBIDDEN_MEMBER_PROPS.has(prop)) {
+                        record(node, `forbidden member access ".${prop}"`);
+                    }
+                    return;
+                }
+                if (node.type === "CallExpression") {
+                    const calleeName = node.callee?.type === "Identifier"
+                        ? node.callee.name
+                        : staticMemberPropertyName(node.callee);
+                    if ((calleeName === "setTimeout" || calleeName === "setInterval") && node.arguments.length > 0) {
+                        const arg0 = node.arguments[0];
+                        if (
+                            arg0 &&
+                            arg0.type !== "FunctionExpression" &&
+                            arg0.type !== "ArrowFunctionExpression" &&
+                            arg0.type !== "Identifier"
+                        ) {
+                            record(node, `${calleeName}() with non-function first argument (${arg0.type})`);
+                        }
+                    }
+                    if (node.callee?.type === "MemberExpression") {
+                        const prop = staticMemberPropertyName(node.callee);
+                        if ((prop === "write" || prop === "writeln") && isDocumentObject(node.callee.object)) {
+                            record(node, `document.${prop}()`);
+                        }
+                    }
+                }
+            });
+        }
+    }
+
+    return findings;
+}
+
+export function checkNoDynamicEval(rules, parse) {
+    const findings = findDynamicEvalFindings(rules, parse);
+    if (findings.length > 0) {
+        const summary = findings
+            .map((f) => `  ${f.rule}.${f.field}${f.line ? `:${f.line}` : ""}: ${f.reason}`)
+            .join("\n");
+        throw new Error(`Dynamic code evaluation forbidden in bundled sieve (${findings.length} finding(s)):\n${summary}`);
+    }
+}
+
 // S4 §3.1: check only rules that survive this profile, including custom rules.
 // Validate the shipped table with the same allow-list as the Firefox listener.
 export function checkHeaderCoverage(rules, table) {
@@ -322,6 +508,14 @@ export function buildBundledSieve({
         throw new Error(`Bundled sieve validation failed (${validation.errors.length} error(s)):\n${summary}`);
     }
 
+    const dynamicEvalFindings = findDynamicEvalFindings(ordered, parse);
+    if (!allowValidationErrors && dynamicEvalFindings.length > 0) {
+        const summary = dynamicEvalFindings
+            .map(f => `  ${f.rule}.${f.field}${f.line ? `:${f.line}` : ""}: ${f.reason}`)
+            .join("\n");
+        throw new Error(`Dynamic code evaluation forbidden in bundled sieve (${dynamicEvalFindings.length} finding(s)):\n${summary}`);
+    }
+
     const highRedos = validation.warnings.filter(
         w => w.stage === 5 && (w.severity === "high" || /high/i.test(w.message || ""))
     );
@@ -388,6 +582,8 @@ export function buildBundledSieve({
         serialized,
         metaSerialized,
         validation,
+        dynamicEvalFindings,
+        dynamicEvalCount: dynamicEvalFindings.length,
         highRedos,
         unbaselinedHigh,
         highRedosCount: highRedos.length,
@@ -402,6 +598,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === __filename) {
         console.log(JSON.stringify({
             dryRun: args.dryRun,
             ...result.meta,
+            dynamicEvalCount: result.dynamicEvalCount,
             highRedosCount: result.highRedosCount,
             warningCount: result.warningCount,
         }, null, 2));
