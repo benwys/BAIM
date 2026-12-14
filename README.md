@@ -40,13 +40,13 @@ BAIM loads Video.js on demand for HLS and DASH. When a site blocks the player’
 
 | Preview an image | Inspect it in Full Zoom |
 | --- | --- |
-| ![A larger image and caption over a thumbnail gallery](docs/release/screenshots/01-hover.png) | ![Full Zoom with the toolbar and media information panel](docs/release/screenshots/02-zoom.png) |
+| ![A larger image and caption over a thumbnail gallery](tests/screenshots/01-hover.png) | ![Full Zoom with the toolbar and media information panel](tests/screenshots/02-zoom.png) |
 | **Browse an album** | **Play video** |
-| ![Album grid with controls for saving selected items](docs/release/screenshots/03-gallery.png) | ![Video preview with playback controls](docs/release/screenshots/04-video.png) |
+| ![Album grid with controls for saving selected items](tests/screenshots/03-gallery.png) | ![Video preview with playback controls](tests/screenshots/04-video.png) |
 | **Customize the appearance** | **Set shortcuts** |
-| ![BAIM options in the dark theme](docs/release/screenshots/05-options.png) | ![Keyboard shortcut settings and conflict detection](docs/release/screenshots/06-shortcuts.png) |
+| ![BAIM options in the dark theme](tests/screenshots/05-settings.png) | ![Keyboard shortcut settings and conflict detection](tests/screenshots/06-shortcuts.png) |
 | **Inspect site rules** | **Manage downloads** |
-| ![Sieve editor with rule testing and update comparison](docs/release/screenshots/07-sieve.png) | ![Mass Download settings and queue progress](docs/release/screenshots/08-downloads.png) |
+| ![Sieve editor with rule testing and update comparison](tests/screenshots/07-sieve.png) | ![Mass Download settings and queue progress](tests/screenshots/08-downloads.png) |
 
 ## Permissions and privacy
 
@@ -80,6 +80,8 @@ npm run -s test:e2e:esr
 npm run -s build
 npm run -s test:release
 ```
+
+To regenerate the eight screenshots from local fixtures, install FFmpeg with libvpx support and run `npm run screenshots`.
 
 To try the source temporarily, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `src/manifest.json`. Run `npm run build:sieve` to regenerate the rules from the [pinned snapshot](sieve/upstream.json).
 
