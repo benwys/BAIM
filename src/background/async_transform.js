@@ -1,7 +1,8 @@
 const asyncArrayMethods = new Set(["map", "forEach", "filter", "some", "every", "reduce", "find", "flatMap"]);
 
-function parse(code) {
+function parse(code, onInsertedSemicolon) {
     return acorn.parse(code, {
+        onInsertedSemicolon,
         ecmaVersion: "latest",
         sourceType: "script",
         allowAwaitOutsideFunction: true,
@@ -26,7 +27,7 @@ function isSyncFlag(node) {
         node.argument.type === "Literal" && node.argument.value === 1;
 }
 
-function analyze(code) {
+function analyze(code, onInsertedSemicolon) {
     const rootScope = { names: new Map() };
     rootScope.functionScope = rootScope;
     const globals = new Map();
@@ -89,7 +90,7 @@ function analyze(code) {
         }
     }
 
-    walk(parse(code), null, rootScope, null);
+    walk(parse(code, onInsertedSemicolon), null, rootScope, null);
 
     function resolve(node) {
         if (node?.type === "Identifier") {
@@ -172,7 +173,9 @@ function asyncInsertion(fn, parent) {
 
 export function transformToAsync(code) {
     if (!code.includes("XMLHttpRequest")) return code;
-    const { calls, parents, enclosing, resolve, findSources, receivers, isXhr, constructors } = analyze(code);
+    const boundaries = [];
+    const { calls, parents, enclosing, resolve, findSources, receivers, isXhr, constructors } =
+        analyze(code, pos => boundaries.push(pos));
     if (!constructors.size) return code;
 
     const wrappedCalls = new Set();
@@ -216,6 +219,9 @@ export function transformToAsync(code) {
     const edits = [];
     const insert = (start, text, order = 0) => edits.push({ start, end: start, text, order });
     const replace = (node, text) => edits.push({ start: node.start, end: node.end, text, order: 5 });
+    // A leading "(await ...)" can otherwise turn the previous statement into
+    // a call. Keep Acorn's implicit semicolons after any closing wrapper edits.
+    for (const pos of boundaries) insert(pos, ";");
     for (const ctor of constructors) {
         if (ctor.type === "MemberExpression") {
             const nativeConstructor = code.slice(ctor.start, ctor.end);
