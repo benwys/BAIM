@@ -3,7 +3,11 @@
 All notable changes to **BAIM: Born Again Imagus** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [1.0.0]
+## [1.0.0] — 2026-12-14
+
+### Fixed
+
+- Fixed a bug that ran an asynchronous sieve rule twice for a single hover when the rule took longer than the hover delay. The preview now reuses the result of the running rule, preventing duplicate requests, including POSTs.
 
 ### Distribution
 
