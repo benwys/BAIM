@@ -8,14 +8,84 @@ import { SRC_DIR, toHost } from './helpers/load-shared.mjs';
 
 const sieve = JSON.parse(readFileSync(join(SRC_DIR, 'data', 'sieve.json'), 'utf8'));
 
-function runYoutubeResMock({ onPlayerRequest, watchHtml = '{"STS":19999,"VISITOR_DATA":"Cgt2aXNpdG9y"}' }) {
-  const ytRule = sieve.YOUTUBE;
-  assert(ytRule && typeof ytRule.res === 'string' && ytRule.res.startsWith(':\n'));
+let cachedYoutubeBodies;
+async function getYoutubeCompiledBodies() {
+  if (cachedYoutubeBodies) return cachedYoutubeBodies;
+
+  const prevAcorn = globalThis.acorn;
+  const prevBrowser = globalThis.browser;
+  const prevFetch = globalThis.fetch;
+
+  try {
+    if (!globalThis.acorn?.parse) {
+      const acornCtx = vm.createContext({});
+      const acornPath = join(SRC_DIR, 'lib', 'acorn.js');
+      vm.runInContext(readFileSync(acornPath, 'utf8'), acornCtx, { filename: acornPath });
+      assert(acornCtx.acorn?.parse, 'Vendored acorn.js must expose acorn.parse');
+      globalThis.acorn = acornCtx.acorn;
+    }
+
+    globalThis.browser = {
+      storage: { local: { get: async () => ({}) } },
+      runtime: { getURL: relPath => `mock-ext://${relPath}` },
+    };
+    globalThis.fetch = async (url) => {
+      const prefix = 'mock-ext://';
+      if (typeof url === 'string' && url.startsWith(prefix)) {
+        const text = readFileSync(join(SRC_DIR, url.slice(prefix.length)), 'utf8');
+        return { ok: true, text: async () => text };
+      }
+      throw new Error(`Unexpected fetch(${url}) during loadTransform`);
+    };
+
+    const { compileSieve } = await import('../../src/background/sieve.mjs');
+    const { loadTransform } = await import('../../src/background/transform.mjs');
+    const { rules, resolvers } = compileSieve(sieve);
+    const ytIndex = rules.findIndex(r => r.name === 'YOUTUBE');
+    assert(ytIndex >= 0, 'compileSieve must include enabled YOUTUBE rule');
+    const syncBody = resolvers[ytIndex];
+    assert.equal(typeof syncBody, 'string', 'Compiled YOUTUBE resolver must be JS source');
+
+    const transform = await loadTransform();
+    const { code: asyncBody } = transform(syncBody);
+    assert.notEqual(asyncBody, syncBody, 'loadTransform must transform YOUTUBE.res for asyncRules=true');
+    assert(asyncBody.includes('await'), 'Transformed YOUTUBE.res must contain await expressions');
+
+    cachedYoutubeBodies = { syncBody, asyncBody };
+    return cachedYoutubeBodies;
+  } finally {
+    globalThis.acorn = prevAcorn;
+    globalThis.browser = prevBrowser;
+    globalThis.fetch = prevFetch;
+  }
+}
+
+async function runYoutubeResMock({
+  onPlayerRequest,
+  asyncRules = false,
+  watchHtml = '{"STS":19999,"VISITOR_DATA":"Cgt2aXNpdG9y"}',
+}) {
+  const { syncBody, asyncBody } = await getYoutubeCompiledBodies();
 
   const requests = [];
   const fetches = [];
 
-  class MockXHR {
+  const handleRequest = (xhr, body) => {
+    const parsedBody = typeof body === 'string' && body.startsWith('{') ? JSON.parse(body) : null;
+    const clientName = parsedBody?.context?.client?.clientName || null;
+    const clientScreen = parsedBody?.context?.client?.clientScreen || null;
+    requests.push({ method: xhr._method, url: xhr._url, clientName, clientScreen });
+    if (xhr._url.includes('/youtubei/v1/%70%6C%61%79%65%72')) {
+      const resp = onPlayerRequest({ clientName, clientScreen, body: parsedBody, requests });
+      xhr.status = 200;
+      xhr.responseText = JSON.stringify(resp);
+    } else {
+      xhr.status = 404;
+      xhr.responseText = '';
+    }
+  };
+
+  class MockSyncXHR {
     open(method, url) {
       this._method = method;
       this._url = url;
@@ -25,18 +95,64 @@ function runYoutubeResMock({ onPlayerRequest, watchHtml = '{"STS":19999,"VISITOR
       this._headers[name] = value;
     }
     send(body) {
-      const parsedBody = typeof body === 'string' && body.startsWith('{') ? JSON.parse(body) : null;
-      const clientName = parsedBody?.context?.client?.clientName || null;
-      const clientScreen = parsedBody?.context?.client?.clientScreen || null;
-      requests.push({ method: this._method, url: this._url, clientName, clientScreen });
-      if (this._url.includes('/youtubei/v1/%70%6C%61%79%65%72')) {
-        const resp = onPlayerRequest({ clientName, clientScreen, body: parsedBody, requests });
-        this.status = 200;
-        this.responseText = JSON.stringify(resp);
-      } else {
-        this.status = 404;
-        this.responseText = '';
-      }
+      handleRequest(this, body);
+    }
+  }
+
+  class MockNativeAsyncXHR {
+    constructor() {
+      this._headers = {};
+      this._listeners = new Map();
+      this._aborted = false;
+      this.readyState = 0;
+      this.status = 0;
+      this.statusText = '';
+      this.response = '';
+      this.responseText = '';
+      this.responseURL = '';
+      this.onload = null;
+      this.onerror = null;
+      this.onloadend = null;
+      this.onreadystatechange = null;
+    }
+    open(method, url, asyncFlag) {
+      assert.equal(asyncFlag, true, 'async_request.js shim must open native XHR asynchronously');
+      this._method = method;
+      this._url = url;
+      this._aborted = false;
+      this.readyState = 1;
+      this.responseURL = String(url);
+    }
+    setRequestHeader(name, value) {
+      this._headers[name] = value;
+    }
+    addEventListener(type, fn) {
+      if (!this._listeners.has(type)) this._listeners.set(type, new Set());
+      this._listeners.get(type).add(fn);
+    }
+    removeEventListener(type, fn) {
+      this._listeners.get(type)?.delete(fn);
+    }
+    _emit(type, evt = { type }) {
+      const prop = this[`on${type}`];
+      if (typeof prop === 'function') prop.call(this, evt);
+      for (const fn of this._listeners.get(type) || []) fn.call(this, evt);
+    }
+    abort() {
+      this._aborted = true;
+      this._emit('abort', { type: 'abort' });
+      this._emit('loadend', { type: 'loadend' });
+    }
+    send(body) {
+      queueMicrotask(() => {
+        if (this._aborted) return;
+        handleRequest(this, body);
+        this.response = this.responseText;
+        this.readyState = 4;
+        this._emit('readystatechange', { type: 'readystatechange' });
+        this._emit('load', { type: 'load' });
+        this._emit('loadend', { type: 'loadend' });
+      });
     }
   }
 
@@ -49,8 +165,10 @@ function runYoutubeResMock({ onPlayerRequest, watchHtml = '{"STS":19999,"VISITOR
   };
   const sandbox = {
     $: dollar,
-    XMLHttpRequest: MockXHR,
-    window: {},
+    XMLHttpRequest: asyncRules ? MockNativeAsyncXHR : MockSyncXHR,
+    window: asyncRules ? { XMLHttpRequest: MockNativeAsyncXHR } : {},
+    DOMException,
+    queueMicrotask,
     fetch: (url) => {
       fetches.push(url);
       throw new Error(`Unexpected fetch(${url})`);
@@ -61,9 +179,23 @@ function runYoutubeResMock({ onPlayerRequest, watchHtml = '{"STS":19999,"VISITOR
     __ctx: ctxObj,
   };
 
-  const wrapped = `(function() {\n${ytRule.res.slice(2)}\n}).call(__ctx)`;
-  const result = toHost(vm.runInNewContext(wrapped, sandbox, { filename: 'YOUTUBE.res' }));
-  return { result, extData: toHost(ctxObj.TRG.IMGS_ext_data), requests, fetches };
+  const wrapped = asyncRules
+    ? `(async function() {\n${asyncBody}\n}).call(__ctx)`
+    : `(function() {\n${syncBody}\n}).call(__ctx)`;
+  const rawResult = await vm.runInNewContext(wrapped, sandbox, {
+    filename: asyncRules ? 'YOUTUBE.res.async' : 'YOUTUBE.res',
+  });
+  return { result: toHost(rawResult), extData: toHost(ctxObj.TRG.IMGS_ext_data), requests, fetches };
+}
+
+async function runYoutubeParityCase(opts) {
+  const syncOut = await runYoutubeResMock({ ...opts, asyncRules: false });
+  const asyncOut = await runYoutubeResMock({ ...opts, asyncRules: true });
+  assert.deepEqual(asyncOut.fetches, syncOut.fetches, 'asyncRules=true must match sync fetches');
+  assert.deepEqual(asyncOut.requests, syncOut.requests, 'asyncRules=true must issue identical requests as asyncRules=false');
+  assert.deepEqual(asyncOut.result, syncOut.result, 'asyncRules=true must return identical result as asyncRules=false');
+  assert.deepEqual(asyncOut.extData, syncOut.extData, 'asyncRules=true must produce identical extData as asyncRules=false');
+  return syncOut;
 }
 
 const VALID_WEB_OK = {
@@ -177,9 +309,9 @@ describe('F145/F148: bundled sieve has no remote code execution or third-party t
     assert(!ytRule.res.toLowerCase().includes('returnyoutubedislike'), 'YOUTUBE.res must not call ReturnYouTubeDislike');
   });
 
-  test('F153: YOUTUBE.res retains thumbnail/HLS/embed fallbacks when WEB is OK and ANDROID returns LOGIN_REQUIRED without streamingData', () => {
+  test('F153: YOUTUBE.res retains thumbnail/HLS/embed fallbacks when WEB is OK and ANDROID returns LOGIN_REQUIRED without streamingData (asyncRules=false and true)', async () => {
     // Subcase A: VISIONOS returns HLS manifest
-    const withHls = runYoutubeResMock({
+    const withHls = await runYoutubeParityCase({
       onPlayerRequest: ({ clientName }) => {
         if (clientName === 'WEB') return VALID_WEB_OK;
         if (clientName === 'VISIONOS') {
@@ -207,7 +339,7 @@ describe('F145/F148: bundled sieve has no remote code execution or third-party t
     assert(withHls.extData[2][1].includes('type="iframe"') && withHls.extData[2][1].includes('youtube.com/embed/dQw4w9WgXcQ'));
 
     // Subcase B: VISIONOS returns no HLS -> still retains thumbnail + embed
-    const withoutHls = runYoutubeResMock({
+    const withoutHls = await runYoutubeParityCase({
       onPlayerRequest: ({ clientName }) => {
         if (clientName === 'WEB') return VALID_WEB_OK;
         if (clientName === 'VISIONOS') return { playabilityStatus: { status: 'LOGIN_REQUIRED' } };
@@ -220,8 +352,8 @@ describe('F145/F148: bundled sieve has no remote code execution or third-party t
     assert(withoutHls.extData[1][1].includes('type="iframe"'));
   });
 
-  test('F153: YOUTUBE.res handles OK video_response with missing streamingData without throwing', () => {
-    const missingStreaming = runYoutubeResMock({
+  test('F153: YOUTUBE.res handles OK video_response with missing streamingData without throwing (asyncRules=false and true)', async () => {
+    const missingStreaming = await runYoutubeParityCase({
       onPlayerRequest: ({ clientName }) => {
         if (clientName === 'WEB') return VALID_WEB_OK;
         if (clientName === 'VISIONOS') {
@@ -242,8 +374,8 @@ describe('F145/F148: bundled sieve has no remote code execution or third-party t
     assert(missingStreaming.extData[2][1].includes('type="iframe"'));
   });
 
-  test('YOUTUBE.res resolves direct format.url MP4, HLS, thumbnail, and embed with zero third-party fetches', () => {
-    const normal = runYoutubeResMock({
+  test('YOUTUBE.res resolves direct format.url MP4, HLS, thumbnail, and embed with zero third-party fetches (asyncRules=false and true)', async () => {
+    const normal = await runYoutubeParityCase({
       onPlayerRequest: ({ clientName }) => {
         if (clientName === 'WEB') return VALID_WEB_OK;
         if (clientName === 'VISIONOS') {
