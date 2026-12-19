@@ -3,6 +3,11 @@
 All notable changes to **BAIM: Born Again Imagus** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [1.0.2] — 2026-12-19
+
+### Changed
+- First public AMO listing. The code is the same as 1.0.0, which AMO signed only for self-distribution.
+
 ## [1.0.0] — 2026-12-14
 
 ### Changed

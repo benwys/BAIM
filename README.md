@@ -1,6 +1,6 @@
 # BAIM: Born Again Imagus
 
-**Version 1.0.0 · Firefox desktop 140 ESR or newer**
+**Version 1.0.2 · Firefox desktop 140 ESR or newer**
 
 Hover over a thumbnail or link to preview an image, watch a video or browse an album without leaving the page. BAIM can also open a full-size view, copy a video frame or save a selection from a gallery.
 
@@ -85,7 +85,7 @@ To regenerate the eight screenshots from local fixtures, install FFmpeg with lib
 
 To try the source temporarily, open `about:debugging#/runtime/this-firefox`, choose **Load Temporary Add-on** and select `src/manifest.json`. Run `npm run build:sieve` to regenerate the rules from the [pinned snapshot](sieve/upstream.json).
 
-The listed build produces `dist/baim-1.0.0.xpi` without a self-hosted update URL. See the [release guide](docs/RELEASE.md), [manual checks](docs/MANUAL-TEST.md) and AMO listing drafts in [English](docs/release/store/en.md) and [Polish](docs/release/store/pl.md).
+The listed build produces `dist/baim-1.0.2.xpi` without a self-hosted update URL. See the [release guide](docs/RELEASE.md), [manual checks](docs/MANUAL-TEST.md) and AMO listing drafts in [English](docs/release/store/en.md) and [Polish](docs/release/store/pl.md).
 
 ## Credits and license
 
